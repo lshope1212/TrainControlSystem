@@ -14,7 +14,6 @@
      <Button Content="Export layout" Command="{Binding ExportCommand}" Margin="0,0,8,0"/>
      <Button Content="Restore course lines" Command="{Binding DemoCommand}"/>
     </StackPanel>
-    <StackPanel Grid.Column="3"><TextBlock Text="System time" Foreground="#D5E2EE" HorizontalAlignment="Right"/><TextBlock Text="{Binding SystemTime}" Foreground="White" FontSize="25" FontWeight="Bold" HorizontalAlignment="Right"/></StackPanel>
    </Grid>
   </Border>
   <Border DockPanel.Dock="Bottom" BorderBrush="{StaticResource Line}" BorderThickness="0,1,0,0" Background="White" Padding="14,8">
