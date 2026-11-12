@@ -243,22 +243,24 @@ public sealed class MovementProgressTests
         Assert.AreEqual("4", inputs.TargetBlock);
     });
 
-    /// <summary>Advances the simulated CTC intent, but leaves fault handling to the controller.</summary>
+    /// <summary>Advances the simulated CTC intent, but verifies loss of occupancy proof.</summary>
     [TestMethod]
-    public Task ApplyFeedback_TransitionIntoFault_WithholdsActualAuthorization() => RunAsync(async session =>
+    public Task ApplyFeedback_UnknownOrigin_WithholdsActualAuthorization() => RunAsync(async session =>
     {
         await StartRouteAsync(session);
         var inputs = session.Inputs;
         inputs.ShouldRepeatInputs = false;
-        inputs.FeedbackRows.Single(row => row.BlockId == "5").IsFaulted = true;
         await AdvanceAsync(inputs, "4", "5");
+        inputs.FeedbackRows.Single(row => row.BlockId == "5").Occupancy = OccupancyState.Unknown;
+        await ExecuteAsync(inputs.ApplyFeedbackCommand);
+        await UntilAsync(() => inputs.Snapshot.Authorizations.SingleOrDefault()?.MovementStatus == "Withheld");
         var result = inputs.Snapshot.Authorizations.Single();
         Assert.IsGreaterThan(0, result.Request!.SuggestedAuthorityMeters);
         Assert.AreEqual(0, result.AuthorizedAuthorityMeters);
         Assert.AreEqual(0, result.AuthorizedSpeedMetersPerSecond);
         Assert.AreEqual("Withheld", result.MovementStatus);
-        StringAssert.Contains(inputs.LastResult, "fault");
-        inputs.FeedbackRows.Single(row => row.BlockId == "5").IsFaulted = false;
+        StringAssert.Contains(inputs.LastResult, "Withheld");
+        inputs.FeedbackRows.Single(row => row.BlockId == "5").Occupancy = OccupancyState.Occupied;
         await ExecuteAsync(inputs.ApplyFeedbackCommand);
         await UntilAsync(() => inputs.Snapshot.Authorizations.Count == 1 && inputs.Snapshot.Authorizations.Single().MovementStatus == "Approved");
         Assert.AreEqual(result.Request!.RequestId, inputs.Snapshot.Authorizations.Single().Request!.RequestId);

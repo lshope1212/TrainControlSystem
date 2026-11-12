@@ -147,9 +147,9 @@ public class TestUiWorkflowTests
         Assert.AreEqual("OCCUPIED", _vm.SelectedOutput!.Occupancy);
         Assert.AreEqual("001", _vm.SelectedOutput.Train);
         Assert.AreEqual("22 mph", _vm.SelectedOutput.ActualSpeed);
-        Assert.AreEqual("NORMAL", _vm.SelectedOutput.BrokenRail);
-        Assert.AreEqual("NORMAL", _vm.SelectedOutput.TrackCircuit);
-        Assert.AreEqual("NORMAL", _vm.SelectedOutput.Power);
+
+
+
         Assert.IsTrue(_vm.TrainPresent);
     }
 
@@ -247,20 +247,27 @@ public class TestUiWorkflowTests
     }
 
     [TestMethod]
-    public async Task Failures_AreIndependentAndPreservePhysicalTrainAndCommands()
+    public async Task Failures_ReportOccupiedAndStopCodesWhilePreservingThePhysicalTrain()
     {
         _vm.Speed = "30"; _vm.Authority = "600";
         foreach (var (rail,circuit,power) in new[] { (true,false,false),(false,false,false),(false,true,false),(false,false,false),(false,false,true),(false,false,false),(true,true,true),(false,false,false) })
         {
             _vm.BrokenRail=rail; _vm.Circuit=circuit; _vm.Power=power; await _vm.RefreshAsync();
             var o = _vm.SelectedOutput!;
-            Assert.AreEqual(rail ? "FAILURE" : "NORMAL",o.BrokenRail);
-            Assert.AreEqual(circuit ? "FAILURE" : "NORMAL",o.TrackCircuit);
-            Assert.AreEqual(power ? "FAILURE" : "NORMAL",o.Power);
-            Assert.AreEqual(circuit || power ? "UNKNOWN" : "OCCUPIED",o.Occupancy);
+            Assert.AreEqual("OCCUPIED",o.Occupancy);
             Assert.AreEqual("001",o.Train); Assert.AreEqual("22 mph",o.ActualSpeed);
             Assert.IsTrue(_vm.TrainPresent);
-            Assert.AreEqual("30 mph",o.Speed); Assert.AreEqual("600 ft",o.Authority);
+            bool failed = rail || circuit || power;
+            if (!failed)
+            {
+                // Clearing an injected failure requires a fresh command before movement resumes.
+                _vm.Speed = "30";
+                _vm.Authority = "600";
+                _vm.SendCommandsCommand.Execute(null);
+                await _vm.RefreshAsync();
+            }
+            Assert.AreEqual(failed ? "0 mph" : "30 mph",o.Speed);
+            Assert.AreEqual(failed ? "0 ft" : "600 ft",o.Authority);
         }
     }
 
@@ -448,7 +455,7 @@ public class TestUiWorkflowTests
         Assert.AreEqual("Station B",Output("9").Definition!.Beacon);
         Assert.AreEqual("No beacon",Output("10").Beacon);
         _vm.Power=true; await _vm.RefreshAsync();
-        Assert.AreEqual("UNKNOWN",Output("1").Occupancy);
+        Assert.AreEqual("OCCUPIED",Output("1").Occupancy);
         Assert.AreEqual("001",Output("1").Train);
     }
 

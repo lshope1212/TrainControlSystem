@@ -436,7 +436,7 @@ public sealed class WaysidePipeHost : IAsyncDisposable
             yield return new BlockStatusMessage
             {
                 BlockId = blockStatus.BlockId,
-                Occupancy = blockStatus.IsFresh && !blockStatus.IsFaulted ? blockStatus.Occupancy : OccupancyState.Unknown,
+                Occupancy = blockStatus.IsFresh ? blockStatus.Occupancy : OccupancyState.Unknown,
                 Signal = blockStatus.IsFresh ? blockStatus.ReportedSignal : SignalState.Unknown,
                 Switch = blockStatus.IsFresh ? blockStatus.ReportedSwitch : SwitchPosition.Unknown,
                 Crossing = blockStatus.IsFresh ? blockStatus.ReportedCrossing : CrossingState.Unknown,
@@ -474,14 +474,14 @@ public sealed class WaysidePipeHost : IAsyncDisposable
         !current ? "Track Controller output expired."
         : snapshot.IsPaused ? "Track Controller is paused."
         : snapshot.IsMaintenanceMode ? "Track Controller maintenance mode is active."
-        : !block.IsFresh || block.IsFaulted ? $"Block {block.BlockId} feedback is unavailable or faulted."
+        : !block.IsFresh ? $"Block {block.BlockId} feedback is unavailable."
         : $"Movement from block {block.BlockId} is not permitted by the wayside.";
 
     /// <summary>The one rule for whether a movement result may be commanded to the track.</summary>
     private static bool IsMovementCommandPermitted(WaysideSnapshotMessage snapshot, WaysideBlockStatus block, bool current)
     {
         var request = block.Request;
-        return current && block.IsFresh && !block.IsFaulted && !snapshot.IsPaused && !snapshot.IsMaintenanceMode
+        return current && block.IsFresh && !snapshot.IsPaused && !snapshot.IsMaintenanceMode
             && block.Occupancy == OccupancyState.Occupied && block.Maintenance != "Closed"
             && (!block.HasSwitch || block.CommandedSwitch is SwitchPosition.Normal or SwitchPosition.Reverse)
             && request is { AuthorityReference: MovementSuggestionMessage.BlockEntryReference } && request.TargetBlockId == block.BlockId
@@ -494,7 +494,7 @@ public sealed class WaysidePipeHost : IAsyncDisposable
         bool current = snapshot.ValidUntilUtc > DateTimeOffset.UtcNow;
         foreach (var block in snapshot.Blocks)
         {
-            bool fresh = current && block.IsFresh && !block.IsFaulted;
+            bool fresh = current && block.IsFresh;
             var position = fresh ? block.CommandedSwitch : SwitchPosition.Unknown;
             if (!block.HasSwitch)
             {
@@ -537,7 +537,7 @@ public sealed class WaysidePipeHost : IAsyncDisposable
     /// </summary>
     private static WaysideContinuation? PermittedContinuation(WaysideSnapshotMessage snapshot, WaysideBlockStatus block, bool current)
     {
-        if (block.Continuation is not { } continuation || !current || !block.IsFresh || block.IsFaulted || block.Maintenance == "Closed"
+        if (block.Continuation is not { } continuation || !current || !block.IsFresh || block.Maintenance == "Closed"
             || block.Occupancy is not (OccupancyState.Clear or OccupancyState.Occupied)
             || !(continuation.AuthorizedAuthorityMeters > 0) || !(continuation.AuthorizedSpeedMetersPerSecond > 0))
         {

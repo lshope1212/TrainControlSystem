@@ -121,7 +121,7 @@ public partial class TrackService : ITrackService
         Layout.Blocks.Where(b => b.IsOccupied && b.IsTrainHead && b.TrainId.Length > 0)
             .GroupBy(b => b.TrainId, StringComparer.Ordinal)
             .ToDictionary(g => g.Key, g => g.Count() == 1
-                ? (g.Single().Id, g.Single().TrainCommandedSpeedMetersPerSecond, g.Single().TrainAuthorityMeters, g.Single().CodeAppliesToOccupant ? g.Single().MovementRequestId : string.Empty)
+                ? (g.Single().Id, g.Single().TrainCommandedSpeedMetersPerSecond, g.Single().TrainAuthorityMeters, !g.Single().HasFailure && g.Single().CodeAppliesToOccupant ? g.Single().MovementRequestId : string.Empty)
                 : (string.Empty, 0d, 0d, string.Empty), // never happens; two heads would be an internal error, so the train gets a stop code
                 StringComparer.Ordinal);
 
@@ -146,15 +146,20 @@ public partial class TrackService : ITrackService
         // The switch machine is powered from its block: without power the points cannot move.
         if (b.HasSwitch && b.PowerFailure && b.Switch != message.Switch)
             throw new InvalidOperationException("A switch without power cannot be thrown.");
-        var changed = b.CommandedSpeedMetersPerSecond != message.CommandedSpeedMetersPerSecond || b.AuthorityMeters != message.AuthorityMeters
+        // The model owns the injected fault. An occupied circuit alone cannot tell the wayside
+        // whether the block contains a train or has lost its usable track circuit.
+        double speed = b.HasFailure ? 0 : message.CommandedSpeedMetersPerSecond;
+        double authority = b.HasFailure ? 0 : message.AuthorityMeters;
+        if (b.HasFailure) requestId = entry = string.Empty;
+        var changed = b.CommandedSpeedMetersPerSecond != speed || b.AuthorityMeters != authority
             || b.MovementRequestId != requestId || b.AuthorityEntryBlockId != entry
             || (b.HasSwitch && b.Switch != message.Switch) || (b.HasSignal && b.Signal != message.Signal) || (b.HasCrossing && b.Crossing != message.Crossing);
-        b.CommandedSpeedMetersPerSecond = message.CommandedSpeedMetersPerSecond;
-        b.AuthorityMeters = message.AuthorityMeters;
+        b.CommandedSpeedMetersPerSecond = speed;
+        b.AuthorityMeters = authority;
         b.MovementRequestId = requestId;
         b.AuthorityEntryBlockId = entry;
         if (sequence > 0) b.CommandSequence = sequence;
-        b.AuthorityExpiresAtUtc = message.CommandedSpeedMetersPerSecond > 0 || message.AuthorityMeters > 0 ? expiresAt : null;
+        b.AuthorityExpiresAtUtc = b.CommandedSpeedMetersPerSecond > 0 || b.AuthorityMeters > 0 ? expiresAt : null;
         if (b.HasSwitch) b.Switch = message.Switch;
         if (b.HasSignal) b.Signal = message.Signal;
         if (b.HasCrossing) b.Crossing = message.Crossing;
@@ -267,6 +272,12 @@ public partial class TrackService : ITrackService
         ArgumentNullException.ThrowIfNull(message);
         var b = RequireBlock(message.BlockId);
         b.BrokenRail = message.BrokenRail; b.TrackCircuitFailure = message.TrackCircuitFailure; b.PowerFailure = message.PowerFailure;
+        if (b.HasFailure)
+        {
+            b.CommandedSpeedMetersPerSecond = b.AuthorityMeters = 0;
+            b.MovementRequestId = b.AuthorityEntryBlockId = string.Empty;
+            b.AuthorityExpiresAtUtc = null;
+        }
         Changed();
     }
 
@@ -333,8 +344,7 @@ public partial class TrackService : ITrackService
     public TrackModelBlockStateMessage CreateBlockState(string blockId)
     {
         var b = RequireBlock(blockId);
-        return new() { BlockId = b.Id, Occupancy = b.ReportedOccupancy, BrokenRail = b.BrokenRail,
-            TrackCircuitFailure = b.TrackCircuitFailure, PowerFailure = b.PowerFailure, IsClosed = b.IsClosed,
+        return new() { BlockId = b.Id, Occupancy = b.ReportedOccupancy, IsClosed = b.IsClosed,
             Switch = b.HasSwitch ? b.Switch : SwitchPosition.Unknown,
             Signal = b.HasSignal ? b.EffectiveSignal : SignalState.Unknown,
             Crossing = b.HasCrossing ? b.Crossing : CrossingState.Unknown };
@@ -350,7 +360,7 @@ public partial class TrackService : ITrackService
         return new() { BlockId = b.Id, TrainId = b.IsTrainHead ? b.TrainId : string.Empty,
             CommandedSpeedMetersPerSecond = b.TrainCommandedSpeedMetersPerSecond, ActualSpeedMetersPerSecond = b.ActualSpeedMetersPerSecond,
             AuthorityMeters = b.TrainAuthorityMeters,
-            MovementRequestId = !b.IsOccupied || b.CodeAppliesToOccupant ? b.MovementRequestId : string.Empty,
+            MovementRequestId = !b.HasFailure && (!b.IsOccupied || b.CodeAppliesToOccupant) ? b.MovementRequestId : string.Empty,
             Signal = b.EffectiveSignal, Beacon = b.Beacon, BeaconTargetBlockId = b.BeaconTargetBlockId, ElevationMeters = b.ElevationMeters,
             GradePercent = b.GradePercent, TemperatureCelsius = b.TemperatureCelsius, WaitingPassengers = b.WaitingPassengers,
             BoardingPassengers = b.BoardingPassengers, DisembarkingPassengers = b.DisembarkingPassengers, TicketsSold = b.TicketsSold,

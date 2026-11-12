@@ -157,11 +157,11 @@ public sealed partial class TrackControllerService
             return new WaysideBlockStatus(definition.BlockId, definition.LengthMeters, definition.SpeedLimitMetersPerSecond,
                 definition.NextBlockIds.AsReadOnly(), definition.MapX, definition.MapY, definition.NormalNextBlockId is not null,
                 definition.HasSignal, definition.HasCrossing, feedback?.Occupancy ?? OccupancyState.Unknown,
-                feedback?.IsClosed == true ? "Closed" : block.Maintenance, fresh, feedback?.IsFaulted ?? false, _owned.Contains(definition.BlockId) ? IsReserved(block) : null,
+                feedback?.IsClosed == true ? "Closed" : block.Maintenance, fresh, _owned.Contains(definition.BlockId) ? IsReserved(block) : null,
                 block.CommandedSwitch, feedback?.Switch ?? SwitchPosition.Unknown, block.CommandedSignal,
                 feedback?.Signal ?? SignalState.Unknown, block.CommandedCrossing, feedback?.Crossing ?? CrossingState.Unknown,
                 fresh ? feedback?.ActualSpeedMetersPerSecond : null,
-                !fresh ? "Feedback unavailable" : feedback!.IsFaulted ? "Fault reported" : feedback.IsClosed ? "Closed" : block.Maintenance != "Open" ? block.Maintenance : "Current",
+                !fresh ? "Feedback unavailable" : feedback!.IsClosed ? "Closed" : block.Maintenance != "Open" ? block.Maintenance : "Current",
                 definition.StationName)
             {
                 Request = request is null ? null : new MovementSuggestionMessage
@@ -275,10 +275,6 @@ public sealed partial class TrackControllerService
                 return Stop(output, $"Block {path[i]} feedback is missing, stale, or unknown.");
             }
 
-            if (block.Feedback.IsFaulted)
-            {
-                return Stop(output, $"Block {path[i]} reports a fault.");
-            }
 
             if (block.Definition.NormalNextBlockId is not null)
             {
@@ -411,7 +407,7 @@ public sealed partial class TrackControllerService
 
             var definition = block.Definition;
             var feedback = block.Feedback!;
-            if (feedback.IsFaulted || feedback.IsClosed || (i == 0 ? feedback.Occupancy != OccupancyState.Occupied : feedback.Occupancy != OccupancyState.Clear) || block.Maintenance == "Closed" || (i > 0 && block.Maintenance != "Open") || output.AuthorizedSpeedMetersPerSecond > definition.SpeedLimitMetersPerSecond)
+            if (feedback.IsClosed || (i == 0 ? feedback.Occupancy != OccupancyState.Occupied : feedback.Occupancy != OccupancyState.Clear) || block.Maintenance == "Closed" || (i > 0 && block.Maintenance != "Open") || output.AuthorizedSpeedMetersPerSecond > definition.SpeedLimitMetersPerSecond)
             {
                 return false;
             }

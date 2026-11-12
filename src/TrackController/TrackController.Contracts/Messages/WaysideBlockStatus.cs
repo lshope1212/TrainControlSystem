@@ -17,7 +17,7 @@ public sealed record WaysideBlockStatus(
     OccupancyState Occupancy,
     string Maintenance,
     [property: JsonPropertyName("fresh")] bool IsFresh,
-    [property: JsonPropertyName("faulted")] bool IsFaulted,
+
     [property: JsonPropertyName("reservedByCtc")] bool? IsReservedByCtc,
     SwitchPosition CommandedSwitch,
     SwitchPosition ReportedSwitch,

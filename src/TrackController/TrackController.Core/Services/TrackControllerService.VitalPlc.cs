@@ -27,7 +27,7 @@ public sealed partial class TrackControllerService
         inputs["feedback_fresh"] = [IsFresh(block)];
         inputs["block_clear"] = [feedback?.Occupancy == OccupancyState.Clear];
         inputs["block_unknown"] = [feedback is null || feedback.Occupancy == OccupancyState.Unknown];
-        inputs["block_faulted"] = [feedback?.IsFaulted ?? false];
+
         inputs["block_closed"] = [block.Maintenance == "Closed" || feedback?.IsClosed == true];
         inputs["block_pending"] = [block.Maintenance == "Pending closure"];
         inputs["has_signal"] = [block.Definition.HasSignal];
@@ -243,10 +243,7 @@ public sealed partial class TrackControllerService
         {
             return $"Block {block.Definition.BlockId} feedback is missing, stale, or unknown.";
         }
-        if (inputs["block_faulted"][0])
-        {
-            return $"Block {block.Definition.BlockId} reports a fault.";
-        }
+
         if (inputs["has_switch"][0] && outputs["route_fault"][0])
         {
             return $"Waiting for switch {block.Definition.BlockId} alignment feedback; this request needs {nextBlock ?? "the current position"} ({SwitchWaitDetail(block)}).";

@@ -213,7 +213,7 @@ public sealed partial class TrackControllerService
 
             if (crossing is not null && (!block.Definition.HasCrossing || crossing is not (CrossingState.Open or CrossingState.Closed) || (crossing == CrossingState.Open && CrossingRequired(block))))
             {
-                throw new InvalidOperationException("Crossing cannot open while its zone is occupied, unavailable, faulted, or requested.");
+                throw new InvalidOperationException("Crossing cannot open while its zone is occupied, unavailable, or requested.");
             }
 
             if (switchPosition is { } position)
@@ -290,9 +290,9 @@ public sealed partial class TrackControllerService
                 return $"{prefix}block {id} is {(zone.Feedback.Occupancy == OccupancyState.Occupied ? "occupied" : "of unknown occupancy")}.";
             }
 
-            if (zone.Feedback.IsFaulted || zone.Feedback.IsClosed)
+            if (zone.Feedback.IsClosed)
             {
-                return $"{prefix}block {id} reports a fault or closure.";
+                return $"{prefix}block {id} reports a closure.";
             }
 
             if (automatic && zone.Maintenance != "Open")
@@ -325,6 +325,6 @@ public sealed partial class TrackControllerService
     private bool CrossingRequired(Block block) => block.Definition.CrossingProtectionBlockIds.Any(id =>
         {
             var zone = GetBlock(id);
-            return !IsFresh(zone) || zone.Feedback is not { Occupancy: OccupancyState.Clear, IsFaulted: false, IsClosed: false };
+            return !IsFresh(zone) || zone.Feedback is not { Occupancy: OccupancyState.Clear, IsClosed: false };
         }) || _requests.Values.Any(request => IsActive(request) && GetRequestPath(request).Contains(block.Definition.BlockId));
 }

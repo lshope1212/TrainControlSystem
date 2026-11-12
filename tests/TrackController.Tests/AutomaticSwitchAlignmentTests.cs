@@ -350,21 +350,21 @@ public sealed class AutomaticSwitchAlignmentTests
     [TestMethod]
     [DataRow(true, "6 occupied", "block 6 is occupied")]
     [DataRow(false, "6 occupied", "block 6 is occupied")]
-    [DataRow(true, "6 broken rail", "block 6 reports a fault or closure")]
-    [DataRow(false, "11 power failure", "block 11 reports a fault or closure")]
+
+    [DataRow(false, "11 occupied", "block 11 is occupied")]
     [DataRow(true, "4 occupancy unknown", "block 4 is of unknown occupancy")]
     [DataRow(true, "6 feedback missing", "block 6 needs fresh feedback")]
     [DataRow(false, "6 feedback missing", "block 6 needs fresh feedback")]
     [DataRow(true, "11 maintenance", "block 11 is closed for maintenance")]
-    [DataRow(false, "6 track closure", "block 6 reports a fault or closure")]
+    [DataRow(false, "6 track closure", "block 6 reports a closure")]
     public void UnsafeProtectionZone_HoldsTheSwitch_AndTheRouteRecoversWhenItClears(bool hardware, string condition, string reason)
     {
         var line = new Line(hardware, occupied: "1");
         Action<Dictionary<string, TrackModelBlockStateMessage>>? unsafeZone = condition switch
         {
             "6 occupied" => rows => rows["6"].Occupancy = OccupancyState.Occupied,
-            "6 broken rail" => rows => rows["6"].BrokenRail = true,
-            "11 power failure" => rows => rows["11"].PowerFailure = true,
+
+            "11 occupied" => rows => rows["11"].Occupancy = OccupancyState.Occupied,
             "4 occupancy unknown" => rows => rows["4"].Occupancy = OccupancyState.Unknown,
             "6 track closure" => rows => rows["6"].IsClosed = true,
             _ => null,
@@ -417,7 +417,7 @@ public sealed class AutomaticSwitchAlignmentTests
         line.Report(rows =>
         {
             rows["6"].Occupancy = rows["4"].Occupancy = OccupancyState.Clear;
-            rows["6"].BrokenRail = rows["11"].PowerFailure = rows["6"].IsClosed = false;
+            rows["11"].Occupancy = OccupancyState.Clear; rows["6"].IsClosed = false;
         });
         line.Wait(2);
         Assert.AreEqual(SwitchPosition.Reverse, line.Block("5").ReportedSwitch, condition);

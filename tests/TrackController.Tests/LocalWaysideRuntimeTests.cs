@@ -55,15 +55,15 @@ public sealed class LocalWaysideRuntimeTests
     }
 
     [TestMethod]
-    [DataRow(false, "brokenRail")]
-    [DataRow(false, "trackCircuitFailure")]
-    [DataRow(false, "powerFailure")]
-    [DataRow(false, "isClosed")]
-    [DataRow(true, "brokenRail")]
-    [DataRow(true, "trackCircuitFailure")]
-    [DataRow(true, "powerFailure")]
-    [DataRow(true, "isClosed")]
-    public async Task ReceiveAsync_SharedTrackModelState_RevokesMovement(bool hardware, string failure)
+    [DataRow(false, false)]
+
+
+    [DataRow(false, true)]
+    [DataRow(true, false)]
+
+
+    [DataRow(true, true)]
+    public async Task ReceiveAsync_SharedTrackModelState_RevokesMovement(bool hardware, bool closed)
     {
         var controller = new TrackControllerService();
         controller.SetHardwareMode(hardware);
@@ -77,18 +77,17 @@ public sealed class LocalWaysideRuntimeTests
         Assert.IsTrue((await PiRuntimeTests.Send(runtime, PiRuntimeTests.Movement())).IsAccepted);
         Assert.IsGreaterThan(0d, runtime.LatestSnapshot.Authorizations.Single().AuthorizedAuthorityMeters);
 
-        var failing = states.Single(block => block.BlockId == "5") with
+        var failing = states.Single(block => block.BlockId == "6") with
         {
             ObservedAtUtc = DateTimeOffset.UtcNow.AddMilliseconds(1),
-            BrokenRail = failure == "brokenRail",
-            TrackCircuitFailure = failure == "trackCircuitFailure",
-            PowerFailure = failure == "powerFailure",
-            IsClosed = failure == "isClosed"
+            Occupancy = closed ? OccupancyState.Clear : OccupancyState.Occupied,
+            IsClosed = closed
         };
         Assert.IsTrue((await PiRuntimeTests.Send(runtime, failing)).IsAccepted);
         Assert.AreEqual(0d, runtime.LatestSnapshot.Authorizations.Single().AuthorizedAuthorityMeters);
-        var status = runtime.LatestSnapshot.Blocks.Single(block => block.BlockId == "5");
-        Assert.IsTrue(failure == "isClosed" ? status.Maintenance == "Closed" : status.IsFaulted);
+        var status = runtime.LatestSnapshot.Blocks.Single(block => block.BlockId == failing.BlockId);
+                Assert.AreEqual(failing.Occupancy, status.Occupancy);
+        Assert.AreEqual(closed ? "Closed" : "Open", status.Maintenance);
     }
 
     [TestMethod]

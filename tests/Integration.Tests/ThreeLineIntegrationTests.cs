@@ -124,11 +124,11 @@ public sealed class ThreeLineIntegrationTests
             Assert.AreEqual(await system.OnTrackModel(track => track.FindBlock(id)!.Switch), await system.OnCtc(ctc => ctc.State.FindBlock(id)!.Switch), id);
         }
 
-        // A failure is Unknown at that block only.
+        // A failure is reported as occupied at that block only.
         await system.SendToTrackModelAsync(new TrackModelFailureCommandMessage { BlockId = "GREEN-50", TrackCircuitFailure = true });
-        await LiveSystem.UntilAsync(async () => await CtcOccupancy(system, "GREEN-50") == OccupancyState.Unknown, "CTC shows GREEN-50 Unknown.");
+        await LiveSystem.UntilAsync(async () => await CtcOccupancy(system, "GREEN-50") == OccupancyState.Occupied, "CTC shows GREEN-50 occupied.");
         Assert.IsTrue(await system.OnCtc(ctc => AuthorityManager.IsUnsafe(ctc.State.FindBlock("GREEN-50")!)));
-        Assert.AreEqual(1, await system.OnCtc(ctc => ctc.State.Lines.SelectMany(line => line.Blocks).Count(block => block.Occupancy == OccupancyState.Unknown)));
+        Assert.IsFalse(await system.OnTrackModel(track => track.FindBlock("GREEN-50")!.IsOccupied));
         Assert.AreEqual(OccupancyState.Clear, await CtcOccupancy(system, "RED-50"));
     }
 

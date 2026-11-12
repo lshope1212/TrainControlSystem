@@ -83,7 +83,7 @@ public sealed class SignalClearanceTests
                 foreach (var block in Service.GetSnapshot().Blocks)
                 {
                     var track = _track[block.BlockId];
-                    if (block.HasSignal && !track.PowerFailure && block.CommandedSignal is not SignalState.Unknown)
+                    if (block.HasSignal && block.CommandedSignal is not SignalState.Unknown)
                     {
                         track.Signal = block.CommandedSignal;
                     }
@@ -102,7 +102,7 @@ public sealed class SignalClearanceTests
 
             change?.Invoke(_track);
             Clock.Advance(0.1);
-            Service.ApplyFeedback(_track.Values.Select(row => row with { ObservedAtUtc = Clock.Now, Signal = row.PowerFailure && row.Signal != SignalState.Unknown ? SignalState.Unknown : row.Signal }).ToList());
+            Service.ApplyFeedback(_track.Values.Select(row => row with { ObservedAtUtc = Clock.Now }).ToList());
         }
 
         public void Submit(string target, string[] path, double authority = 450, double speed = 20)
@@ -243,10 +243,10 @@ public sealed class SignalClearanceTests
     // ---------------------------------------------------------------- Test C: unsafe conditions
 
     [TestMethod]
-    [DataRow("power failure at signal 6", 0d)]
+    [DataRow("power failure at signal 6", 250d)]
     [DataRow("manual red at signal 6", 0d)]
     [DataRow("block 7 feedback unknown", 0d)]
-    [DataRow("block 6 broken rail", 0d)]
+
     [DataRow("switch 5 stuck reverse", 0d)]
     [DataRow("Track Controller paused", 0d)]
     [DataRow("conflicting movement", 0d)]
@@ -260,13 +260,20 @@ public sealed class SignalClearanceTests
         Action<Dictionary<string, TrackModelBlockStateMessage>>? persistent = null;
         switch (condition)
         {
-            case "power failure at signal 6": line.Report(rows => rows["6"].PowerFailure = true); break;
+            case "power failure at signal 6":
+                persistent = rows =>
+                {
+                    rows["6"].Occupancy = OccupancyState.Occupied;
+                    rows["6"].Signal = SignalState.Unknown;
+                };
+                line.Report(persistent);
+                break;
             case "manual red at signal 6":
                 line.Service.SetMaintenanceMode(true);
                 line.Service.ApplyManual(blockId: "6", signal: SignalState.Red);
                 break;
             case "block 7 feedback unknown": line.Report(rows => rows["7"].Occupancy = OccupancyState.Unknown); break;
-            case "block 6 broken rail": line.Report(rows => rows["6"].BrokenRail = true); break;
+
             case "block 6 occupied": line.Report(rows => rows["6"].Occupancy = OccupancyState.Occupied); break;
             // The controller now commands Normal for this route by itself; the points do not respond.
             case "switch 5 stuck reverse":
@@ -415,8 +422,14 @@ public sealed class SignalClearanceTests
         switch (condition)
         {
             case "block 7 occupied": line.Report(rows => rows["7"].Occupancy = OccupancyState.Occupied); break;
-            case "block 6 broken rail": line.Report(rows => rows["6"].BrokenRail = true); break;
-            case "signal 6 power failure": line.Report(rows => rows["6"].PowerFailure = true); break;
+
+            case "signal 6 power failure":
+                line.Report(rows =>
+                {
+                    rows["6"].Occupancy = OccupancyState.Occupied;
+                    rows["6"].Signal = SignalState.Unknown;
+                });
+                break;
             case "Track Controller paused": line.Service.SetSimulation(true); break;
             case "conflicting movement":
                 line.Report(rows => rows["8"].Occupancy = OccupancyState.Occupied);

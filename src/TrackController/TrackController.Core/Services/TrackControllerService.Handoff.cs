@@ -127,7 +127,7 @@ public sealed partial class TrackControllerService
     /// anything else that reads requests.
     /// </summary>
     /// <param name="applied">The blocks this batch updated.</param>
-    /// <param name="clearBefore">Blocks whose feedback was fresh, Clear and unfaulted before this batch.</param>
+    /// <param name="clearBefore">Blocks whose feedback was fresh and Clear before this batch.</param>
     /// <param name="grantsBefore">Positive grants in force before this batch, by request ID.</param>
     private void TransferStagedAuthority(IReadOnlyList<Block> applied, IReadOnlySet<string> clearBefore, IReadOnlyDictionary<string, MovementResult> grantsBefore)
     {
@@ -201,8 +201,8 @@ public sealed partial class TrackControllerService
         // Fresh, definite feedback on both sides of the boundary.
         var leaving = GetBlock(entry);
         var entering = GetBlock(target);
-        if (!IsFresh(leaving) || leaving.Feedback!.Occupancy == OccupancyState.Unknown || leaving.Feedback.IsFaulted
-            || entering.Feedback!.IsFaulted || entering.Feedback.IsClosed || entering.Maintenance == "Closed")
+        if (!IsFresh(leaving) || leaving.Feedback!.Occupancy == OccupancyState.Unknown
+            || entering.Feedback!.IsClosed || entering.Maintenance == "Closed")
         {
             return false;
         }

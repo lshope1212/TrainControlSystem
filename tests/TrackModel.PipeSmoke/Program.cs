@@ -78,7 +78,7 @@ try
     await Send(new TrackModelSnapshotRequestMessage());
     await Check("retry and fresh snapshot preserve one-shot counts",()=>Get<TrackLayoutMessage>("layout")!.SnapshotId!=before&&Env("10")?.SnapshotId==Get<TrackLayoutMessage>("layout")!.SnapshotId&&Env("10")?.TicketsSold==0&&Env("10")?.WaitingPassengers==4);
     await Send(new TrackModelFailureCommandMessage{BlockId="10",BrokenRail=true,TrackCircuitFailure=true,PowerFailure=true});
-    await Check("all failures reach wayside, physical train remains",()=>State("10") is {BrokenRail:true,TrackCircuitFailure:true,PowerFailure:true,Occupancy:OccupancyState.Unknown}&&Env("10") is {TrainId:"001",Signal:SignalState.Unknown});
+    await Check("fault reports occupied, physical train remains",()=>State("10") is {Occupancy:OccupancyState.Occupied}&&Env("10") is {TrainId:"001",Signal:SignalState.Unknown});
     await Send(new TrackModelFailureCommandMessage{BlockId="10"});
     await Send(new TrackModelCommandMessage{BlockId="5",CommandedSpeedMetersPerSecond=-1},accepted:false);
     await Check("rejected negative command preserves accepted speed",()=>Env("5")?.CommandedSpeedMetersPerSecond==20*0.44704);

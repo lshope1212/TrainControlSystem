@@ -452,7 +452,7 @@ public sealed class AuthorityHandoffTests
         var line = new Territory(hardware);
         var request = line.Request("1", null, 200, "2");
         line.Service.SubmitMovement(request);
-        line.Feedback(rows => rows.Single(row => row.BlockId == "1").BrokenRail = true);
+        line.Feedback(rows => rows.Single(row => row.BlockId == "1").Occupancy = OccupancyState.Unknown);
         Assert.AreEqual(0d, line.TrainAuthority("1"));
         request.IsActive = false;
         line.Service.SubmitMovement(request);
@@ -518,35 +518,35 @@ public sealed class AuthorityHandoffTests
         var line = new Territory(hardware);
         var predecessor = line.Request("1", null, 300, "2", "3");
         line.Service.SubmitMovement(predecessor);
-        static void BrokenRailAt3(List<TrackModelBlockStateMessage> rows) => rows.Single(row => row.BlockId == "3").BrokenRail = true;
+        static void OccupyBlock3(List<TrackModelBlockStateMessage> rows) => rows.Single(row => row.BlockId == "3").Occupancy = OccupancyState.Occupied;
 
         switch (point)
         {
             case RevocationPoint.BeforeTransition:
-                line.Feedback(BrokenRailAt3);
+                line.Feedback(OccupyBlock3);
                 Assert.AreEqual(0d, line.TrainAuthority("1"), "Withdrawn by the same evaluation that saw the fault.");
                 // CTC prepares only behind a positive grant, but even a successor sent now changes nothing.
                 line.Service.SubmitMovement(Territory.Successor(predecessor));
                 Assert.IsNull(line.Block("2").Continuation, "A withheld grant is never coded ahead.");
-                line.Move("1", "2", BrokenRailAt3);
+                line.Move("1", "2", OccupyBlock3);
                 break;
             case RevocationPoint.DuringPreparation:
                 line.Service.SubmitMovement(Territory.Successor(predecessor));
                 Assert.IsNotNull(line.Block("2").Continuation);
-                line.Feedback(BrokenRailAt3);
+                line.Feedback(OccupyBlock3);
                 Assert.AreEqual(0d, line.TrainAuthority("1"));
                 Assert.IsNull(line.Block("2").Continuation, "The continuation disappears with the grant it belongs to.");
-                line.Move("1", "2", BrokenRailAt3);
+                line.Move("1", "2", OccupyBlock3);
                 break;
             case RevocationPoint.DuringTransfer:
                 line.Service.SubmitMovement(Territory.Successor(predecessor));
-                line.Move("1", "2", BrokenRailAt3);
+                line.Move("1", "2", OccupyBlock3);
                 break;
             case RevocationPoint.AfterTransfer:
                 line.Service.SubmitMovement(Territory.Successor(predecessor));
                 line.Move("1", "2");
                 Assert.AreEqual(200d, line.TrainAuthority("2"));
-                line.Feedback(BrokenRailAt3);
+                line.Feedback(OccupyBlock3);
                 break;
         }
 
@@ -558,11 +558,11 @@ public sealed class AuthorityHandoffTests
     [TestMethod]
     [DataRow(false)]
     [DataRow(true)]
-    public void FaultInTheEnteredBlock_PreventsTheTransfer(bool hardware)
+    public void UnknownOccupancyInTheNextBlock_PreventsTheTransfer(bool hardware)
     {
         var (line, _, successor) = Prepared(hardware);
 
-        line.Move("1", "2", rows => rows.Single(row => row.BlockId == "2").TrackCircuitFailure = true);
+        line.Move("1", "2", rows => rows.Single(row => row.BlockId == "2").Occupancy = OccupancyState.Unknown);
 
         Assert.AreEqual(0d, line.TrainAuthority("2"));
         Assert.IsEmpty(line.PositiveGrants());

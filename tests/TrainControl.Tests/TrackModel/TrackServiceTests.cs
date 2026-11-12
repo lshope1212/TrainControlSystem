@@ -40,15 +40,42 @@ public class TrackServiceTests
     }
 
     [TestMethod]
-    public void CircuitFailure_ReportsUnknownWithoutErasingPhysicalOccupancy()
+    [DataRow(true, false, false)]
+    [DataRow(false, true, false)]
+    [DataRow(false, false, true)]
+    public void FaultReportsOccupiedWithoutCreatingATrainOrAllowingMovement(bool rail, bool circuit, bool power)
     {
         var service = CreateService();
-        service.ApplyTrainUpdate(new() { TrainId = "001", CurrentBlockId = "104" });
-        service.ApplyFailures(new() { BlockId = "104", TrackCircuitFailure = true });
-        Assert.AreEqual(OccupancyState.Unknown, service.CreateBlockState("104").Occupancy);
-        Assert.IsTrue(service.FindBlock("104")!.IsOccupied);
+        var fault = new TrackModelFailureCommandMessage
+            { BlockId = "104", BrokenRail = rail, TrackCircuitFailure = circuit, PowerFailure = power };
+        var command = new TrackModelCommandMessage
+            { BlockId = "104", CommandedSpeedMetersPerSecond = 8, AuthorityMeters = 100, MovementRequestId = "test" };
+
+        service.ApplyFailures(fault);
+        var reported = service.CreateBlockState("104");
+        Assert.AreEqual(OccupancyState.Occupied, reported.Occupancy);
+        Assert.IsFalse(service.FindBlock("104")!.IsOccupied);
+        var payload = TrainControl.Common.Communication.MessageSerializer.CreateEnvelope(nameof(TrackModelBlockStateMessage), reported).Payload;
+        Assert.IsFalse(payload.TryGetProperty("brokenRail", out _));
+        Assert.IsFalse(payload.TryGetProperty("trackCircuitFailure", out _));
+        Assert.IsFalse(payload.TryGetProperty("powerFailure", out _));
+
         service.ApplyFailures(new() { BlockId = "104" });
-        Assert.AreEqual(OccupancyState.Occupied, service.CreateBlockState("104").Occupancy);
+        Assert.AreEqual(OccupancyState.Clear, service.CreateBlockState("104").Occupancy);
+        service.ApplyTrainUpdate(new() { TrainId = "001", CurrentBlockId = "104" });
+        service.ApplyCommand(command);
+        Assert.AreEqual(8d, service.CreateTrainEnvironment("104").CommandedSpeedMetersPerSecond);
+        service.ApplyFailures(fault);
+        service.ApplyCommand(command);
+        var environment = service.CreateTrainEnvironment("104");
+        Assert.AreEqual("001", environment.TrainId);
+        Assert.AreEqual(0d, environment.CommandedSpeedMetersPerSecond);
+        Assert.AreEqual(0d, environment.AuthorityMeters);
+        Assert.AreEqual("", environment.MovementRequestId);
+        service.ApplyFailures(new() { BlockId = "104" });
+        Assert.AreEqual(0d, service.CreateTrainEnvironment("104").AuthorityMeters);
+        service.ApplyCommand(command);
+        Assert.AreEqual(100d, service.CreateTrainEnvironment("104").AuthorityMeters);
     }
 
     [TestMethod]
@@ -120,7 +147,7 @@ public class TrackServiceTests
         SampleTrackLayout.LoadDemo(service);
         Assert.AreEqual("001", service.FindBlock("104")!.TrainId);
         Assert.AreEqual("002", service.FindBlock("116")!.TrainId);
-        Assert.IsTrue(service.CreateBlockState("119").TrackCircuitFailure);
+        Assert.AreEqual(OccupancyState.Occupied, service.CreateBlockState("119").Occupancy);
         Assert.AreEqual(new TimeSpan(9, 42, 18), service.SystemTime);
     }
 
@@ -166,7 +193,7 @@ public class TrackServiceTests
         Assert.AreEqual(SignalState.Green, service.CreateTrainEnvironment("103").Signal);
         service.ApplyFailures(new() { BlockId = "103", PowerFailure = true });
         Assert.AreEqual(SignalState.Unknown, service.CreateTrainEnvironment("103").Signal);
-        Assert.AreEqual(OccupancyState.Unknown, service.CreateBlockState("103").Occupancy);
+        Assert.AreEqual(OccupancyState.Occupied, service.CreateBlockState("103").Occupancy);
     }
 
     [TestMethod]

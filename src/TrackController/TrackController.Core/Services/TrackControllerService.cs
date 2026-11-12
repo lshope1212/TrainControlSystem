@@ -287,7 +287,7 @@ public sealed partial class TrackControllerService
             var grantsBefore = _lastResults.Where(result => result.AuthorizedAuthorityMeters > 0)
                 .ToDictionary(result => result.Request.RequestId, StringComparer.Ordinal);
             var clearBefore = _staged.Count == 0 ? [] : _blocks.Values
-                .Where(block => IsFresh(block) && block.Feedback!.Occupancy == OccupancyState.Clear && !block.Feedback.IsFaulted)
+                .Where(block => IsFresh(block) && block.Feedback!.Occupancy == OccupancyState.Clear)
                 .Select(block => block.Definition.BlockId).ToHashSet(StringComparer.Ordinal);
             var applied = new List<Block>();
             foreach (var feedback in blocks)

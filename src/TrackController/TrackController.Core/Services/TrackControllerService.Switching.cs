@@ -90,7 +90,7 @@ public sealed partial class TrackControllerService
     {
         var origin = GetBlock(request.Value.TargetBlockId);
         return IsActive(request) && !_retiredRequests.Contains(request.Value.RequestId)
-            && IsFresh(origin) && origin.Feedback!.Occupancy == OccupancyState.Occupied && !origin.Feedback.IsFaulted;
+            && IsFresh(origin) && origin.Feedback!.Occupancy == OccupancyState.Occupied;
     }
 
     /// <summary>Every owned switch some live route needs, keyed by switch block.</summary>

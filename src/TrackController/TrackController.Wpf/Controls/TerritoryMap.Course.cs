@@ -129,7 +129,7 @@ public sealed partial class TerritoryMap
             }
             if (block.Maintenance != "Open") dc.DrawGeometry(null, MaintenanceTrack, geometry);
             var track = !block.IsFresh || block.Occupancy == OccupancyState.Unknown ? UnknownTrack
-                : block.IsFaulted || block.Occupancy == OccupancyState.Occupied ? OccupiedTrack : ClearTrack;
+                : block.Occupancy == OccupancyState.Occupied ? OccupiedTrack : ClearTrack;
             dc.DrawGeometry(null, track, geometry);
 
             Point point = placement.Midpoint;
