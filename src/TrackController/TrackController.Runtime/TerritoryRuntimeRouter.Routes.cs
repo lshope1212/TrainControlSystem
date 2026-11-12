@@ -73,7 +73,7 @@ public sealed partial class TerritoryRuntimeRouter
             published ??= LatestSnapshot.Blocks.GroupBy(block => block.BlockId, StringComparer.Ordinal).ToDictionary(group => group.Key, group => group.First(), StringComparer.Ordinal);
             var before = published.GetValueOrDefault(measurement.BlockId);
             if (before is not { Occupancy: OccupancyState.Clear, IsFresh: true, Continuation: { } continuation }
-                || measurement.Occupancy != OccupancyState.Occupied || measurement.IsFaulted || measurement.IsClosed
+                || measurement.Occupancy != OccupancyState.Occupied || measurement.IsClosed
                 || LatestSnapshot.ValidUntilUtc <= DateTimeOffset.UtcNow) continue;
             // Only a previously PUBLISHED joint grant can cross the boundary. An individual core's
             // more permissive assessment must never resurrect a jointly withheld movement.

@@ -128,7 +128,7 @@ public sealed class TrackControllerTestUiTests
         await ExecuteAsync(inputs.ApplyFeedbackCommand);
         await UntilAsync(() => inputs.Snapshot.Authorizations.Single().AuthorizedAuthorityMeters == 0);
         StringAssert.Contains(inputs.LastResult, "Withheld");
-        inputs.FeedbackRows[0].IsFaulted = true;
+        inputs.FeedbackRows[0].Occupancy = OccupancyState.Unknown;
         Assert.IsTrue(inputs.HasUnsentFeedback);
         await ExecuteAsync(inputs.ClearInputsCommand);
         Assert.IsFalse(inputs.ShouldRepeatInputs);

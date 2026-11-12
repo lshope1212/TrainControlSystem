@@ -17,6 +17,7 @@ public sealed class MainWindowViewModel : ViewModelBase
     private readonly Dispatcher _dispatcher = Dispatcher.CurrentDispatcher;
     private readonly Dictionary<string, CapturedBlockViewModel> _captured = [];
     private readonly Dictionary<string, int> _ticketRates = [];
+    private readonly Dictionary<string, TrackModelFailureCommandMessage> _failureInputs = [];
     private readonly DispatcherTimer _clock;
     private readonly DispatcherTimer _inputDebounce;
     private readonly HashSet<InputGroup> _pendingInputs = [];
@@ -199,8 +200,12 @@ public sealed class MainWindowViewModel : ViewModelBase
         };
     }
 
-    private TrackModelFailureCommandMessage BuildFailures() => new()
-        { BlockId = Required(BlockId, "Block"), BrokenRail = BrokenRail, TrackCircuitFailure = Circuit, PowerFailure = Power };
+    private TrackModelFailureCommandMessage BuildFailures()
+    {
+        string id = Required(BlockId, "Block");
+        return _failureInputs[id] = new()
+            { BlockId = id, BrokenRail = BrokenRail, TrackCircuitFailure = Circuit, PowerFailure = Power };
+    }
     private Task SendFailuresAsync() => SendSafely(BuildFailures);
 
     public async Task RefreshAsync()
@@ -334,10 +339,14 @@ public sealed class MainWindowViewModel : ViewModelBase
         _suppressInputs = true;
         try
         {
+            var failures = _failureInputs.GetValueOrDefault(BlockId);
+            BrokenRail = failures?.BrokenRail == true;
+            Circuit = failures?.TrackCircuitFailure == true;
+            Power = failures?.PowerFailure == true;
             var state = _captured.GetValueOrDefault(BlockId)?.State;
             if (state is not null)
             {
-                BrokenRail = state.BrokenRail; Circuit = state.TrackCircuitFailure; Power = state.PowerFailure;
+
                 Switch = state.Switch == SwitchPosition.Reverse ? SwitchPosition.Reverse : SwitchPosition.Normal;
                 Signal = state.Signal is SignalState.Green or SignalState.Yellow ? state.Signal : SignalState.Red;
                 Crossing = state.Crossing == CrossingState.Closed ? CrossingState.Closed : CrossingState.Open;

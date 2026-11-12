@@ -72,7 +72,7 @@ public sealed partial class TerritoryMap : FrameworkElement
             var (a, b) = (before[i], after[i]);
             if (ReferenceEquals(a, b)) continue;
             if (a.BlockId != b.BlockId || a.MapX != b.MapX || a.MapY != b.MapY || a.IsFresh != b.IsFresh || a.Occupancy != b.Occupancy
-                || a.IsFaulted != b.IsFaulted || a.Maintenance != b.Maintenance || a.HasSwitch != b.HasSwitch || a.HasSignal != b.HasSignal
+                || a.Maintenance != b.Maintenance || a.HasSwitch != b.HasSwitch || a.HasSignal != b.HasSignal
                 || a.HasCrossing != b.HasCrossing || a.StationName != b.StationName || a.ReportedSwitch != b.ReportedSwitch
                 || a.ReportedSignal != b.ReportedSignal || a.LengthMeters != b.LengthMeters || !a.NextBlockIds.SequenceEqual(b.NextBlockIds))
                 return false;
@@ -162,7 +162,7 @@ public sealed partial class TerritoryMap : FrameworkElement
         {
             Point point = At(block);
             Brush fill = !block.IsFresh || block.Occupancy == OccupancyState.Unknown ? Ink("#94A3B8")
-                : block.IsFaulted || block.Occupancy == OccupancyState.Occupied ? Ink("#DC4740") : Ink("#348463");
+                : block.Occupancy == OccupancyState.Occupied ? Ink("#DC4740") : Ink("#348463");
             if (block.Maintenance != "Open") dc.DrawEllipse(null, Stroke("#BA7513", 2), point, 10, 10);
             if (block.BlockId == SelectedBlockId) dc.DrawEllipse(null, Stroke("#2563EB", 3), point, 13, 13);
             if (block.HasSwitch)

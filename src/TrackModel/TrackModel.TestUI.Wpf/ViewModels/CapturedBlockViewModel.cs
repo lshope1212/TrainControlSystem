@@ -17,9 +17,7 @@ public sealed class CapturedBlockViewModel(string id) : ViewModelBase
     public TrackBlockDefinition? Definition { get; private set; }
     public string Connections => Definition is null ? "—" : string.Join(", ", Definition.ConnectedBlockIds);
     public string Occupancy => State?.Occupancy.ToString().ToUpperInvariant() ?? "—";
-    public string BrokenRail => State is null ? "—" : State.BrokenRail ? "FAILURE" : "NORMAL";
-    public string TrackCircuit => State is null ? "—" : State.TrackCircuitFailure ? "FAILURE" : "NORMAL";
-    public string Power => State is null ? "—" : State.PowerFailure ? "FAILURE" : "NORMAL";
+
     public string Speed => Environment is null ? "—" : $"{Environment.CommandedSpeedMetersPerSecond / 0.44704:0.#} mph";
     public string ActualSpeed => Environment is null ? "—" : $"{Environment.ActualSpeedMetersPerSecond / 0.44704:0.#} mph";
     public string Authority => Environment is null ? "—" : $"{Environment.AuthorityMeters / 0.3048:N0} ft";

@@ -75,11 +75,8 @@
    </StackPanel></Border>
    <Border Grid.Row="1" Grid.Column="4" Style="{StaticResource Card}" Margin="0,0,0,8"><StackPanel>
     <TextBlock Text="To Track Controller" Style="{StaticResource Heading}"/>
-    <Grid><Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions><Grid.RowDefinitions><RowDefinition Height="32"/><RowDefinition Height="32"/><RowDefinition Height="32"/><RowDefinition Height="32"/><RowDefinition Height="32"/><RowDefinition Height="32"/></Grid.RowDefinitions>
+    <Grid><Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
 <TextBlock Grid.Row="0" Text="Occupancy" Foreground="{StaticResource Muted}"/><TextBlock Grid.Row="0" Grid.Column="1" Text="{Binding SelectedOutput.Occupancy}" Style="{StaticResource OutputValue}" Margin="8,0,0,0"/>
-<TextBlock Grid.Row="1" Text="Broken rail" Foreground="{StaticResource Muted}"/><TextBlock Grid.Row="1" Grid.Column="1" Text="{Binding SelectedOutput.BrokenRail}" Style="{StaticResource OutputValue}" Margin="8,0,0,0"/>
-<TextBlock Grid.Row="2" Text="Track circuit" Foreground="{StaticResource Muted}"/><TextBlock Grid.Row="2" Grid.Column="1" Text="{Binding SelectedOutput.TrackCircuit}" Style="{StaticResource OutputValue}" Margin="8,0,0,0"/>
-<TextBlock Grid.Row="3" Text="Power" Foreground="{StaticResource Muted}"/><TextBlock Grid.Row="3" Grid.Column="1" Text="{Binding SelectedOutput.Power}" Style="{StaticResource OutputValue}" Margin="8,0,0,0"/>
 </Grid>
    </StackPanel></Border>
    <Border Grid.Row="2" Style="{StaticResource Card}"><StackPanel>

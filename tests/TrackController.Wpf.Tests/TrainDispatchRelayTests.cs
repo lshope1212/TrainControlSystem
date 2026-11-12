@@ -31,7 +31,7 @@ public sealed class TrainDispatchRelayTests
                 ValidUntilUtc = DateTimeOffset.UtcNow.AddMinutes(5),
                 Blocks = [.. new[] { "A", "B", "C" }.Select(id => template with
                 {
-                    BlockId = id, IsFresh = true, IsFaulted = false, Request = null,
+                    BlockId = id, IsFresh = true, Request = null,
                     Occupancy = id == "B" ? OccupancyState.Occupied : OccupancyState.Clear,
                     Maintenance = id == "C" ? "Closed" : "Open",
                     AuthorizedAuthorityMeters = 0, AuthorizedSpeedMetersPerSecond = 0,

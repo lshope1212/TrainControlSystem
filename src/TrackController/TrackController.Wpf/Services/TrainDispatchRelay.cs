@@ -140,8 +140,8 @@ public sealed class TrainDispatchRelay
             return ($"Block {request.StartBlockId} is not controlled by this Track Controller deployment; load the setup that owns it.", true);
         if (block.Maintenance == "Closed")
             return ($"Start block {block.BlockId} is closed for maintenance.", true);
-        if (!block.IsFresh || block.IsFaulted)
-            return ($"Start block {block.BlockId} feedback is unavailable or faulted.", true);
+        if (!block.IsFresh)
+            return ($"Start block {block.BlockId} feedback is unavailable.", true);
         if (block.Occupancy != OccupancyState.Clear)
             return ($"Start block {block.BlockId} is not clear ({block.Occupancy}).", true);
         return (null, false);

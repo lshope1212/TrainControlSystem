@@ -100,7 +100,7 @@ public sealed class VitalPlcTests
 
     [TestMethod]
     [DataRow("feedback_fresh", false)]
-    [DataRow("block_faulted", true)]
+
     [DataRow("block_unknown", true)]
     [DataRow("request_fresh", false)]
     [DataRow("request_retired", true)]

@@ -6,7 +6,7 @@ plc boolean_v1
 
 # Request and per-block interlocking. Inputs are individual measured facts.
 session_ok = running and not maintenance and request_fresh and not request_retired and origin_occupied and not route_conflict
-feedback_ok = feedback_fresh and not block_unknown and not block_faulted
+feedback_ok = feedback_fresh and not block_unknown
 selected_exit = (reported_normal and exit_normal) or (reported_reverse and exit_reverse)
 selected_entry = (reported_normal and entry_normal) or (reported_reverse and entry_reverse)
 direction_ok = ((not has_next) or ((has_stem and ((entry_stem and selected_exit) or (exit_stem and selected_entry))) or (not has_stem and selected_exit)))
@@ -1196,12 +1196,12 @@ authorized_authority_46 = ((((allow_route and speed_enable) and authority_enable
 authorized_authority_47 = ((((allow_route and speed_enable) and authority_enable) and signal_clear) and distance_in_47) or (not (((allow_route and speed_enable) and authority_enable) and signal_clear) and false)
 
 # Fold each switch-protection block into zone_ok, then select its command.
-zone_ok = zone_ok_in and feedback_fresh and block_clear and not block_faulted and reserved_known and not reserved
+zone_ok = zone_ok_in and feedback_fresh and block_clear and reserved_known and not reserved
 switch_move = switch_request_known and zone_ok and not movement_locked and (running or maintenance)
 switch_normal = requested_normal
 
 # Fold every crossing approach, then include routes and manual protection.
-crossing_needed = crossing_needed_in or not feedback_fresh or not block_clear or block_faulted
+crossing_needed = crossing_needed_in or not feedback_fresh or not block_clear
 crossing_close = crossing_needed or active_route or manual_crossing_close or not running or maintenance
 
 # A requested closure completes only after fresh, clear occupancy feedback.

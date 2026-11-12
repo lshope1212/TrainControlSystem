@@ -99,10 +99,12 @@ public sealed class LiveBlockStatusIntegrationTests
         await LiveSystem.UntilAsync(async () => await system.OnCtc(ctc => ctc.State.FindBlock("3")!.Crossing) == CrossingState.Closed,
             "CTC shows the measured crossing state.");
 
-        // A track-circuit failure makes occupancy Unknown end to end; nobody substitutes a value.
+        // A track-circuit failure occupies the reported circuit while physical occupancy stays clear.
         await system.SendToTrackModelAsync(new TrackModelFailureCommandMessage { BlockId = "7", TrackCircuitFailure = true });
-        await LiveSystem.UntilAsync(async () => await CtcOccupancy(system, "7") == OccupancyState.Unknown, "CTC shows the failed track circuit as Unknown.");
+        await LiveSystem.UntilAsync(async () => await CtcOccupancy(system, "7") == OccupancyState.Occupied, "CTC shows the failed track circuit as occupied.");
         Assert.IsTrue(await system.OnCtc(ctc => AuthorityManager.IsUnsafe(ctc.State.FindBlock("7")!)));
+        Assert.AreEqual(OccupancyState.Occupied, system.WaysideBlock("7").Occupancy);
+        Assert.IsFalse(await system.OnTrackModel(track => track.FindBlock("7")!.IsOccupied));
 
         // A switch REQUEST from CTC is answered by the Track Controller, but the displayed switch
         // only ever shows what the Track Model measures.

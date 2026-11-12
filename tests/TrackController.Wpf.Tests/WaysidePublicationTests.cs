@@ -34,7 +34,7 @@ public sealed class WaysidePublicationTests
             BlockId = id, LengthMeters = 100, SpeedLimitMetersPerSecond = 20,
             HasSignal = id != "C", HasSwitch = id == "B", HasCrossing = id == "A",
             Occupancy = id == "A" ? OccupancyState.Occupied : OccupancyState.Clear,
-            Maintenance = "Open", IsFresh = true, IsFaulted = false,
+            Maintenance = "Open", IsFresh = true,
             CommandedSignal = id == "A" ? SignalState.Green : SignalState.Red, ReportedSignal = SignalState.Yellow,
             CommandedSwitch = id == "B" ? SwitchPosition.Reverse : SwitchPosition.Unknown, ReportedSwitch = SwitchPosition.Normal,
             CommandedCrossing = CrossingState.Closed, ReportedCrossing = CrossingState.Open,
@@ -171,7 +171,7 @@ public sealed class WaysidePublicationTests
     [TestMethod]
     [DataRow("paused")]
     [DataRow("expired")]
-    [DataRow("faulted")]
+    [DataRow("unknown-occupancy")]
     [DataRow("wrong-target")]
     [DataRow("unknown-switch")]
     public async Task PublishAsync_UnsafeOrMismatchedMovement_SendsZeroMovement(string condition)
@@ -181,7 +181,7 @@ public sealed class WaysidePublicationTests
         {
             "paused" => snapshot with { IsPaused = true },
             "expired" => snapshot with { ValidUntilUtc = DateTimeOffset.UtcNow.AddSeconds(-1) },
-            "faulted" => snapshot with { Blocks = snapshot.Blocks.Select(b => b with { IsFaulted = true }).ToArray() },
+            "unknown-occupancy" => snapshot with { Blocks = snapshot.Blocks.Select(b => b with { Occupancy = OccupancyState.Unknown }).ToArray() },
             "unknown-switch" => snapshot with { Blocks = snapshot.Blocks.Select(b => b.BlockId == "A" ? b with
                 { HasSwitch = true, CommandedSwitch = SwitchPosition.Unknown, ReportedSwitch = SwitchPosition.Unknown } : b).ToArray() },
             _ => snapshot with { Blocks = snapshot.Blocks.Select(b => b.Request is null ? b : b with { Request = new MovementSuggestionMessage { TargetBlockId = "B" } }).ToArray() }

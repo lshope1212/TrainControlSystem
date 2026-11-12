@@ -18,7 +18,7 @@ public sealed class WaysideSafetyTests
     [DataRow("occupied")]
     [DataRow("unknown")]
     [DataRow("reserved")]
-    [DataRow("fault")]
+
     [DataRow("closure")]
     [DataRow("stale")]
     [DataRow("active movement")]
@@ -36,7 +36,7 @@ public sealed class WaysideSafetyTests
                 if (scenario == "occupied") approach.Occupancy = OccupancyState.Occupied;
                 if (scenario == "unknown") approach.Occupancy = OccupancyState.Unknown;
                 if (scenario == "reserved") approach.IsReservedByCtc = true;
-                if (scenario == "fault") approach.BrokenRail = true;
+
                 if (scenario == "closure") approach.IsClosed = true;
                 if (scenario == "active movement") rows.Single(row => row.BlockId == "4").Occupancy = OccupancyState.Occupied;
             });
@@ -482,9 +482,9 @@ public sealed class WaysideSafetyTests
         var fixture = new Fixture(hardware);
         fixture.Submit();
         fixture.Clock.Advance(5.1);
-        fixture.Feedback(rows => rows.Single(feedback => feedback.BlockId == "7").BrokenRail = true);
+        fixture.Feedback(rows => rows.Single(feedback => feedback.BlockId == "7").Occupancy = OccupancyState.Unknown);
         Assert.AreEqual(0d, fixture.Output.AuthorizedAuthorityMeters);
-        StringAssert.Contains(fixture.Output.MovementReason, "fault");
+        StringAssert.Contains(fixture.Output.MovementReason, "unknown");
     }
 
     /// <summary>Verifies that conflicting requests both withhold authority.</summary>

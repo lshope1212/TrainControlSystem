@@ -412,7 +412,7 @@ public sealed class GreenLineSegmentedRouteTests
                 Ctc.ApplyBlockStatus(new BlockStatusMessage
                 {
                     BlockId = block.BlockId,
-                    Occupancy = block.IsFresh && !block.IsFaulted ? block.Occupancy : OccupancyState.Unknown,
+                    Occupancy = block.IsFresh ? block.Occupancy : OccupancyState.Unknown,
                     Signal = block.IsFresh ? block.ReportedSignal : SignalState.Unknown,
                     Switch = block.IsFresh ? block.ReportedSwitch : SwitchPosition.Unknown,
                     Crossing = block.IsFresh ? block.ReportedCrossing : CrossingState.Unknown,

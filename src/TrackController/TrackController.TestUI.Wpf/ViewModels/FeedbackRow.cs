@@ -9,7 +9,7 @@ public sealed class FeedbackRow(string id) : ViewModelBase
     public string BlockId { get; } = id;
 
     private OccupancyState _occupancy = OccupancyState.Clear;
-    private bool _faulted;
+
     private bool? _reserved = false;
 
     public OccupancyState Occupancy
@@ -18,11 +18,6 @@ public sealed class FeedbackRow(string id) : ViewModelBase
         set => SetProperty(ref _occupancy, value);
     }
 
-    public bool IsFaulted
-    {
-        get => _faulted;
-        set => SetProperty(ref _faulted, value);
-    }
 
     public bool? IsReserved
     {

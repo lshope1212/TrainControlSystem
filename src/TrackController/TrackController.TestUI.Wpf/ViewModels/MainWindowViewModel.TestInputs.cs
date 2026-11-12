@@ -216,7 +216,7 @@ public sealed partial class MainWindowViewModel
         "All blocks clear" => "All blocks clear and unreserved for equipment testing. Send feedback, then resume or enable maintenance mode before requesting a switch change.",
         "Switch mismatch" => $"Switch {plan.SwitchId} reversed. A request through {plan.SwitchId} → {plan.NormalExit} will be withheld.",
         "Occupied route" => $"Block {plan.NormalExit} occupied. Authority stops before the occupied block.",
-        "Track fault" => $"Block {plan.NormalExit} reports a fault. The route will be withheld.",
+        "Track fault" => $"Block {plan.NormalExit} reports occupied to simulate a fault.",
         "Crossing awaiting feedback" => $"Crossing {plan.CrossingId ?? FeedbackCrossing} reports open. The route waits for closed feedback.",
         _ => "Choose a preset for the loaded territory."
     };
@@ -297,7 +297,7 @@ public sealed partial class MainWindowViewModel
 
     private async Task ApplyFeedbackAsync()
     {
-        var message = FeedbackRows.Select(row => new TrackModelBlockStateMessage { BlockId = row.BlockId, ObservedAtUtc = DateTimeOffset.UtcNow, Occupancy = row.Occupancy, BrokenRail = row.IsFaulted, IsReservedByCtc = row.IsReserved, Signal = row.BlockId == FeedbackSignal ? ReportedSignal : row.Signal, Switch = row.BlockId == FeedbackSwitch ? ReportedSwitch : row.Switch, Crossing = row.BlockId == FeedbackCrossing ? ReportedCrossing : row.Crossing }).ToList();
+        var message = FeedbackRows.Select(row => new TrackModelBlockStateMessage { BlockId = row.BlockId, ObservedAtUtc = DateTimeOffset.UtcNow, Occupancy = row.Occupancy, IsReservedByCtc = row.IsReserved, Signal = row.BlockId == FeedbackSignal ? ReportedSignal : row.Signal, Switch = row.BlockId == FeedbackSwitch ? ReportedSwitch : row.Switch, Crossing = row.BlockId == FeedbackCrossing ? ReportedCrossing : row.Crossing }).ToList();
         await SendAsync(message);
         _appliedFeedback = message;
         _hasSentFeedback = true;
@@ -335,7 +335,7 @@ public sealed partial class MainWindowViewModel
         foreach (var row in FeedbackRows)
         {
             row.Occupancy = Scenario != "All blocks clear" && row.BlockId == plan.Target ? OccupancyState.Occupied : OccupancyState.Clear;
-            row.IsFaulted = false;
+
             row.IsReserved = false;
             row.Signal = SignalState.Green;
             row.Switch = SwitchPosition.Normal;
@@ -352,7 +352,7 @@ public sealed partial class MainWindowViewModel
 
             if (Scenario == "Track fault" && row.BlockId == plan.NormalExit)
             {
-                row.IsFaulted = true;
+                row.Occupancy = OccupancyState.Occupied;
             }
         }
 

@@ -74,9 +74,9 @@ public class TrackBlock
     /// </summary>
     [JsonIgnore] public bool CodeAppliesToOccupant => AuthorityEntryBlockId.Length == 0 || AuthorityEntryBlockId == TrainEntryBlockId;
     /// <summary>Authority the occupying train receives (an unoccupied block reports its code as is).</summary>
-    [JsonIgnore] public double TrainAuthorityMeters => !IsOccupied || CodeAppliesToOccupant ? AuthorityMeters : 0;
+    [JsonIgnore] public double TrainAuthorityMeters => !HasFailure && (!IsOccupied || CodeAppliesToOccupant) ? AuthorityMeters : 0;
     /// <summary>Commanded speed the occupying train receives (an unoccupied block reports its code as is).</summary>
-    [JsonIgnore] public double TrainCommandedSpeedMetersPerSecond => !IsOccupied || CodeAppliesToOccupant ? CommandedSpeedMetersPerSecond : 0;
+    [JsonIgnore] public double TrainCommandedSpeedMetersPerSecond => !HasFailure && (!IsOccupied || CodeAppliesToOccupant) ? CommandedSpeedMetersPerSecond : 0;
     [JsonIgnore] public SwitchPosition Switch { get; set; } = SwitchPosition.Normal;
     [JsonIgnore] public SignalState Signal { get; set; } = SignalState.Red;
     [JsonIgnore] public CrossingState Crossing { get; set; } = CrossingState.Open;
@@ -91,8 +91,8 @@ public class TrackBlock
     [JsonIgnore] public bool HasBeacon => Beacon.Length > 0;
     // Demonstration policy: installed heaters run at/below freezing when powered.
     [JsonIgnore] public bool HeaterOn => HasHeater && TemperatureCelsius <= 0 && !PowerFailure;
-    [JsonIgnore] public OccupancyState ReportedOccupancy => PowerFailure || TrackCircuitFailure
-        ? OccupancyState.Unknown : IsOccupied ? OccupancyState.Occupied : OccupancyState.Clear;
+    [JsonIgnore] public OccupancyState ReportedOccupancy => IsOccupied || HasFailure
+        ? OccupancyState.Occupied : OccupancyState.Clear;
     [JsonIgnore] public SignalState EffectiveSignal => !HasSignal || PowerFailure ? SignalState.Unknown : Signal;
     [JsonIgnore] public string NextBlockId => HasSwitch
         ? Switch == SwitchPosition.Reverse ? ReverseNextBlockId : NormalNextBlockId

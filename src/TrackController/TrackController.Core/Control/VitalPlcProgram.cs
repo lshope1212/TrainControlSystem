@@ -10,7 +10,8 @@ public sealed class VitalPlcProgram
     [
         "running", "maintenance", "request_fresh", "request_retired", "origin_occupied", "route_conflict",
         "scan_live", "fault_in", "yellow_in", "signal_in", "is_origin", "feedback_fresh", "block_clear", "block_unknown",
-        "block_faulted", "block_closed", "block_pending", "has_signal", "signal_proceed", "signal_yellow_feedback",
+        "block_faulted", // Legacy PLC input, always false with live occupancy-only feedback.
+        "block_closed", "block_pending", "has_signal", "signal_proceed", "signal_yellow_feedback",
         "manual_red", "has_crossing", "crossing_closed", "has_switch", "switch_known", "switch_confirmed",
         "has_next", "has_stem", "entry_stem", "exit_stem", "entry_normal", "entry_reverse", "exit_normal", "exit_reverse",
         "reported_normal", "reported_reverse", "requested_normal", "switch_request_known", "zone_ok_in", "reserved_known", "reserved",
