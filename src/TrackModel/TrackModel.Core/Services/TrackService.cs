@@ -48,6 +48,7 @@ public partial class TrackService : ITrackService
         LayoutRevision++;
         _exchanges.Clear();
         _sales.Clear();
+        _ticketEstimateMargins.Clear();
         Changed();
     }
 
@@ -373,8 +374,16 @@ public partial class TrackService : ITrackService
     {
         // Throughput is the number of tickets sold during the preceding simulation hour, per station.
         var perStation = new Dictionary<string, long>(StringComparer.OrdinalIgnoreCase);
-        foreach (var sale in _sales.Where(s => s.LineId == lineId))
-            perStation[sale.StationId] = perStation.GetValueOrDefault(sale.StationId) + sale.Count;
+        if (_ticketEstimateRandom is not null)
+        {
+            foreach (var block in Layout.Blocks.Where(b => b.LineId == lineId && !string.IsNullOrWhiteSpace(b.StationName)))
+                perStation[StationId(block)] = perStation.GetValueOrDefault(StationId(block)) + block.TicketsSold;
+        }
+        else
+        {
+            foreach (var sale in _sales.Where(s => s.LineId == lineId))
+                perStation[sale.StationId] = perStation.GetValueOrDefault(sale.StationId) + sale.Count;
+        }
         var stations = StationsOf(lineId).Select(s => new StationTicketSales
         {
             StationId = s.Id, StationName = s.Name,
@@ -400,6 +409,7 @@ public partial class TrackService : ITrackService
     private void Changed()
     {
         ForgetCompletedPassengerStops();
+        RefreshSimulatedTicketSales();
         StateChanged?.Invoke(this, EventArgs.Empty);
     }
 }
