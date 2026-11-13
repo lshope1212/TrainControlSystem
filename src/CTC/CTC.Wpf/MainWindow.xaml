@@ -696,7 +696,7 @@
 
                             <StackPanel>
 
-                                <TextBlock Text="Line Summary"
+                                <TextBlock Text="{Binding LineSummaryTitle}"
                                            Style="{StaticResource SectionHeaderStyle}"/>
 
                                 <Grid>
@@ -706,7 +706,7 @@
                                         <ColumnDefinition Width="Auto"/>
                                     </Grid.ColumnDefinitions>
 
-                                    <TextBlock Text="Tickets Sold / Hour"
+                                    <TextBlock Text="Total Tickets Sold / Hour"
                                                Style="{StaticResource FieldLabelStyle}"/>
 
                                     <TextBlock Grid.Column="1"
@@ -716,6 +716,46 @@
                                                Foreground="#111827"/>
 
                                 </Grid>
+
+                                <!-- Per-station breakdown of the selected line; scrolls on its own when the line has many stations. -->
+                                <Grid Margin="0,8,0,2">
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="*"/>
+                                        <ColumnDefinition Width="Auto"/>
+                                    </Grid.ColumnDefinitions>
+                                    <TextBlock Text="Station" FontWeight="SemiBold" Foreground="#374151"/>
+                                    <TextBlock Grid.Column="1" Text="Tickets / Hour" FontWeight="SemiBold" Foreground="#374151"/>
+                                </Grid>
+
+                                <ScrollViewer MaxHeight="180"
+                                              VerticalScrollBarVisibility="Auto"
+                                              HorizontalScrollBarVisibility="Disabled">
+                                    <ItemsControl ItemsSource="{Binding CurrentLineStationTicketSales}">
+                                        <ItemsControl.ItemTemplate>
+                                            <DataTemplate>
+                                                <Grid Margin="0,1">
+                                                    <Grid.ColumnDefinitions>
+                                                        <ColumnDefinition Width="*"/>
+                                                        <ColumnDefinition Width="Auto"/>
+                                                    </Grid.ColumnDefinitions>
+                                                    <TextBlock Text="{Binding StationName}" Foreground="#111827" TextTrimming="CharacterEllipsis"/>
+                                                    <TextBlock Grid.Column="1" Text="{Binding TicketsPerHour}" Foreground="#111827" Margin="8,0,4,0"/>
+                                                </Grid>
+                                            </DataTemplate>
+                                        </ItemsControl.ItemTemplate>
+                                    </ItemsControl>
+                                </ScrollViewer>
+
+                                <Border BorderBrush="#D1D5DB" BorderThickness="0,1,0,0" Margin="0,4,0,0" Padding="0,4,0,0">
+                                    <Grid>
+                                        <Grid.ColumnDefinitions>
+                                            <ColumnDefinition Width="*"/>
+                                            <ColumnDefinition Width="Auto"/>
+                                        </Grid.ColumnDefinitions>
+                                        <TextBlock Text="Total" FontWeight="Bold" Foreground="#111827"/>
+                                        <TextBlock Grid.Column="1" Text="{Binding CurrentLineTicketSalesPerHour}" FontWeight="Bold" Foreground="#111827" Margin="8,0,4,0"/>
+                                    </Grid>
+                                </Border>
 
                             </StackPanel>
 

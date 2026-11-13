@@ -269,6 +269,15 @@
                                          VerticalContentAlignment="Center"/>
                             </Grid>
 
+                            <TextBlock Text="Station sales (optional, one &quot;Station Name=count&quot; per line; total becomes their sum):"
+                                       TextWrapping="Wrap"
+                                       Margin="0,6,0,2"/>
+                            <TextBox Text="{Binding TicketSalesInput.StationSalesText, UpdateSourceTrigger=PropertyChanged}"
+                                     AcceptsReturn="True"
+                                     MinHeight="48"
+                                     MaxHeight="120"
+                                     VerticalScrollBarVisibility="Auto"/>
+
                             <Button Content="Send Ticket Sales"
                                     Command="{Binding TicketSalesInput.SendCommand}"
                                     HorizontalAlignment="Left"

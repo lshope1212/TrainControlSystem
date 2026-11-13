@@ -1,321 +1,335 @@
-# Fix Simulation Stuttering and Track Controller Performance
-
-You are working in the `TrainControlSystem` C#/.NET/WPF repository.
-
-**Repository:** https://github.com/lshope1212/TrainControlSystem
-
-**Branch:** `Luke_CTC` — use the latest available changes.
+# Claude Code Prompt — Implement Per-Station Hourly Ticket Sales in CTC
 
 ## Objective
 
-Investigate and fix a performance regression that causes the entire TrainControlSystem simulation to stutter briefly while a train is moving.
+Implement complete end-to-end support for **ticket sales per station per hour**, from the Track Model through the shared message contracts to the CTC user interface.
 
-**Important: The Green Line Edgebrook use case is now working correctly. Preserve that functionality.**
+Currently, ticket sales are partially functional, but the CTC only receives and displays one total per line per hour.
 
-The objective is to improve performance and responsiveness without changing the existing movement, routing, authorization, or safety behavior.
+The intended behavior is:
 
-## 1. Description of the problem
+- The Track Model records tickets sold at each individual station.
+- Ticket sales are calculated over the preceding 60 minutes of simulation time.
+- The Track Model sends station-level hourly sales information to the CTC.
+- The CTC maintains the sales information for each station on each line.
+- The CTC displays a station-by-station breakdown for the currently selected line.
+- The CTC also displays the total ticket sales per hour for the selected line.
+- All values update automatically as the simulation progresses.
 
-We recently got the full Green Line use case working:
+**Important:** Do not implement automatic passenger generation as part of this task. Preserve the existing mechanism where station arrivals generate ticket sales. We can address automatically generated passenger demand separately.
 
-- Train 001 dispatches from the Green Line yard at GREEN-63.
-- The CTC calculates the route to Edgebrook (GREEN-9).
-- The Track Controller coordinates all necessary waysides, grants authority, and automatically changes switches.
-- The Track Model and Train Model propagate the train's movement.
-- The train successfully reaches Edgebrook.
+## 1. Inspect the existing implementation
 
-However, following recent changes to the Track Controller by a teammate, the simulation has become noticeably laggy.
+Before modifying any code, inspect the current implementations of:
 
-**Observed behavior:**
-- While the train is moving, the system periodically freezes for a fraction of a second.
-- The system clock displayed in the application also appears to momentarily freeze.
-- The train continues moving successfully, but the simulation feels choppy.
-- These small delays appear to accumulate, making the entire movement simulation take longer than expected.
-- The issue is particularly noticeable when a train is actively propagating through the system.
+**Track Model**
+- `TrackService.cs`
+- `TrackService.Passengers.cs`
+- `TrackModelConnection.cs`
+- Track Model station and block models
 
-The system is functionally correct. This task is strictly focused on resolving performance problems.
+**Shared Contracts**
+- `TicketSalesMessage.cs`
+- Any relevant serialization infrastructure
 
-## 2. Investigate likely performance bottlenecks
+**CTC**
+- `CTCService.cs`
+- `CtcSystemState.cs`
+- `CtcLineState.cs`
+- `MainWindowViewModel.cs`
+- `MainWindow.xaml`
+- `CtcNamedPipeReceiver.cs`
 
-The following concerns were identified during a preliminary repository review. Verify them rather than assuming they are all responsible.
+Also inspect existing ticket-sales tests and integration tests.
 
-### A. Excessive Track Controller evaluations
+The existing implementation includes:
 
-Inspect:
+- `RecordStationArrivals()` for registering newly arriving customers and ticket sales.
+- A timestamped `_sales` queue in the Track Model.
+- `CreateTicketSales(string lineId)` for creating hourly line-wide totals.
+- `TicketSalesMessage` containing `LineId` and `TicketsPerHour`.
+- `CTCService.ApplyTicketSales()` for updating CTC state.
+- `CurrentLineTicketSalesPerHour` for displaying the total in the CTC.
 
-`src/TrackController/TrackController.Core/Services/TrackControllerService.cs`
+Preserve as much of this existing architecture as possible.
 
-Specifically, `GetSnapshot()` currently calls `Reevaluate()` on every invocation.
+## 2. Implement per-station hourly tracking in the Track Model
 
-Inspect:
+Currently, the Track Model's hourly sales queue stores:
 
-`src/TrackController/TrackController.Core/Services/TrackControllerService.Evaluation.cs`
+```csharp
+Queue<(TimeSpan Time, string LineId, int Count)>
+```
 
-Determine how expensive `Reevaluate()` is, particularly when all configured waysides must repeatedly:
+This loses the station identity associated with each sale.
 
-- Scan track-block feedback.
-- Compute switch alignment demands.
-- Evaluate movement requests.
-- Run the vital PLC program.
-- Check route safety and authorization.
-- Generate complete snapshots.
+Extend the tracking system to associate sales events with their originating stations.
 
-Investigate whether identical, unchanged inputs are causing the same expensive evaluation to be performed repeatedly.
+Requirements:
 
-Avoid unnecessary evaluation without sacrificing timely safety decisions, watchdog expirations, or authority revocations.
+1. Each ticket-sale event must identify the station where it occurred, its line, the number of tickets sold, and the simulation time.
+2. Use a stable station identity derived from the actual track layout. Investigate whether multiple station blocks can share the same station name, and ensure one physical station is not incorrectly duplicated in the results.
+3. Continue using the existing simulation clock.
+4. Sales older than or equal to the trailing one-hour cutoff must expire from the hourly totals.
+5. Preserve existing behavior when simulation time moves backwards or the track layout is reloaded.
+6. The total for a line must equal the sum of its stations' hourly totals.
+7. Station values should be zero when no sales occurred during the current hourly window.
 
-### B. Duplicate polling across coordinated waysides
+Preserve the existing distinction between passenger arrivals and boarding:
 
-Inspect:
+- Newly arriving station customers generate ticket sales.
+- Boarding passengers does not generate additional ticket sales.
+- Initial waiting passengers do not automatically generate ticket sales.
+- Passenger-demand replacement messages must not count as new sales.
 
-`src/TrackController/TrackController.Runtime/TerritoryRuntimeRouter.cs`
+Do not change the existing train passenger-exchange behavior.
 
-Pay particular attention to `PollAllAsync()`.
+Also preserve the Track Model's cumulative station ticket-sales counter. It is separate from the new rolling-hour metric.
 
-The current implementation calls `PollAsync()` on all territories and then performs a second polling pass over local territories.
+## 3. Extend the shared message contract
 
-Since local runtime polling invokes `TrackControllerService.GetSnapshot()`, this appears to cause redundant evaluations.
+Modify `TicketSalesMessage` so the Track Model can communicate station-level hourly sales to CTC.
 
-Also inspect `ReceiveAsync()`, which invokes `PollAllAsync()` in its `finally` block, including after operations that may already have updated the runtime snapshots.
+Preferred approach:
 
-Determine:
+- Preserve the existing `LineId` and `TicketsPerHour` properties.
+- Add a collection representing the hourly sales of individual stations.
+- Introduce a small, strongly typed DTO for station sales if appropriate.
 
-1. How many complete PLC evaluations occur per message and per second.
-2. Whether all 16 waysides really need reevaluation after every received message.
-3. Whether repeated polling can be eliminated while retaining the latest coherent snapshot and coordinated safety approvals.
-4. Whether the router's `_operations` semaphore is held unnecessarily long, delaying incoming messages and other publishers.
+For example, the concept might be:
 
-Optimize this behavior where appropriate.
+```csharp
+public class StationTicketSales
+{
+    public string StationId { get; set; } = "";
+    public string StationName { get; set; } = "";
+    public int TicketsPerHour { get; set; }
+}
+```
 
-Do not compromise the joint approval process between waysides.
+Use the actual conventions of the repository rather than blindly copying this example.
 
-### C. Unnecessary evaluation during message processing
+Requirements:
 
-Inspect:
+- Maintain backwards compatibility with existing line-level messages where practical.
+- Keep serialization compatible with the existing named-pipe transport.
+- Avoid introducing an entirely separate communication mechanism.
+- Ensure station identity is unambiguous within each line.
+- Avoid duplicate station entries when station names appear on multiple blocks.
 
-`src/TrackController/TrackController.Runtime/LocalWaysideRuntime.cs`
+The total line-level `TicketsPerHour` should remain available for existing integrations and tests.
 
-The runtime currently refreshes its snapshot in the `finally` block of `ReceiveAsync()`.
+## 4. Update Track Model message publication
 
-Some controller operations already call `Reevaluate()` internally, so the additional snapshot request may repeat the evaluation.
+Modify `TrackModelConnection.cs` so that the existing ticket-sales publication includes the per-station breakdown.
 
-Find a safe way to avoid redundant work while maintaining up-to-date outputs.
+The Track Model already publishes sales for all known lines.
 
-### D. Excessive publisher polling
+Preserve that behavior.
 
-Inspect:
+Ensure that:
 
-`src/TrackController/TrackController.Wpf/Services/WaysidePipeHost.cs`
+- Station arrivals trigger publication of updated ticket sales.
+- Simulation-clock changes cause expired sales to be reflected in subsequent publications.
+- All known stations are represented, including those with zero sales.
+- All three lines (Blue, Red, and Green) are supported.
+- Ticket sales are transmitted without unnecessarily flooding the communication channel.
+- The existing debounced snapshot publication mechanism is reused where appropriate.
 
-The production host has separate publishers for:
+### Reconnection handling
 
-- CTC status updates.
-- Track Model commands.
-- Monitor diagnostics.
+Investigate the existing CTC reconnection and snapshot behavior.
 
-These publisher loops can independently request full runtime polls, even when the evaluated state is unchanged.
+There appears to be a potential issue where a CTC reconnect receives the track layout but may not receive the latest ticket-sales snapshot immediately.
 
-Investigate whether they are multiplying the workload unnecessarily.
+Ensure CTC can obtain an accurate current ticket-sales snapshot when it starts or reconnects, even if no new station arrivals occur.
 
-Possible improvements include:
+Do not add aggressive polling or unnecessary repeated publications.
 
-- Sharing safely evaluated immutable snapshots between publishers.
-- Avoiding duplicate evaluations when nothing has changed.
-- Coalescing redundant periodic work.
-- Separating diagnostic publication from safety-critical evaluation.
-- Reducing unnecessary allocations and serialization.
+## 5. Update CTC state and service logic
 
-Maintain prompt delivery of changed or revoked movement authority. Do not introduce a delay in safety-critical commands just to reduce CPU usage.
+Extend the CTC Core models so that each line maintains its station-level hourly ticket sales.
 
-### E. WPF UI updates and rendering
+The existing `CtcLineState.TicketSalesPerHour` should be preserved.
 
-Inspect:
+Implement the necessary changes to `CTCService.ApplyTicketSales()`.
 
-`src/TrackController/TrackController.Wpf/ViewModels/MainWindowViewModel.cs`
+Requirements:
 
-and
+1. Resolve the correct line using the message's `LineId`.
+2. Update the corresponding station-level sales values.
+3. Preserve and update the line total.
+4. Replace stale station values when a new complete snapshot arrives.
+5. Do not accidentally affect other lines' ticket-sales information.
+6. Handle layouts being replaced or reloaded.
+7. Continue publishing the existing CTC state-change notification so the WPF interface updates.
 
-`src/TrackController/TrackController.Wpf/Controls/TerritoryMap.cs`
+Validate incoming data appropriately, including unknown stations, duplicate station entries, and invalid negative sales values.
 
-The operator UI currently refreshes every 250 ms.
+Keep ticket-sales processing separate from routing, authority, and train movement.
 
-Investigate whether every refresh unnecessarily:
+## 6. Update the CTC user interface
 
-- Rebuilds movement and equipment row collections.
-- Raises property change notifications for unchanged data.
-- Recomputes territory maps and block lists.
-- Triggers full WPF redraws.
-- Allocates brushes, pens, geometries, or formatted text.
+Modify `MainWindow.xaml` and `MainWindowViewModel.cs`.
 
-Reduce unnecessary UI work and cache immutable rendering resources where useful.
+Currently, the CTC displays:
 
-The UI should remain responsive during train movement, even when the underlying waysides are evaluating complex routes.
+**Line Summary**
+- Tickets Sold / Hour: [value]
 
-Keep heavy evaluation off the UI thread.
+Replace this with an expanded line-summary panel that contains the line total and the individual station totals.
 
-### F. Shared simulation clock
+### Desired display
 
-Inspect:
+**LINE SUMMARY — GREEN LINE**
 
-`src/Launcher/TrainControlSystem.Launcher.Wpf/Services/SimulationClockHost.cs`
+**Total Tickets Sold / Hour: 215**
 
-Determine whether the authoritative simulation clock is genuinely experiencing delays or whether its displayed updates are being delayed by other processes.
+| Station | Tickets / Hour |
+|---|---:|
+| Station A | 45 |
+| Station B | 75 |
+| Station C | 30 |
+| Station D | 65 |
+| **Total** | **215** |
 
-Inspect the relevant Train Model and CTC clock consumers as necessary.
+*Numbers above are illustrative only.*
 
-Do not replace or redesign the shared clock unless the investigation demonstrates a clock-specific defect.
+### UI requirements
 
-The existing simulation timing semantics should be preserved, including the ability to run at 1x through 10x speed.
+- Preserve the existing CTC visual styling.
+- Display stations belonging only to the currently selected line.
+- Show the station names from the actual imported layout.
+- Show the sales rate for each station.
+- Include stations with zero sales.
+- Display the existing total at the top or bottom of the section.
+- Update values automatically as sales messages arrive.
+- Update the displayed station list when the dispatcher switches lines.
+- Ensure the panel remains usable when a line has many stations.
 
-## 3. Measure the problem before implementing major changes
+Use a compact WPF `DataGrid`, `ItemsControl`, or another appropriate MVVM-based approach.
 
-Add lightweight, development-only performance diagnostics as needed.
+Because the existing CTC window already has limited vertical space, make the station list independently scrollable if necessary.
 
-Use `Stopwatch` or another suitable low-overhead mechanism.
+Do not redesign the surrounding CTC interface.
 
-At minimum, investigate:
+### ViewModel behavior
 
-- Duration of a complete Track Controller reevaluation.
-- Number of reevaluations per second, per wayside.
-- Duration of `TerritoryRuntimeRouter.PollAllAsync()`.
-- Duration of processing Track Model feedback and CTC movement messages.
-- Time spent waiting for the router's operation semaphore.
-- Duration and frequency of UI refreshes.
-- Actual delivery cadence of simulation clock updates.
+Prefer a collection of dedicated station-sales ViewModels or another suitable MVVM representation.
 
-Measure under the normal 16-wayside course deployment, preferably with an active Green Line train.
+Avoid rebuilding unrelated territory maps, schedules, dispatch queues, or train data whenever a ticket-sales message arrives.
 
-Distinguish between:
-- CPU-bound computation.
-- Lock contention.
-- Named-pipe communication delays.
-- WPF rendering delays.
-- Actual shared-clock timing issues.
+Preserve the existing `SelectedLine` behavior and the functionality of the other CTC controls.
 
-Identify the dominant bottlenecks and prioritize fixing those.
+## 7. Update the CTC TestUI
 
-Avoid adding noisy logging to every simulation tick in the final production configuration.
+The CTC TestUI currently allows sending a simulated ticket-sales message for a selected line.
 
-## 4. Implement the necessary performance fixes
+Update it to support testing the new station-level ticket-sales contract.
 
-After determining the causes, implement targeted optimizations.
+It should be possible to submit station-level sales values for a selected line without launching the complete Track Model.
 
-Prioritize changes in the Track Controller because the regression appeared after recent Track Controller changes.
+Preserve the existing ability to test line-level ticket sales where practical.
 
-In general:
+## 8. Add automated tests
 
-1. Eliminate genuinely redundant reevaluation and polling.
-2. Avoid repeating identical work across publishers.
-3. Reduce unnecessary synchronization and lock contention.
-4. Optimize expensive repeated PLC/route computations where measurements justify it.
-5. Improve UI refresh efficiency.
-6. Preserve correctness of all asynchronous and concurrent operations.
+Implement appropriate unit and integration tests using the existing MSTest infrastructure.
 
-Avoid using arbitrary delays, slowing the simulation clock, or increasing timeout values simply to hide the performance problem.
+### Track Model tests
 
-Do not blindly introduce `Task.Run()` everywhere. Address the actual expensive operations and contention first.
+Verify:
 
-### Critical safety requirements
+1. Sales are attributed to the correct station.
+2. Multiple sales at the same station accumulate correctly.
+3. Sales at different stations on the same line remain separate.
+4. Sales on different lines remain separate.
+5. Line totals equal the sum of station totals.
+6. Sales expire after the correct amount of simulation time.
+7. A station returns to zero hourly sales after its sales expire.
+8. Rewinding the simulation time and reloading the layout do not retain invalid hourly data.
+9. Boarding passengers does not create additional ticket sales.
+10. Initial waiting passengers and demand replacement messages do not count as ticket sales.
 
-All existing behavior must be maintained:
+### CTC tests
 
-- Waysides continue independently evaluating their assigned safety responsibilities.
-- Cross-territory movement still requires coordinated approval.
-- The Track Controller still automatically aligns switches correctly.
-- Signal and crossing protection remains intact.
-- Occupancy and feedback freshness are enforced.
-- Stale feedback or communication failure causes authority to be withheld.
-- Movement authorization is never granted from an incomplete or stale assessment.
-- Previously issued authority is not increased unexpectedly.
-- Authority withdrawal reaches the Track Model promptly.
-- Request and feedback watchdogs continue functioning correctly.
-- Train identity and authority handoffs remain correct.
+Verify:
 
-**Do not solve performance problems by removing safety checks or bypassing wayside coordination.**
+1. Station sales are assigned to the correct line.
+2. Receiving a new message updates the correct stations.
+3. Station values correctly become zero when sales expire.
+4. All stations appear, including those without sales.
+5. Switching the selected line updates the visible breakdown.
+6. Station sales do not interfere with the existing line total.
+7. Unrelated CTC functions continue working.
 
-If caching evaluations or snapshots, ensure a safety-relevant change, timeout, or expiration invalidates the cached result immediately or before it could be used unsafely.
+### End-to-end integration test
 
-## 5. Regression testing
+Extend the existing `TrackModelPassengerIntegrationTests` or add a suitable integration test.
 
-The most important existing test is:
+Test the following scenario:
 
-`tests/Integration.Tests/GreenLineFullRouteIntegrationTests.cs`
+1. Start CTC and Track Model with a known layout.
+2. Record 10 station arrivals at Station A on one line.
+3. Record 20 station arrivals at Station B on that same line.
+4. Verify CTC receives:
+   - Station A: 10 tickets/hour
+   - Station B: 20 tickets/hour
+   - Line total: 30 tickets/hour
+5. Record 15 additional arrivals at Station A.
+6. Verify Station A becomes 25 and the line total becomes 45.
+7. Advance the simulation clock sufficiently to expire all those sales.
+8. Verify the relevant stations and line total return to zero.
+9. Verify cumulative tickets sold in the Track Model remain unchanged by expiration.
+10. Verify startup or reconnection restores the correct current values without requiring a new sale.
 
-Specifically:
+Where appropriate, include coverage for multiple lines.
 
-`Train001_YardToEdgebrook_DrivesTheWholeLoopRouteOnRealPhysics`
+## 9. Scope restrictions
 
-This test must continue to pass.
+This change should remain focused on ticket-sales reporting.
 
-Also run relevant existing tests covering:
+Do not modify:
 
-- Automatic switch alignment.
-- Cross-territory routing.
-- Authority continuity.
-- Three-line integration.
-- Track Controller vital PLC and safety logic.
-- Track Controller WPF behavior.
+- Train Model movement or physics
+- Train Controller station stopping behavior
+- Track Controller wayside logic
+- CTC routing or authority algorithms
+- CTC scheduling or dispatch behavior
+- Existing territory schematic rendering
+- Passenger boarding/exchange semantics
 
-Create focused new tests for any performance-related behavior that changes.
+Do not implement automatic passenger generation.
 
-In particular, verify that:
+Do not make the separate dual-line territory display change discussed previously.
 
-- Repeated polling without state changes does not cause unnecessary full evaluations.
-- A genuine input or safety change still triggers appropriate reevaluation.
-- Expiring feedback and requests still cause timely withholding of authority.
-- Concurrent input and publication do not produce inconsistent snapshots.
-- Performance optimizations do not introduce authorization or switch handoff regressions.
+Keep changes small, maintainable, and consistent with the existing architecture.
 
-## 6. Performance validation
+## 10. Build and verification
 
-Compare performance before and after the changes under comparable workloads.
+After implementing the change:
 
-Use the normal course deployment with 16 waysides.
+1. Build the entire solution.
+2. Run the relevant Track Model tests.
+3. Run the relevant CTC tests.
+4. Run the affected integration tests.
+5. Check for regressions involving shared message serialization and existing integration behavior.
+6. Correct any issues introduced by these changes.
 
-For the Green Line Edgebrook test, check:
+Do not remove or weaken tests just to make them pass.
 
-- Total wall-clock execution time.
-- Number of evaluations performed.
-- Average and worst-case evaluation duration.
-- Average and worst-case router polling duration.
-- Clock-update latency and irregularity.
-- Whether repeated UI freezes remain visible.
-
-If feasible, test with both 1x and 10x simulation speed.
-
-The target is smooth and responsive train movement without noticeable periodic freezing. Do not treat arbitrary timing thresholds from a different machine as absolute proof of success.
-
-Make sure any improvements are real and measurable rather than merely changing how the delay appears.
-
-## 7. Scope restrictions
-
-Keep this focused on **performance and responsiveness**.
-
-Do not modify unrelated features or redesign existing architecture unnecessarily.
-
-In particular:
-
-- Do not change the CTC's route-planning algorithm.
-- Do not alter the working Edgebrook route.
-- Do not reduce the deployment from 16 waysides simply to make it faster.
-- Do not change PLC safety decisions or authorization rules.
-- Do not modify train physics or acceleration behavior.
-- Do not change switch semantics.
-- Do not introduce a second simulation clock.
-- Avoid changing other teammates' modules unless a demonstrated performance issue requires it.
-
-Prefer a relatively small, well-justified set of modifications over a large architectural rewrite.
-
-## 8. Final report
+## 11. Final report
 
 When finished, provide:
 
-1. **Root cause:** What specifically caused the freezing, supported by measurements or concrete code evidence.
-2. **Changes made:** Files modified and explanation of each significant optimization.
-3. **Performance comparison:** Before-and-after measurements, including evaluation counts and latency where available.
-4. **Testing:** Which tests passed and whether the Edgebrook use case still works.
-5. **Remaining concerns:** Any bottlenecks that were observed but intentionally left unchanged.
+1. A summary of the implemented changes.
+2. A list of modified files, grouped by module.
+3. An explanation of how the Track Model calculates per-station hourly ticket sales.
+4. An explanation of how sales reach CTC and update the interface.
+5. Build and test results, including any tests that could not be run.
+6. Any remaining limitations.
 
-Implement the fixes directly in the repository. Do not stop after producing a theoretical analysis.
+Also provide a short manual testing procedure showing how to launch the modules, enter station arrivals through the Track Model, and verify the per-station sales values in the CTC.
 
-**The priority is to make the currently working integrated train simulation run smoothly without breaking the behavior we have spent the last several iterations getting correct.**
+**Primary success criterion:** When customers arrive at different stations, the CTC must display accurate, independently updated ticket sales per station for the preceding simulation hour, along with the correct line-wide total.
+
+Implement this change directly in the current working branch. Do not commit or push unless explicitly instructed.

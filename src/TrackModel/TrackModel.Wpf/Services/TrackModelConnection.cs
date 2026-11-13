@@ -811,13 +811,14 @@ public sealed class TrackModelConnection
         await ReportDeliveryAsync(token);
     }
 
-    /// <summary>Heartbeat of the CTC side: a layout retry while CTC lacks it (block states have their own heartbeat).</summary>
+    /// <summary>Heartbeat of the CTC side: a layout retry while CTC lacks it (block states have their own heartbeat).
+    /// The retry carries the latest ticket sales too, so a reconnected CTC is current without waiting for a new sale.</summary>
     private async Task PublishHeartbeatAsync(CancellationToken token)
     {
         if (_latestPublished is not { } latest || !IsCtcLayoutPending(latest)) return;
         bool? previousCtc;
         lock (_delivery) previousCtc = _delivery[2];
-        bool delivered = await SendCtcLayoutIfPendingAsync(latest, token);
+        bool delivered = await PublishToCtcAsync(latest, token);
         lock (_delivery) _delivery[2] = delivered;
         if (delivered != previousCtc) await ReportDeliveryAsync(token);
     }

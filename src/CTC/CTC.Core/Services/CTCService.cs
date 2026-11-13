@@ -93,6 +93,7 @@ public class CTCService : ICTCService
         foreach (var line in State.Lines)
         {
             line.TicketSalesPerHour = 0;
+            line.StationTicketSalesPerHour.Clear();
             foreach (var block in line.Blocks)
             {
                 block.PendingMaintenanceRequestId = string.Empty;
@@ -491,7 +492,28 @@ public class CTCService : ICTCService
         var line = State.FindLine(message.LineId)
             ?? throw new ArgumentException($"Unknown line '{message.LineId}'.", nameof(message));
 
+        if (message.TicketsPerHour < 0)
+            throw new ArgumentException("Tickets per hour cannot be negative.", nameof(message));
+
+        // The message is a complete snapshot of the line's stations: validate it all before replacing any value.
+        var known = line.StationNames.ToHashSet(StringComparer.OrdinalIgnoreCase);
+        var incoming = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase);
+        foreach (var station in message.Stations ?? new List<StationTicketSales>())
+        {
+            var id = (string.IsNullOrWhiteSpace(station?.StationId) ? station?.StationName : station.StationId)?.Trim();
+            if (string.IsNullOrEmpty(id))
+                throw new ArgumentException("Station ticket sales need a station ID.", nameof(message));
+            if (station!.TicketsPerHour < 0)
+                throw new ArgumentException($"Tickets per hour at '{id}' cannot be negative.", nameof(message));
+            if (!incoming.TryAdd(id, station.TicketsPerHour))
+                throw new ArgumentException($"Station '{id}' is listed more than once.", nameof(message));
+        }
+
         line.TicketSalesPerHour = message.TicketsPerHour;
+        line.StationTicketSalesPerHour.Clear();
+        // A station this layout does not know (e.g. sent just before a layout change) is ignored.
+        foreach (var (id, tickets) in incoming.Where(pair => known.Contains(pair.Key)))
+            line.StationTicketSalesPerHour[id] = tickets;
 
         OnStateChanged(CtcStateChangeKind.TicketSales);
     }
