@@ -706,7 +706,7 @@
                                         <ColumnDefinition Width="Auto"/>
                                     </Grid.ColumnDefinitions>
 
-                                    <TextBlock Text="Total Tickets Sold / Hour"
+                                    <TextBlock Text="Simulated Ticket Sales"
                                                Style="{StaticResource FieldLabelStyle}"/>
 
                                     <TextBlock Grid.Column="1"
@@ -724,7 +724,7 @@
                                         <ColumnDefinition Width="Auto"/>
                                     </Grid.ColumnDefinitions>
                                     <TextBlock Text="Station" FontWeight="SemiBold" Foreground="#374151"/>
-                                    <TextBlock Grid.Column="1" Text="Tickets / Hour" FontWeight="SemiBold" Foreground="#374151"/>
+                                        <TextBlock Grid.Column="1" Text="Tickets (simulated)" FontWeight="SemiBold" Foreground="#374151"/>
                                 </Grid>
 
                                 <ScrollViewer MaxHeight="180"
