@@ -191,6 +191,13 @@ public class MainWindowViewModel : ViewModelBase
     /// <summary>Tickets sold per hour on the selected line, as last reported by the Track Model.</summary>
     public int CurrentLineTicketSalesPerHour => SelectedLine?.TicketSalesPerHour ?? 0;
 
+    /// <summary>The selected line's stations (zero-sale stations included) with their tickets sold per hour.</summary>
+    public ObservableCollection<StationTicketSalesViewModel> CurrentLineStationTicketSales { get; } = new ObservableCollection<StationTicketSalesViewModel>();
+
+    public string LineSummaryTitle => SelectedLine is null
+        ? "Line Summary"
+        : "Line Summary — " + (string.IsNullOrWhiteSpace(SelectedLine.Name) ? SelectedLine.LineId : SelectedLine.Name);
+
     public string Title => "CTC Office";
 
     /// <summary>The authoritative simulation time CTC last received and acted on.</summary>
@@ -260,7 +267,8 @@ public class MainWindowViewModel : ViewModelBase
                 RebuildDestinationBlocks();
                 RebuildDispatchQueue();
                 RebuildDispatchedTrains();
-                OnPropertyChanged(nameof(CurrentLineTicketSalesPerHour));
+                RefreshTicketSales();
+                OnPropertyChanged(nameof(LineSummaryTitle));
             }
         }
     }
@@ -500,6 +508,21 @@ public class MainWindowViewModel : ViewModelBase
         return train;
     }
 
+    /// <summary>Re-reads the selected line's ticket sales: updates rows in place while its stations are unchanged.</summary>
+    private void RefreshTicketSales()
+    {
+        var line = SelectedLine;
+        var names = line?.StationNames ?? Array.Empty<string>();
+        if (!names.SequenceEqual(CurrentLineStationTicketSales.Select(row => row.StationName)))
+        {
+            CurrentLineStationTicketSales.Clear();
+            foreach (var name in names) CurrentLineStationTicketSales.Add(new StationTicketSalesViewModel(name, 0));
+        }
+
+        foreach (var row in CurrentLineStationTicketSales) row.TicketsPerHour = line!.StationTicketSales(row.StationName);
+        OnPropertyChanged(nameof(CurrentLineTicketSalesPerHour));
+    }
+
     private void OnCtcStateChanged(object? sender, CtcStateChangedEventArgs e)
     {
         switch (e.Kind)
@@ -510,6 +533,8 @@ public class MainWindowViewModel : ViewModelBase
                 RebuildDestinationBlocks();
                 ScheduleBuilder.OnTrackLayoutChanged();
                 MarkTerritoryUpdated();
+                RefreshTicketSales(); // the selected line's stations may have changed
+                OnPropertyChanged(nameof(LineSummaryTitle));
                 break;
 
             case CtcStateChangeKind.TrackLayoutRejected:
@@ -541,7 +566,7 @@ public class MainWindowViewModel : ViewModelBase
 
             case CtcStateChangeKind.TicketSales:
                 // CTCService updated the existing CtcLineState in place; just re-read it.
-                OnPropertyChanged(nameof(CurrentLineTicketSalesPerHour));
+                RefreshTicketSales();
                 break;
 
             case CtcStateChangeKind.Schedule:

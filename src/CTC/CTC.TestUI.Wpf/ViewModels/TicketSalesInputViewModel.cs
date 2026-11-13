@@ -15,12 +15,13 @@ public class TicketSalesInputViewModel : CtcInputViewModelBase
 {
     private LineOption _selectedLine;
     private string _ticketsPerHourText = "0";
+    private string _stationSalesText = string.Empty;
 
     public TicketSalesInputViewModel(ICtcMessageSender sender, CommunicationStatusViewModel communicationStatus)
         : base(sender, communicationStatus)
     {
         _selectedLine = LineOptions[0];
-        SendCommand = new AsyncRelayCommand(_ => SendAsync(), _ => TryGetTicketsPerHour(out var _));
+        SendCommand = new AsyncRelayCommand(_ => SendAsync(), _ => TryGetTicketsPerHour(out var _) && TryGetStationSales(out var _));
     }
 
     /// <summary>Lines ticket sales can be sent for. IDs match <see cref="SampleData.SampleTrackLayout"/>.</summary>
@@ -44,7 +45,29 @@ public class TicketSalesInputViewModel : CtcInputViewModelBase
         set => SetProperty(ref _ticketsPerHourText, value);
     }
 
+    /// <summary>Optional per-station sales, one "Station Name=count" entry per line or separated by ';'.
+    /// Empty sends a line-level message only. When given, the line total is their sum.</summary>
+    public string StationSalesText
+    {
+        get => _stationSalesText;
+        set => SetProperty(ref _stationSalesText, value);
+    }
+
     public ICommand SendCommand { get; }
+
+    private bool TryGetStationSales(out List<StationTicketSales> stations)
+    {
+        stations = new List<StationTicketSales>();
+        foreach (var entry in StationSalesText.Split(new[] { '\n', '\r', ';' }, StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries))
+        {
+            var parts = entry.Split('=', 2, StringSplitOptions.TrimEntries);
+            if (parts.Length != 2 || parts[0].Length == 0
+                || !int.TryParse(parts[1], NumberStyles.None, CultureInfo.InvariantCulture, out var tickets))
+                return false;
+            stations.Add(new StationTicketSales { StationId = parts[0], StationName = parts[0], TicketsPerHour = tickets });
+        }
+        return true;
+    }
 
     private bool TryGetTicketsPerHour(out int ticketsPerHour) =>
         int.TryParse(TicketsPerHourText.Trim(), NumberStyles.None, CultureInfo.InvariantCulture, out ticketsPerHour);
@@ -57,11 +80,20 @@ public class TicketSalesInputViewModel : CtcInputViewModelBase
             return Task.CompletedTask;
         }
 
-        // The SAME contract object the real Track Model will eventually send to CTC.
+        if (!TryGetStationSales(out var stations))
+        {
+            Result = "Enter station sales as \"Station Name=count\" entries, one per line.";
+            return Task.CompletedTask;
+        }
+
+        if (stations.Count > 0) ticketsPerHour = (int)Math.Min(int.MaxValue, stations.Sum(s => (long)s.TicketsPerHour));
+
+        // The SAME contract object the real Track Model sends to CTC.
         var message = new TicketSalesMessage
         {
             LineId = SelectedLine.LineId,
             TicketsPerHour = ticketsPerHour,
+            Stations = stations,
         };
 
         return SendToCtcAsync(message, $" ({SelectedLine.DisplayName}: {ticketsPerHour} tickets/hour)");

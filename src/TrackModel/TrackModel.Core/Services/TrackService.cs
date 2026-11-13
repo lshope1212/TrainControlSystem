@@ -19,7 +19,7 @@ namespace TrackModel.Core.Services;
 public partial class TrackService : ITrackService
 {
     private readonly HashSet<(string TrainId, string ExchangeId)> _exchanges = [];
-    private readonly Queue<(TimeSpan Time, string LineId, int Count)> _sales = [];
+    private readonly Queue<(TimeSpan Time, string LineId, string StationId, int Count)> _sales = [];
     public TrackLayout Layout { get; private set; } = new();
     public TimeSpan SystemTime { get; private set; }
     public int LayoutRevision { get; private set; }
@@ -371,10 +371,26 @@ public partial class TrackService : ITrackService
 
     public TicketSalesMessage CreateTicketSales(string lineId)
     {
-        // Throughput is the number of tickets sold during the preceding simulation hour.
-        var tickets = _sales.Where(s => s.LineId == lineId).Sum(s => (long)s.Count);
-        return new() { LineId = lineId, TicketsPerHour = (int)Math.Min(int.MaxValue, tickets) };
+        // Throughput is the number of tickets sold during the preceding simulation hour, per station.
+        var perStation = new Dictionary<string, long>(StringComparer.OrdinalIgnoreCase);
+        foreach (var sale in _sales.Where(s => s.LineId == lineId))
+            perStation[sale.StationId] = perStation.GetValueOrDefault(sale.StationId) + sale.Count;
+        var stations = StationsOf(lineId).Select(s => new StationTicketSales
+        {
+            StationId = s.Id, StationName = s.Name,
+            TicketsPerHour = (int)Math.Min(int.MaxValue, perStation.GetValueOrDefault(s.Id)),
+        }).ToList();
+        var tickets = stations.Sum(s => (long)s.TicketsPerHour);
+        return new() { LineId = lineId, TicketsPerHour = (int)Math.Min(int.MaxValue, tickets), Stations = stations };
     }
+
+    /// <summary>The line's physical stations in layout order. Blocks that share a station name are one station.</summary>
+    private List<(string Id, string Name)> StationsOf(string lineId) =>
+        Layout.Blocks.Where(b => b.LineId == lineId && !string.IsNullOrWhiteSpace(b.StationName))
+            .Select(b => (Id: StationId(b), Name: b.StationName.Trim()))
+            .DistinctBy(s => s.Id, StringComparer.OrdinalIgnoreCase).ToList();
+
+    private static string StationId(TrackBlock station) => station.StationName.Trim();
 
     private TrackBlock RequireBlock(string id) => FindBlock(id) ?? throw new ArgumentException($"Unknown block '{id}'.");
     private static void Nonnegative(double value, string name)

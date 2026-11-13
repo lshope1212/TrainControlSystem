@@ -26,7 +26,7 @@ public partial class TrackService
 
         station.WaitingPassengers += count;
         station.TicketsSold += count;
-        _sales.Enqueue((SystemTime, station.LineId, count));
+        _sales.Enqueue((SystemTime, station.LineId, StationId(station), count));
         Changed();
     }
 

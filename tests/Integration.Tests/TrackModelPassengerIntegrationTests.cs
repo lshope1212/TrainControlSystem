@@ -36,6 +36,32 @@ public class TrackModelPassengerIntegrationTests
     }
 
     [TestMethod]
+    public async Task StationSalesReachCtcPerStation_ExpireTogether_AndAreRestoredAfterCtcRestarts()
+    {
+        await using var system = new LiveSystem();
+        await system.StartCtcAsync();
+        await system.StartTrackModelAsync();
+        Task<bool> CtcShows(int stationB, int stationC) => system.OnCtc(ctc => ctc.State.FindLine("Blue") is { } blue
+            && blue.StationTicketSales("Station B") == stationB && blue.StationTicketSales("Station C") == stationC
+            && blue.TicketSalesPerHour == stationB + stationC);
+
+        await system.OnTrackModel(track => { track.RecordStationArrivals("10", 10); track.RecordStationArrivals("15", 20); return true; });
+        await LiveSystem.UntilAsync(() => CtcShows(10, 20), "CTC receives each station's sales and the line total.");
+
+        await system.OnTrackModel(track => { track.RecordStationArrivals("10", 15); return true; });
+        await LiveSystem.UntilAsync(() => CtcShows(25, 20), "a later arrival updates only its station.");
+
+        await system.StopCtcAsync();
+        await system.StartCtcAsync();
+        await LiveSystem.UntilAsync(() => CtcShows(25, 20), "a restarted CTC gets current sales without a new sale.");
+
+        await system.OnTrackModel(track => { track.SetSystemTime(track.SystemTime + TimeSpan.FromHours(1)); return true; });
+        await LiveSystem.UntilAsync(() => CtcShows(0, 0), "expired sales return every station and the line to zero.");
+        Assert.AreEqual(25, await system.OnTrackModel(track => track.FindBlock("10")!.TicketsSold));
+        Assert.AreEqual(20, await system.OnTrackModel(track => track.FindBlock("15")!.TicketsSold));
+    }
+
+    [TestMethod]
     [DataRow(30)]
     [DataRow(500)]
     public async Task ExistingTrainModelReceivesDemandAndConfiguredBeacon_AndItsExchangeReachesTrackModel(int arrivals)
