@@ -41,6 +41,10 @@ public interface ITrainSimulationService
     /// a passenger request can set it but never reset it.</summary>
     void ClearEmergencyBrakeFromController();
 
+    /// <summary>Validate the train is in a physically valid state (negative mass or non-finite
+    /// kinematics) — throws InvalidTrainStateException; leaves state unchanged. (TRM-11)</summary>
+    void ValidateState();
+
     /// <summary>
     /// Puts the train at the origin of a new dispatch: cumulative position 0, at rest, no acceleration,
     /// and refreshes <see cref="CurrentState"/> at once. The physical specification (length, mass) and

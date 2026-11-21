@@ -179,6 +179,29 @@ public class TrainSimulationService : ITrainSimulationService
         return (actuallyBoarding, actuallyAlighting);
     }
 
+    /// <summary>
+    /// Validate that the train is in a physically valid state (Test Plan TRM-11). Throws
+    /// <see cref="TrainModel.Core.Exceptions.InvalidTrainStateException"/> on a negative total
+    /// mass or non-finite kinematics, leaving the state unchanged. A *negative* velocity is NOT
+    /// rejected: the plant models rolling backward as a signed-negative velocity, a valid state.
+    /// </summary>
+    public void ValidateState()
+    {
+        if (Train.TotalMassKg < 0.0)
+        {
+            throw new TrainModel.Core.Exceptions.InvalidTrainStateException(
+                $"Invalid train state: total mass {Train.TotalMassKg} kg is negative.");
+        }
+
+        if (!double.IsFinite(Train.VelocityMetersPerSecond)
+            || !double.IsFinite(Train.PositionMeters)
+            || !double.IsFinite(Train.AccelerationMetersPerSecondSquared))
+        {
+            throw new TrainModel.Core.Exceptions.InvalidTrainStateException(
+                "Invalid train state: velocity, position, or acceleration is not a finite number.");
+        }
+    }
+
     public void ClearEmergencyBrakeFromController()
     {
         Train.EmergencyBrakeEngaged = false;
