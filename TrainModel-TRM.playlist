@@ -1,0 +1,394 @@
+<Playlist Version="2.0">
+  <Rule Name="Includes" Match="Any">
+    <Rule Match="All">
+      <Property Name="Solution" />
+      <Rule Match="Any">
+        <Rule Match="All">
+          <Property Name="Project" Value="TrainControl.Tests" />
+          <Rule Match="Any">
+            <Rule Match="All">
+              <Property Name="Namespace" Value="TrainControl.Tests.TrainModel" />
+              <Rule Match="Any">
+                <Rule Match="All">
+                  <Property Name="Class" Value="TrainStateAndFailureTests" />
+                  <Rule Match="Any">
+                    <Rule Match="All">
+                      <Property Name="TestWithNormalizedFullyQualifiedName" Value="Brake_Failure_Is_Reported_In_State" />
+                      <Rule Match="Any">
+                        <Property Name="DisplayName" Value="Brake_Failure_Is_Reported_In_State" />
+                      </Rule>
+                    </Rule>
+                    <Rule Match="All">
+                      <Property Name="TestWithNormalizedFullyQualifiedName" Value="Cabin_Temperature_Drifts_Toward_Setpoint" />
+                      <Rule Match="Any">
+                        <Property Name="DisplayName" Value="Cabin_Temperature_Drifts_Toward_Setpoint" />
+                      </Rule>
+                    </Rule>
+                    <Rule Match="All">
+                      <Property Name="TestWithNormalizedFullyQualifiedName" Value="Controller_Clear_Releases_The_Emergency_Brake" />
+                      <Rule Match="Any">
+                        <Property Name="DisplayName" Value="Controller_Clear_Releases_The_Emergency_Brake" />
+                      </Rule>
+                    </Rule>
+                    <Rule Match="All">
+                      <Property Name="TestWithNormalizedFullyQualifiedName" Value="Controller_Emergency_Command_Clears_Pending_Request" />
+                      <Rule Match="Any">
+                        <Property Name="DisplayName" Value="Controller_Emergency_Command_Clears_Pending_Request" />
+                      </Rule>
+                    </Rule>
+                    <Rule Match="All">
+                      <Property Name="TestWithNormalizedFullyQualifiedName" Value="Doors_Do_Not_Open_While_Moving" />
+                      <Rule Match="Any">
+                        <Property Name="DisplayName" Value="Doors_Do_Not_Open_While_Moving" />
+                      </Rule>
+                    </Rule>
+                    <Rule Match="All">
+                      <Property Name="TestWithNormalizedFullyQualifiedName" Value="Doors_Open_When_Stopped_And_Commanded" />
+                      <Rule Match="Any">
+                        <Property Name="DisplayName" Value="Doors_Open_When_Stopped_And_Commanded" />
+                      </Rule>
+                    </Rule>
+                    <Rule Match="All">
+                      <Property Name="TestWithNormalizedFullyQualifiedName" Value="Engine_Failure_Is_Reported_In_State" />
+                      <Rule Match="Any">
+                        <Property Name="DisplayName" Value="Engine_Failure_Is_Reported_In_State" />
+                      </Rule>
+                    </Rule>
+                    <Rule Match="All">
+                      <Property Name="TestWithNormalizedFullyQualifiedName" Value="Negative_Mass_Throws_InvalidTrainStateException" />
+                      <Rule Match="Any">
+                        <Property Name="DisplayName" Value="Negative_Mass_Throws_InvalidTrainStateException" />
+                      </Rule>
+                    </Rule>
+                    <Rule Match="All">
+                      <Property Name="TestWithNormalizedFullyQualifiedName" Value="Negative_Velocity_Is_Valid_RollingBackward" />
+                      <Rule Match="Any">
+                        <Property Name="DisplayName" Value="Negative_Velocity_Is_Valid_RollingBackward" />
+                      </Rule>
+                    </Rule>
+                    <Rule Match="All">
+                      <Property Name="TestWithNormalizedFullyQualifiedName" Value="NonFinite_Velocity_Throws_InvalidTrainStateException" />
+                      <Rule Match="Any">
+                        <Property Name="DisplayName" Value="NonFinite_Velocity_Throws_InvalidTrainStateException" />
+                      </Rule>
+                    </Rule>
+                    <Rule Match="All">
+                      <Property Name="TestWithNormalizedFullyQualifiedName" Value="Passenger_Request_Raises_Pending_Only" />
+                      <Rule Match="Any">
+                        <Property Name="DisplayName" Value="Passenger_Request_Raises_Pending_Only" />
+                      </Rule>
+                    </Rule>
+                    <Rule Match="All">
+                      <Property Name="TestWithNormalizedFullyQualifiedName" Value="PlaceAtDispatchOrigin_Zeros_Kinematics" />
+                      <Rule Match="Any">
+                        <Property Name="DisplayName" Value="PlaceAtDispatchOrigin_Zeros_Kinematics" />
+                      </Rule>
+                    </Rule>
+                    <Rule Match="All">
+                      <Property Name="TestWithNormalizedFullyQualifiedName" Value="SignalPickup_Failure_Reports_Track_Signal_Lost" />
+                      <Rule Match="Any">
+                        <Property Name="DisplayName" Value="SignalPickup_Failure_Reports_Track_Signal_Lost" />
+                      </Rule>
+                    </Rule>
+                    <Rule Match="All">
+                      <Property Name="TestWithNormalizedFullyQualifiedName" Value="State_Reports_Cumulative_Position_In_Meters" />
+                      <Rule Match="Any">
+                        <Property Name="DisplayName" Value="State_Reports_Cumulative_Position_In_Meters" />
+                      </Rule>
+                    </Rule>
+                    <Rule Match="All">
+                      <Property Name="TestWithNormalizedFullyQualifiedName" Value="Unknown_Train_Id_Returns_Null_From_Fleet" />
+                      <Rule Match="Any">
+                        <Property Name="DisplayName" Value="Unknown_Train_Id_Returns_Null_From_Fleet" />
+                      </Rule>
+                    </Rule>
+                    <Rule Match="All">
+                      <Property Name="TestWithNormalizedFullyQualifiedName" Value="Valid_State_Does_Not_Throw" />
+                      <Rule Match="Any">
+                        <Property Name="DisplayName" Value="Valid_State_Does_Not_Throw" />
+                      </Rule>
+                    </Rule>
+                  </Rule>
+                </Rule>
+                <Rule Match="All">
+                  <Property Name="Class" Value="TrainPhysicsTests" />
+                  <Rule Match="Any">
+                    <Rule Match="All">
+                      <Property Name="TestWithNormalizedFullyQualifiedName" Value="Acceleration_Does_Not_Exceed_The_Vehicle_Limit" />
+                      <Rule Match="Any">
+                        <Property Name="DisplayName" Value="Acceleration_Does_Not_Exceed_The_Vehicle_Limit" />
+                      </Rule>
+                    </Rule>
+                    <Rule Match="All">
+                      <Property Name="TestWithNormalizedFullyQualifiedName" Value="Brake_Failure_Disables_ServiceBrake_Only" />
+                      <Rule Match="Any">
+                        <Property Name="DisplayName" Value="Brake_Failure_Disables_ServiceBrake_Only" />
+                      </Rule>
+                    </Rule>
+                    <Rule Match="All">
+                      <Property Name="TestWithNormalizedFullyQualifiedName" Value="Brake_Holds_Stationary_On_Grade_Without_Jitter" />
+                      <Rule Match="Any">
+                        <Property Name="DisplayName" Value="Brake_Holds_Stationary_On_Grade_Without_Jitter" />
+                      </Rule>
+                    </Rule>
+                    <Rule Match="All">
+                      <Property Name="TestWithNormalizedFullyQualifiedName" Value="EmergencyBrake_Ignores_Power" />
+                      <Rule Match="Any">
+                        <Property Name="DisplayName" Value="EmergencyBrake_Ignores_Power" />
+                      </Rule>
+                    </Rule>
+                    <Rule Match="All">
+                      <Property Name="TestWithNormalizedFullyQualifiedName" Value="EmergencyBrake_Stops_A_Moving_Train" />
+                      <Rule Match="Any">
+                        <Property Name="DisplayName" Value="EmergencyBrake_Stops_A_Moving_Train" />
+                      </Rule>
+                    </Rule>
+                    <Rule Match="All">
+                      <Property Name="TestWithNormalizedFullyQualifiedName" Value="EmergencyBrake_Stops_Sooner_Than_ServiceBrake" />
+                      <Rule Match="Any">
+                        <Property Name="DisplayName" Value="EmergencyBrake_Stops_Sooner_Than_ServiceBrake" />
+                      </Rule>
+                    </Rule>
+                    <Rule Match="All">
+                      <Property Name="TestWithNormalizedFullyQualifiedName" Value="EmergencyBrake_Works_Even_When_ServiceBrake_Failed" />
+                      <Rule Match="Any">
+                        <Property Name="DisplayName" Value="EmergencyBrake_Works_Even_When_ServiceBrake_Failed" />
+                      </Rule>
+                    </Rule>
+                    <Rule Match="All">
+                      <Property Name="TestWithNormalizedFullyQualifiedName" Value="Engine_Failure_Gives_No_Tractive_Force" />
+                      <Rule Match="Any">
+                        <Property Name="DisplayName" Value="Engine_Failure_Gives_No_Tractive_Force" />
+                      </Rule>
+                    </Rule>
+                    <Rule Match="All">
+                      <Property Name="TestWithNormalizedFullyQualifiedName" Value="Heavier_Train_Does_Not_OutTravel_Lighter_Under_Same_Power" />
+                      <Rule Match="Any">
+                        <Property Name="DisplayName" Value="Heavier_Train_Does_Not_OutTravel_Lighter_Under_Same_Power" />
+                      </Rule>
+                    </Rule>
+                    <Rule Match="All">
+                      <Property Name="TestWithNormalizedFullyQualifiedName" Value="Passenger_Load_Increases_Total_Mass" />
+                      <Rule Match="Any">
+                        <Property Name="DisplayName" Value="Passenger_Load_Increases_Total_Mass" />
+                      </Rule>
+                    </Rule>
+                    <Rule Match="All">
+                      <Property Name="TestWithNormalizedFullyQualifiedName" Value="Power_FromRest_Accelerates_The_Train" />
+                      <Rule Match="Any">
+                        <Property Name="DisplayName" Value="Power_FromRest_Accelerates_The_Train" />
+                      </Rule>
+                    </Rule>
+                    <Rule Match="All">
+                      <Property Name="TestWithNormalizedFullyQualifiedName" Value="ServiceBrake_Stops_A_Moving_Train_Without_Reversing" />
+                      <Rule Match="Any">
+                        <Property Name="DisplayName" Value="ServiceBrake_Stops_A_Moving_Train_Without_Reversing" />
+                      </Rule>
+                    </Rule>
+                    <Rule Match="All">
+                      <Property Name="TestWithNormalizedFullyQualifiedName" Value="Speed_Is_Clamped_To_Vehicle_Maximum" />
+                      <Rule Match="Any">
+                        <Property Name="DisplayName" Value="Speed_Is_Clamped_To_Vehicle_Maximum" />
+                      </Rule>
+                    </Rule>
+                    <Rule Match="All">
+                      <Property Name="TestWithNormalizedFullyQualifiedName" Value="Uphill_Grade_Accelerates_Slower_Than_Downhill" />
+                      <Rule Match="Any">
+                        <Property Name="DisplayName" Value="Uphill_Grade_Accelerates_Slower_Than_Downhill" />
+                      </Rule>
+                    </Rule>
+                    <Rule Match="All">
+                      <Property Name="TestWithNormalizedFullyQualifiedName" Value="Uphill_Grade_Accelerates_Slower_Than_Level" />
+                      <Rule Match="Any">
+                        <Property Name="DisplayName" Value="Uphill_Grade_Accelerates_Slower_Than_Level" />
+                      </Rule>
+                    </Rule>
+                    <Rule Match="All">
+                      <Property Name="TestWithNormalizedFullyQualifiedName" Value="Vehicle_Length_Comes_From_Specs" />
+                      <Rule Match="Any">
+                        <Property Name="DisplayName" Value="Vehicle_Length_Comes_From_Specs" />
+                      </Rule>
+                    </Rule>
+                  </Rule>
+                </Rule>
+                <Rule Match="All">
+                  <Property Name="Class" Value="PassengerExchangeTests" />
+                  <Rule Match="Any">
+                    <Rule Match="All">
+                      <Property Name="TestWithNormalizedFullyQualifiedName" Value="Alighting_Decreases_Count" />
+                      <Rule Match="Any">
+                        <Property Name="DisplayName" Value="Alighting_Decreases_Count" />
+                      </Rule>
+                    </Rule>
+                    <Rule Match="All">
+                      <Property Name="TestWithNormalizedFullyQualifiedName" Value="Alighting_Frees_Space_Before_Boarding" />
+                      <Rule Match="Any">
+                        <Property Name="DisplayName" Value="Alighting_Frees_Space_Before_Boarding" />
+                      </Rule>
+                    </Rule>
+                    <Rule Match="All">
+                      <Property Name="TestWithNormalizedFullyQualifiedName" Value="Alighting_Is_Bounded_By_Onboard_Count" />
+                      <Rule Match="Any">
+                        <Property Name="DisplayName" Value="Alighting_Is_Bounded_By_Onboard_Count" />
+                      </Rule>
+                    </Rule>
+                    <Rule Match="All">
+                      <Property Name="TestWithNormalizedFullyQualifiedName" Value="Boarding_From_Empty_Increases_Count" />
+                      <Rule Match="Any">
+                        <Property Name="DisplayName" Value="Boarding_From_Empty_Increases_Count" />
+                      </Rule>
+                    </Rule>
+                    <Rule Match="All">
+                      <Property Name="TestWithNormalizedFullyQualifiedName" Value="Boarding_Is_Bounded_By_Capacity_And_Records_LeftBehind" />
+                      <Rule Match="Any">
+                        <Property Name="DisplayName" Value="Boarding_Is_Bounded_By_Capacity_And_Records_LeftBehind" />
+                      </Rule>
+                    </Rule>
+                    <Rule Match="All">
+                      <Property Name="TestWithNormalizedFullyQualifiedName" Value="Count_Stays_Within_Zero_And_Capacity" />
+                      <Rule Match="Any">
+                        <Property Name="DisplayName" Value="Count_Stays_Within_Zero_And_Capacity" />
+                      </Rule>
+                    </Rule>
+                    <Rule Match="All">
+                      <Property Name="TestWithNormalizedFullyQualifiedName" Value="Each_Exchange_Gets_A_Unique_ExchangeId" />
+                      <Rule Match="Any">
+                        <Property Name="DisplayName" Value="Each_Exchange_Gets_A_Unique_ExchangeId" />
+                      </Rule>
+                    </Rule>
+                    <Rule Match="All">
+                      <Property Name="TestWithNormalizedFullyQualifiedName" Value="Exchange_Updates_State_Snapshot" />
+                      <Rule Match="Any">
+                        <Property Name="DisplayName" Value="Exchange_Updates_State_Snapshot" />
+                      </Rule>
+                    </Rule>
+                    <Rule Match="All">
+                      <Property Name="TestWithNormalizedFullyQualifiedName" Value="Negative_Inputs_Are_Treated_As_Zero" />
+                      <Rule Match="Any">
+                        <Property Name="DisplayName" Value="Negative_Inputs_Are_Treated_As_Zero" />
+                      </Rule>
+                    </Rule>
+                  </Rule>
+                </Rule>
+                <Rule Match="All">
+                  <Property Name="Class" Value="SystemTimeStepperTests" />
+                  <Rule Match="Any">
+                    <Rule Match="All">
+                      <Property Name="TestWithNormalizedFullyQualifiedName" Value="AcceleratedDelta_StillUsesFixedSteps_NeverALargerDt" />
+                      <Rule Match="Any">
+                        <Property Name="DisplayName" Value="AcceleratedDelta_StillUsesFixedSteps_NeverALargerDt" />
+                      </Rule>
+                    </Rule>
+                    <Rule Match="All">
+                      <Property Name="TestWithNormalizedFullyQualifiedName" Value="BackwardTime_Rebases_WithoutNegativeOrReversedSteps" />
+                      <Rule Match="Any">
+                        <Property Name="DisplayName" Value="BackwardTime_Rebases_WithoutNegativeOrReversedSteps" />
+                      </Rule>
+                    </Rule>
+                    <Rule Match="All">
+                      <Property Name="TestWithNormalizedFullyQualifiedName" Value="FirstTime_EstablishesBaseline_WithoutRunningPhysics" />
+                      <Rule Match="Any">
+                        <Property Name="DisplayName" Value="FirstTime_EstablishesBaseline_WithoutRunningPhysics" />
+                      </Rule>
+                    </Rule>
+                    <Rule Match="All">
+                      <Property Name="TestWithNormalizedFullyQualifiedName" Value="FractionalRemainder_IsCarriedAcrossUpdates_WithoutDrift" />
+                      <Rule Match="Any">
+                        <Property Name="DisplayName" Value="FractionalRemainder_IsCarriedAcrossUpdates_WithoutDrift" />
+                      </Rule>
+                    </Rule>
+                    <Rule Match="All">
+                      <Property Name="TestWithNormalizedFullyQualifiedName" Value="HalfASecond_RunsFiveFixedTenthSecondSteps" />
+                      <Rule Match="Any">
+                        <Property Name="DisplayName" Value="HalfASecond_RunsFiveFixedTenthSecondSteps" />
+                      </Rule>
+                    </Rule>
+                    <Rule Match="All">
+                      <Property Name="TestWithNormalizedFullyQualifiedName" Value="HugeForwardJump_Rebases_InsteadOfSimulatingTheGap" />
+                      <Rule Match="Any">
+                        <Property Name="DisplayName" Value="HugeForwardJump_Rebases_InsteadOfSimulatingTheGap" />
+                      </Rule>
+                    </Rule>
+                    <Rule Match="All">
+                      <Property Name="TestWithNormalizedFullyQualifiedName" Value="PausedClock_RepeatedTime_RunsNoPhysics" />
+                      <Rule Match="Any">
+                        <Property Name="DisplayName" Value="PausedClock_RepeatedTime_RunsNoPhysics" />
+                      </Rule>
+                    </Rule>
+                    <Rule Match="All">
+                      <Property Name="TestWithNormalizedFullyQualifiedName" Value="TrainPhysics_FollowingSystemTime_MatchesDirectFixedSteps" />
+                      <Rule Match="Any">
+                        <Property Name="DisplayName" Value="TrainPhysics_FollowingSystemTime_MatchesDirectFixedSteps" />
+                      </Rule>
+                    </Rule>
+                  </Rule>
+                </Rule>
+                <Rule Match="All">
+                  <Property Name="Class" Value="TrackCircuitReceiverTests" />
+                  <Rule Match="Any">
+                    <Rule Match="All">
+                      <Property Name="TestWithNormalizedFullyQualifiedName" Value="AppliesOnlyItsOwnTrainsBlock" />
+                      <Rule Match="Any">
+                        <Property Name="DisplayName" Value="AppliesOnlyItsOwnTrainsBlock" />
+                      </Rule>
+                    </Rule>
+                    <Rule Match="All">
+                      <Property Name="TestWithNormalizedFullyQualifiedName" Value="AZero_IsAppliedImmediately_AndALateOlderSnapshotCannotRestoreAuthority" />
+                      <Rule Match="Any">
+                        <Property Name="DisplayName" Value="AZero_IsAppliedImmediately_AndALateOlderSnapshotCannotRestoreAuthority" />
+                      </Rule>
+                    </Rule>
+                    <Rule Match="All">
+                      <Property Name="TestWithNormalizedFullyQualifiedName" Value="UnsequencedMessages_AreAppliedInArrivalOrder_AndInvalidValuesAreIgnored" />
+                      <Rule Match="Any">
+                        <Property Name="DisplayName" Value="UnsequencedMessages_AreAppliedInArrivalOrder_AndInvalidValuesAreIgnored" />
+                      </Rule>
+                    </Rule>
+                  </Rule>
+                </Rule>
+              </Rule>
+            </Rule>
+          </Rule>
+        </Rule>
+        <Rule Match="All">
+          <Property Name="Project" Value="Integration.Tests" />
+          <Rule Match="Any">
+            <Rule Match="All">
+              <Property Name="Namespace" Value="TrainControl.Integration.Tests" />
+              <Rule Match="Any">
+                <Rule Match="All">
+                  <Property Name="Class" Value="TrainModelActivationTests" />
+                  <Rule Match="Any">
+                    <Rule Match="All">
+                      <Property Name="TestWithNormalizedFullyQualifiedName" Value="Activation_CreatesTheTrainAtZero_AndReportsAtOnce_EvenWithThePausedClock" />
+                      <Rule Match="Any">
+                        <Property Name="DisplayName" Value="Activation_CreatesTheTrainAtZero_AndReportsAtOnce_EvenWithThePausedClock" />
+                      </Rule>
+                    </Rule>
+                    <Rule Match="All">
+                      <Property Name="TestWithNormalizedFullyQualifiedName" Value="EveryPhysicsTick_ReportsTheCumulativePosition_AndARetriedActivationNeverResetsTheTrain" />
+                      <Rule Match="Any">
+                        <Property Name="DisplayName" Value="EveryPhysicsTick_ReportsTheCumulativePosition_AndARetriedActivationNeverResetsTheTrain" />
+                      </Rule>
+                    </Rule>
+                  </Rule>
+                </Rule>
+                <Rule Match="All">
+                  <Property Name="Class" Value="LivePhysicsEndToEndTests" />
+                  <Rule Match="Any">
+                    <Rule Match="All">
+                      <Property Name="TestWithNormalizedFullyQualifiedName" Value="Train001_DispatchedByCtc_RunsOnRealPhysics_AndCtcTracksItFromTheResultingOccupancy" />
+                      <Rule Match="Any">
+                        <Property Name="DisplayName" Value="Train001_DispatchedByCtc_RunsOnRealPhysics_AndCtcTracksItFromTheResultingOccupancy" />
+                      </Rule>
+                    </Rule>
+                  </Rule>
+                </Rule>
+              </Rule>
+            </Rule>
+          </Rule>
+        </Rule>
+      </Rule>
+    </Rule>
+  </Rule>
+</Playlist>
