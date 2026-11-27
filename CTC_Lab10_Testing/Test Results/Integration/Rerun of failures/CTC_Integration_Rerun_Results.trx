@@ -1,0 +1,408 @@
+﻿<?xml version="1.0" encoding="utf-8"?>
+<TestRun id="80bc5cf5-0664-4318-b956-f584b73fd694" name="lshop@PATTYMACHINE 2026-11-15 22:02:54" runUser="PATTYMACHINE\lshop" xmlns="http://microsoft.com/schemas/VisualStudio/TeamTest/2010">
+  <Times creation="2026-11-15T22:02:54.4234377-05:00" queuing="2026-11-15T22:02:54.4234388-05:00" start="2026-11-15T22:02:36.9784611-05:00" finish="2026-11-15T22:04:46.2262362-05:00" />
+  <TestSettings name="default" id="3d979c1f-3216-45f7-a397-153218e2848c">
+    <Deployment runDeploymentRoot="lshop_PATTYMACHINE_2026-11-15_22_02_54" />
+  </TestSettings>
+  <Results>
+    <UnitTestResult executionId="152546b6-48d9-42a5-8da3-2e59715d7a2b" testId="1357ad75-c1a6-8f9c-842e-b04180a3cd09" testName="RouteWithoutSignals_IsAuthorizedEndToEnd_AndCtcReportsExactlyTheCommandedAuthority" computerName="PATTYMACHINE" duration="00:00:13.1341591" startTime="2026-11-15T22:04:31.2734960-05:00" endTime="2026-11-15T22:04:44.4086304-05:00" testType="13cdc9d9-ddb5-4fa4-a97d-d965ccfc6d4b" outcome="Failed" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" relativeResultsDirectory="152546b6-48d9-42a5-8da3-2e59715d7a2b">
+      <Output>
+        <StdOut>Debug Trace:&#xD;
+[CTC inbound] Received Track layout. Track layout: added Blue.&#xD;
+[CTC inbound] Received Ticket sales.&#xD;
+[CTC inbound] Received Track layout. Track layout: unchanged Blue.&#xD;
+[CTC inbound] Received Ticket sales.&#xD;
+[Track Controller] TrainDispatchRequestMessage 5ed1d4d3afe445679b5dfd8c061d0763 train 001: ForwardedToTrackModel Forwarded to the Track Model for physical placement; no movement authority is granted by this.&#xD;
+[Track Model] Dispatch 5ed1d4d3afe445679b5dfd8c061d0763: Placement of train 001 at 1 registered (4-block route); asking the Train Model to activate it.&#xD;
+[Track Model] Train 001: PlacementWithdrawn — superseded by a manual block placement at 1.&#xD;
+[Track Model] Train 001: occupied 1 (front in 1).&#xD;
+[CTC inbound] Received Ticket sales.&#xD;
+[CTC inbound] Received Train dispatch status.&#xD;
+[CTC inbound] Received Train dispatch status.&#xD;
+[CTC inbound] Received Track Controller acknowledgement.&#xD;
+[CTC inbound] Received Track Controller acknowledgement.&#xD;
+[CTC inbound] Received Track Controller acknowledgement.&#xD;
+[CTC inbound] Received Track Controller acknowledgement.</StdOut>
+        <ErrorInfo>
+          <Message>Assert.Fail failed. Timed out: the Track Controller grants the movement.</Message>
+          <StackTrace>   at Microsoft.VisualStudio.TestTools.UnitTesting.Assert.Fail(String message) in /_/src/TestFramework/TestFramework/Assertions/Assert.Fail.cs:line 25&#xD;
+   at TrainControl.Integration.Tests.LiveSystem.UntilAsync(Func`1 condition, String because, Nullable`1 timeout) in C:\Users\lshop\source\repos\TrainControlSystem\tests\Integration.Tests\LiveSystem.cs:line 220&#xD;
+   at TrainControl.Integration.Tests.LiveMovementIntegrationTests.RouteWithoutSignals_IsAuthorizedEndToEnd_AndCtcReportsExactlyTheCommandedAuthority() in C:\Users\lshop\source\repos\TrainControlSystem\tests\Integration.Tests\LiveMovementIntegrationTests.cs:line 113&#xD;
+   at TrainControl.Integration.Tests.LiveMovementIntegrationTests.RouteWithoutSignals_IsAuthorizedEndToEnd_AndCtcReportsExactlyTheCommandedAuthority() in C:\Users\lshop\source\repos\TrainControlSystem\tests\Integration.Tests\LiveMovementIntegrationTests.cs:line 117&#xD;
+   at Microsoft.VisualStudio.TestPlatform.MSTest.TestAdapter.Execution.TestMethodInfo.ExecuteInternalAsync(Object[] arguments, CancellationTokenSource timeoutTokenSource) in /_/src/Adapter/MSTestAdapter.PlatformServices/Execution/TestMethodInfo.cs:line 407</StackTrace>
+        </ErrorInfo>
+      </Output>
+    </UnitTestResult>
+    <UnitTestResult executionId="7abcb762-d086-4c7b-adb1-a1a29b981c12" testId="175208c8-413f-8098-9df6-54047786e967" testName="SilentTrackController_ItsCodesLapseToZeroOnTheTrack" computerName="PATTYMACHINE" duration="00:00:16.1792153" startTime="2026-11-15T22:03:58.8874872-05:00" endTime="2026-11-15T22:04:15.0680888-05:00" testType="13cdc9d9-ddb5-4fa4-a97d-d965ccfc6d4b" outcome="Failed" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" relativeResultsDirectory="7abcb762-d086-4c7b-adb1-a1a29b981c12">
+      <Output>
+        <StdOut>Debug Trace:&#xD;
+[CTC inbound] Rejected Block statuses: 15 of 15 statuses not applied: Unknown block '1'. (Parameter 'blockId') Unknown block '2'. (Parameter 'blockId') Unknown block '3'. (Parameter 'blockId') …&#xD;
+[CTC inbound] Received Track layout. Track layout: added Blue.&#xD;
+[CTC inbound] Received Ticket sales.&#xD;
+[CTC inbound] Received Track layout. Track layout: unchanged Blue.&#xD;
+[CTC inbound] Received Ticket sales.&#xD;
+[Track Controller] TrainDispatchRequestMessage c04b31ba31de45779d59cc5f2fbb558f train 001: ForwardedToTrackModel Forwarded to the Track Model for physical placement; no movement authority is granted by this.&#xD;
+[Track Model] Dispatch c04b31ba31de45779d59cc5f2fbb558f: Placement of train 001 at 1 registered (4-block route); asking the Train Model to activate it.&#xD;
+[CTC inbound] Received Train dispatch status.&#xD;
+[Track Model] Train 001: PlacementWithdrawn — superseded by a manual block placement at 1.&#xD;
+[Track Model] Train 001: occupied 1 (front in 1).&#xD;
+[CTC inbound] Received Ticket sales.&#xD;
+[CTC inbound] Received Train dispatch status.&#xD;
+[CTC inbound] Received Track Controller acknowledgement.&#xD;
+[CTC inbound] Received Ticket sales.&#xD;
+[CTC inbound] Received Track Controller acknowledgement.&#xD;
+[CTC inbound] Received Track Controller acknowledgement.&#xD;
+[CTC inbound] Received Track Controller acknowledgement.&#xD;
+[CTC inbound] Received Track Controller acknowledgement.</StdOut>
+        <ErrorInfo>
+          <Message>Assert.Fail failed. Timed out: 001's grant reaches 2 and its successor is prepared.</Message>
+          <StackTrace>   at Microsoft.VisualStudio.TestTools.UnitTesting.Assert.Fail(String message) in /_/src/TestFramework/TestFramework/Assertions/Assert.Fail.cs:line 25&#xD;
+   at TrainControl.Integration.Tests.LiveSystem.UntilAsync(Func`1 condition, String because, Nullable`1 timeout) in C:\Users\lshop\source\repos\TrainControlSystem\tests\Integration.Tests\LiveSystem.cs:line 220&#xD;
+   at TrainControl.Integration.Tests.AuthorityContinuityIntegrationTests.PreparedAsync(LiveSystem system, TrainRun run) in C:\Users\lshop\source\repos\TrainControlSystem\tests\Integration.Tests\AuthorityContinuityIntegrationTests.cs:line 70&#xD;
+   at TrainControl.Integration.Tests.AuthorityContinuityIntegrationTests.SilentTrackController_ItsCodesLapseToZeroOnTheTrack() in C:\Users\lshop\source\repos\TrainControlSystem\tests\Integration.Tests\AuthorityContinuityIntegrationTests.cs:line 366&#xD;
+   at TrainControl.Integration.Tests.AuthorityContinuityIntegrationTests.SilentTrackController_ItsCodesLapseToZeroOnTheTrack() in C:\Users\lshop\source\repos\TrainControlSystem\tests\Integration.Tests\AuthorityContinuityIntegrationTests.cs:line 373&#xD;
+   at TrainControl.Integration.Tests.AuthorityContinuityIntegrationTests.SilentTrackController_ItsCodesLapseToZeroOnTheTrack() in C:\Users\lshop\source\repos\TrainControlSystem\tests\Integration.Tests\AuthorityContinuityIntegrationTests.cs:line 373&#xD;
+   at Microsoft.VisualStudio.TestPlatform.MSTest.TestAdapter.Execution.TestMethodInfo.ExecuteInternalAsync(Object[] arguments, CancellationTokenSource timeoutTokenSource) in /_/src/Adapter/MSTestAdapter.PlatformServices/Execution/TestMethodInfo.cs:line 407</StackTrace>
+        </ErrorInfo>
+      </Output>
+    </UnitTestResult>
+    <UnitTestResult executionId="6583dc1e-779f-412f-9211-95e1a7a55cf7" testId="194f459a-c087-883d-9c9e-c179053ab5a9" testName="UnavailableTrainModel_DoesNotHoldUpTheHandoff_AndReceivesTheCurrentCodeWhenItReturns" computerName="PATTYMACHINE" duration="00:00:16.1326459" startTime="2026-11-15T22:04:15.0691080-05:00" endTime="2026-11-15T22:04:31.2044715-05:00" testType="13cdc9d9-ddb5-4fa4-a97d-d965ccfc6d4b" outcome="Failed" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" relativeResultsDirectory="6583dc1e-779f-412f-9211-95e1a7a55cf7">
+      <Output>
+        <StdOut>Debug Trace:&#xD;
+[CTC inbound] Rejected Block statuses: 15 of 15 statuses not applied: Unknown block '1'. (Parameter 'blockId') Unknown block '2'. (Parameter 'blockId') Unknown block '3'. (Parameter 'blockId') …&#xD;
+[CTC inbound] Received Track layout. Track layout: added Blue.&#xD;
+[CTC inbound] Received Ticket sales.&#xD;
+[CTC inbound] Received Track layout. Track layout: unchanged Blue.&#xD;
+[CTC inbound] Received Ticket sales.&#xD;
+[Track Controller] TrainDispatchRequestMessage 05a2710ffb5744568dc98114e964f0d2 train 001: ForwardedToTrackModel Forwarded to the Track Model for physical placement; no movement authority is granted by this.&#xD;
+[Track Model] Dispatch 05a2710ffb5744568dc98114e964f0d2: Placement of train 001 at 1 registered (4-block route); asking the Train Model to activate it.&#xD;
+[CTC inbound] Received Train dispatch status.&#xD;
+[Track Model] Train 001: PlacementWithdrawn — superseded by a manual block placement at 1.&#xD;
+[Track Model] Train 001: occupied 1 (front in 1).&#xD;
+[CTC inbound] Received Ticket sales.&#xD;
+[CTC inbound] Received Train dispatch status.&#xD;
+[CTC inbound] Received Track Controller acknowledgement.&#xD;
+[CTC inbound] Received Ticket sales.&#xD;
+[CTC inbound] Received Track Controller acknowledgement.&#xD;
+[CTC inbound] Received Track Controller acknowledgement.&#xD;
+[CTC inbound] Received Track Controller acknowledgement.&#xD;
+[CTC inbound] Received Track Controller acknowledgement.</StdOut>
+        <ErrorInfo>
+          <Message>Assert.Fail failed. Timed out: 001's grant reaches 2 and its successor is prepared.</Message>
+          <StackTrace>   at Microsoft.VisualStudio.TestTools.UnitTesting.Assert.Fail(String message) in /_/src/TestFramework/TestFramework/Assertions/Assert.Fail.cs:line 25&#xD;
+   at TrainControl.Integration.Tests.LiveSystem.UntilAsync(Func`1 condition, String because, Nullable`1 timeout) in C:\Users\lshop\source\repos\TrainControlSystem\tests\Integration.Tests\LiveSystem.cs:line 220&#xD;
+   at TrainControl.Integration.Tests.AuthorityContinuityIntegrationTests.PreparedAsync(LiveSystem system, TrainRun run) in C:\Users\lshop\source\repos\TrainControlSystem\tests\Integration.Tests\AuthorityContinuityIntegrationTests.cs:line 70&#xD;
+   at TrainControl.Integration.Tests.AuthorityContinuityIntegrationTests.UnavailableTrainModel_DoesNotHoldUpTheHandoff_AndReceivesTheCurrentCodeWhenItReturns() in C:\Users\lshop\source\repos\TrainControlSystem\tests\Integration.Tests\AuthorityContinuityIntegrationTests.cs:line 381&#xD;
+   at TrainControl.Integration.Tests.AuthorityContinuityIntegrationTests.UnavailableTrainModel_DoesNotHoldUpTheHandoff_AndReceivesTheCurrentCodeWhenItReturns() in C:\Users\lshop\source\repos\TrainControlSystem\tests\Integration.Tests\AuthorityContinuityIntegrationTests.cs:line 395&#xD;
+   at Microsoft.VisualStudio.TestPlatform.MSTest.TestAdapter.Execution.TestMethodInfo.ExecuteInternalAsync(Object[] arguments, CancellationTokenSource timeoutTokenSource) in /_/src/Adapter/MSTestAdapter.PlatformServices/Execution/TestMethodInfo.cs:line 407</StackTrace>
+        </ErrorInfo>
+      </Output>
+    </UnitTestResult>
+    <UnitTestResult executionId="633270f4-80c5-43d0-9ae9-b5e95739c267" testId="1fec05cd-7204-81b5-abc7-e45196b00445" testName="FaultAheadDuringPreparation_WithdrawsTheGrantAtOnce_AndThePreparedSuccessorNeverOverridesIt" computerName="PATTYMACHINE" duration="00:00:16.1398017" startTime="2026-11-15T22:03:26.4930036-05:00" endTime="2026-11-15T22:03:42.6342505-05:00" testType="13cdc9d9-ddb5-4fa4-a97d-d965ccfc6d4b" outcome="Failed" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" relativeResultsDirectory="633270f4-80c5-43d0-9ae9-b5e95739c267">
+      <Output>
+        <StdOut>Debug Trace:&#xD;
+[CTC inbound] Rejected Block statuses: 15 of 15 statuses not applied: Unknown block '1'. (Parameter 'blockId') Unknown block '2'. (Parameter 'blockId') Unknown block '3'. (Parameter 'blockId') …&#xD;
+[CTC inbound] Received Track layout. Track layout: added Blue.&#xD;
+[CTC inbound] Received Ticket sales.&#xD;
+[CTC inbound] Received Track layout. Track layout: unchanged Blue.&#xD;
+[CTC inbound] Received Ticket sales.&#xD;
+[Track Model] Train 001: occupied 1 (front in 1).&#xD;
+[CTC inbound] Received Ticket sales.&#xD;
+[Track Controller] TrainDispatchRequestMessage 627b2d0edf194cb4849cfae8bcbe2886 train 001: ForwardedToTrackModel Forwarded to the Track Model for physical placement; no movement authority is granted by this.&#xD;
+[Track Model] Dispatch 627b2d0edf194cb4849cfae8bcbe2886: Train 001 is already on the track at its start block 1 (placed outside dispatch).&#xD;
+[CTC inbound] Received Train dispatch status.&#xD;
+[CTC inbound] Received Train dispatch status.&#xD;
+[CTC inbound] Received Track Controller acknowledgement.&#xD;
+[CTC inbound] Received Ticket sales.&#xD;
+[CTC inbound] Received Track Controller acknowledgement.&#xD;
+[CTC inbound] Received Track Controller acknowledgement.&#xD;
+[CTC inbound] Received Track Controller acknowledgement.&#xD;
+[CTC inbound] Received Track Controller acknowledgement.</StdOut>
+        <ErrorInfo>
+          <Message>Assert.Fail failed. Timed out: 001's grant reaches 2 and its successor is prepared.</Message>
+          <StackTrace>   at Microsoft.VisualStudio.TestTools.UnitTesting.Assert.Fail(String message) in /_/src/TestFramework/TestFramework/Assertions/Assert.Fail.cs:line 25&#xD;
+   at TrainControl.Integration.Tests.LiveSystem.UntilAsync(Func`1 condition, String because, Nullable`1 timeout) in C:\Users\lshop\source\repos\TrainControlSystem\tests\Integration.Tests\LiveSystem.cs:line 220&#xD;
+   at TrainControl.Integration.Tests.AuthorityContinuityIntegrationTests.PreparedAsync(LiveSystem system, TrainRun run) in C:\Users\lshop\source\repos\TrainControlSystem\tests\Integration.Tests\AuthorityContinuityIntegrationTests.cs:line 70&#xD;
+   at TrainControl.Integration.Tests.AuthorityContinuityIntegrationTests.FaultAheadDuringPreparation_WithdrawsTheGrantAtOnce_AndThePreparedSuccessorNeverOverridesIt() in C:\Users\lshop\source\repos\TrainControlSystem\tests\Integration.Tests\AuthorityContinuityIntegrationTests.cs:line 260&#xD;
+   at TrainControl.Integration.Tests.AuthorityContinuityIntegrationTests.FaultAheadDuringPreparation_WithdrawsTheGrantAtOnce_AndThePreparedSuccessorNeverOverridesIt() in C:\Users\lshop\source\repos\TrainControlSystem\tests\Integration.Tests\AuthorityContinuityIntegrationTests.cs:line 294&#xD;
+   at TrainControl.Integration.Tests.AuthorityContinuityIntegrationTests.FaultAheadDuringPreparation_WithdrawsTheGrantAtOnce_AndThePreparedSuccessorNeverOverridesIt() in C:\Users\lshop\source\repos\TrainControlSystem\tests\Integration.Tests\AuthorityContinuityIntegrationTests.cs:line 294&#xD;
+   at Microsoft.VisualStudio.TestPlatform.MSTest.TestAdapter.Execution.TestMethodInfo.ExecuteInternalAsync(Object[] arguments, CancellationTokenSource timeoutTokenSource) in /_/src/Adapter/MSTestAdapter.PlatformServices/Execution/TestMethodInfo.cs:line 407</StackTrace>
+        </ErrorInfo>
+      </Output>
+    </UnitTestResult>
+    <UnitTestResult executionId="acf12295-c371-4cba-af5c-919bf7e7b35d" testId="18aec9d0-97b4-8609-a7e5-53b012164c7b" testName="TrackModelCourseLayout_HasAllThreeLinesWithUniqueIds" computerName="PATTYMACHINE" duration="00:00:00.0479458" startTime="2026-11-15T22:04:31.2051797-05:00" endTime="2026-11-15T22:04:31.2534752-05:00" testType="13cdc9d9-ddb5-4fa4-a97d-d965ccfc6d4b" outcome="Failed" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" relativeResultsDirectory="acf12295-c371-4cba-af5c-919bf7e7b35d">
+      <Output>
+        <ErrorInfo>
+          <Message>Assert.AreEqual failed. Expected string length 8185 but was 8184. 'expected' expression: 'JsonSerializer.Serialize(BlueLineTrackLayout.Create().Blocks)', 'actual' expression: 'JsonSerializer.Serialize(Course.Blocks.Where(block =&gt; block.LineId == "Blue").ToList())'.&#xD;
+Expected: "...false,"HasSignal":false,"HasCrossin..."&#xD;
+But was:  "...false,"HasSignal":true,"HasCrossing..."&#xD;
+--------------------------------^</Message>
+          <StackTrace>   at Microsoft.VisualStudio.TestTools.UnitTesting.Assert.ThrowAssertAreEqualFailed(Object expected, Object actual, String userMessage) in /_/src/TestFramework/TestFramework/Assertions/Assert.AreEqual.cs:line 665&#xD;
+   at Microsoft.VisualStudio.TestTools.UnitTesting.Assert.AreEqual[T](T expected, T actual, IEqualityComparer`1 comparer, String message, String expectedExpression, String actualExpression) in /_/src/TestFramework/TestFramework/Assertions/Assert.AreEqual.cs:line 492&#xD;
+   at Microsoft.VisualStudio.TestTools.UnitTesting.Assert.AreEqual[T](T expected, T actual, String message, String expectedExpression, String actualExpression) in /_/src/TestFramework/TestFramework/Assertions/Assert.AreEqual.cs:line 405&#xD;
+   at TrainControl.Integration.Tests.CourseNetworkDataTests.TrackModelCourseLayout_HasAllThreeLinesWithUniqueIds() in C:\Users\lshop\source\repos\TrainControlSystem\tests\Integration.Tests\CourseNetworkDataTests.cs:line 35&#xD;
+   at System.Reflection.MethodBaseInvoker.InterpretedInvoke_Method(Object obj, IntPtr* args)&#xD;
+   at System.Reflection.MethodBaseInvoker.InvokeWithNoArgs(Object obj, BindingFlags invokeAttr)</StackTrace>
+        </ErrorInfo>
+      </Output>
+    </UnitTestResult>
+    <UnitTestResult executionId="100bfce5-366b-4476-8abe-7d81e1ada197" testId="1597d0e7-d708-81d4-9086-90429634ee48" testName="StationDeparture_UsesCtcReplacementAndProductionTrackModelFeedback" computerName="PATTYMACHINE" duration="00:00:16.0594618" startTime="2026-11-15T22:02:54.3793043-05:00" endTime="2026-11-15T22:03:10.4406469-05:00" testType="13cdc9d9-ddb5-4fa4-a97d-d965ccfc6d4b" outcome="Failed" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" relativeResultsDirectory="100bfce5-366b-4476-8abe-7d81e1ada197">
+      <Output>
+        <StdOut>Debug Trace:&#xD;
+[CTC inbound] Rejected Block statuses: 15 of 15 statuses not applied: Unknown block '1'. (Parameter 'blockId') Unknown block '2'. (Parameter 'blockId') Unknown block '3'. (Parameter 'blockId') …&#xD;
+[CTC inbound] Received Track layout. Track layout: added Blue.&#xD;
+[CTC inbound] Received Ticket sales.&#xD;
+[CTC inbound] Received Track layout. Track layout: unchanged Blue.&#xD;
+[CTC inbound] Received Ticket sales.&#xD;
+[Track Controller] TrainDispatchRequestMessage e7a1924b25f24aada6431ac13d817cbe train 001: ForwardedToTrackModel Forwarded to the Track Model for physical placement; no movement authority is granted by this.&#xD;
+[Track Model] Dispatch e7a1924b25f24aada6431ac13d817cbe: Placement of train 001 at 1 registered (4-block route); asking the Train Model to activate it.&#xD;
+[CTC inbound] Received Train dispatch status.&#xD;
+[Track Model] Train 001: PlacementWithdrawn — superseded by a manual block placement at 1.&#xD;
+[Track Model] Train 001: occupied 1 (front in 1).&#xD;
+[CTC inbound] Received Ticket sales.&#xD;
+[CTC inbound] Received Train dispatch status.&#xD;
+[CTC inbound] Received Track Controller acknowledgement.&#xD;
+[CTC inbound] Received Ticket sales.&#xD;
+[CTC inbound] Received Track Controller acknowledgement.&#xD;
+[CTC inbound] Received Track Controller acknowledgement.&#xD;
+[CTC inbound] Received Track Controller acknowledgement.&#xD;
+[CTC inbound] Received Track Controller acknowledgement.</StdOut>
+        <ErrorInfo>
+          <Message>Assert.Fail failed. Timed out: 001's grant reaches 2 and its successor is prepared.</Message>
+          <StackTrace>   at Microsoft.VisualStudio.TestTools.UnitTesting.Assert.Fail(String message) in /_/src/TestFramework/TestFramework/Assertions/Assert.Fail.cs:line 25&#xD;
+   at TrainControl.Integration.Tests.LiveSystem.UntilAsync(Func`1 condition, String because, Nullable`1 timeout) in C:\Users\lshop\source\repos\TrainControlSystem\tests\Integration.Tests\LiveSystem.cs:line 220&#xD;
+   at TrainControl.Integration.Tests.AuthorityContinuityIntegrationTests.PreparedAsync(LiveSystem system, TrainRun run) in C:\Users\lshop\source\repos\TrainControlSystem\tests\Integration.Tests\AuthorityContinuityIntegrationTests.cs:line 70&#xD;
+   at TrainControl.Integration.Tests.AuthorityContinuityIntegrationTests.StationDeparture_UsesCtcReplacementAndProductionTrackModelFeedback() in C:\Users\lshop\source\repos\TrainControlSystem\tests\Integration.Tests\AuthorityContinuityIntegrationTests.cs:line 199&#xD;
+   at TrainControl.Integration.Tests.AuthorityContinuityIntegrationTests.StationDeparture_UsesCtcReplacementAndProductionTrackModelFeedback() in C:\Users\lshop\source\repos\TrainControlSystem\tests\Integration.Tests\AuthorityContinuityIntegrationTests.cs:line 220&#xD;
+   at TrainControl.Integration.Tests.AuthorityContinuityIntegrationTests.StationDeparture_UsesCtcReplacementAndProductionTrackModelFeedback() in C:\Users\lshop\source\repos\TrainControlSystem\tests\Integration.Tests\AuthorityContinuityIntegrationTests.cs:line 220&#xD;
+   at Microsoft.VisualStudio.TestPlatform.MSTest.TestAdapter.Execution.TestMethodInfo.ExecuteInternalAsync(Object[] arguments, CancellationTokenSource timeoutTokenSource) in /_/src/Adapter/MSTestAdapter.PlatformServices/Execution/TestMethodInfo.cs:line 407</StackTrace>
+        </ErrorInfo>
+      </Output>
+    </UnitTestResult>
+    <UnitTestResult executionId="150e9a07-d95b-4bac-9eea-0f425210e59a" testId="145e9cb3-e1d4-8775-91a1-0b86d4315dd3" testName="CtcSpeedOnlyReplan_CancelAndReissueDoesNotLeaveTheMovingTrainAtZero" computerName="PATTYMACHINE" duration="00:00:16.0466299" startTime="2026-11-15T22:03:10.4440058-05:00" endTime="2026-11-15T22:03:26.4920838-05:00" testType="13cdc9d9-ddb5-4fa4-a97d-d965ccfc6d4b" outcome="Failed" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" relativeResultsDirectory="150e9a07-d95b-4bac-9eea-0f425210e59a">
+      <Output>
+        <StdOut>Debug Trace:&#xD;
+[CTC inbound] Rejected Block statuses: 15 of 15 statuses not applied: Unknown block '1'. (Parameter 'blockId') Unknown block '2'. (Parameter 'blockId') Unknown block '3'. (Parameter 'blockId') …&#xD;
+[CTC inbound] Received Track layout. Track layout: added Blue.&#xD;
+[CTC inbound] Received Ticket sales.&#xD;
+[CTC inbound] Received Track layout. Track layout: unchanged Blue.&#xD;
+[CTC inbound] Received Ticket sales.&#xD;
+[Track Controller] TrainDispatchRequestMessage 191a56f371394c7c8abca0a05c944243 train 001: ForwardedToTrackModel Forwarded to the Track Model for physical placement; no movement authority is granted by this.&#xD;
+[Track Model] Dispatch 191a56f371394c7c8abca0a05c944243: Placement of train 001 at 1 registered (4-block route); asking the Train Model to activate it.&#xD;
+[CTC inbound] Received Train dispatch status.&#xD;
+[Track Model] Train 001: PlacementWithdrawn — superseded by a manual block placement at 1.&#xD;
+[Track Model] Train 001: occupied 1 (front in 1).&#xD;
+[CTC inbound] Received Ticket sales.&#xD;
+[CTC inbound] Received Train dispatch status.&#xD;
+[CTC inbound] Received Track Controller acknowledgement.&#xD;
+[CTC inbound] Received Ticket sales.&#xD;
+[CTC inbound] Received Track Controller acknowledgement.&#xD;
+[CTC inbound] Received Track Controller acknowledgement.&#xD;
+[CTC inbound] Received Track Controller acknowledgement.&#xD;
+[CTC inbound] Received Track Controller acknowledgement.</StdOut>
+        <ErrorInfo>
+          <Message>Assert.Fail failed. Timed out: 001's grant reaches 2 and its successor is prepared.</Message>
+          <StackTrace>   at Microsoft.VisualStudio.TestTools.UnitTesting.Assert.Fail(String message) in /_/src/TestFramework/TestFramework/Assertions/Assert.Fail.cs:line 25&#xD;
+   at TrainControl.Integration.Tests.LiveSystem.UntilAsync(Func`1 condition, String because, Nullable`1 timeout) in C:\Users\lshop\source\repos\TrainControlSystem\tests\Integration.Tests\LiveSystem.cs:line 220&#xD;
+   at TrainControl.Integration.Tests.AuthorityContinuityIntegrationTests.PreparedAsync(LiveSystem system, TrainRun run) in C:\Users\lshop\source\repos\TrainControlSystem\tests\Integration.Tests\AuthorityContinuityIntegrationTests.cs:line 70&#xD;
+   at TrainControl.Integration.Tests.AuthorityContinuityIntegrationTests.CtcSpeedOnlyReplan_CancelAndReissueDoesNotLeaveTheMovingTrainAtZero() in C:\Users\lshop\source\repos\TrainControlSystem\tests\Integration.Tests\AuthorityContinuityIntegrationTests.cs:line 230&#xD;
+   at TrainControl.Integration.Tests.AuthorityContinuityIntegrationTests.CtcSpeedOnlyReplan_CancelAndReissueDoesNotLeaveTheMovingTrainAtZero() in C:\Users\lshop\source\repos\TrainControlSystem\tests\Integration.Tests\AuthorityContinuityIntegrationTests.cs:line 250&#xD;
+   at TrainControl.Integration.Tests.AuthorityContinuityIntegrationTests.CtcSpeedOnlyReplan_CancelAndReissueDoesNotLeaveTheMovingTrainAtZero() in C:\Users\lshop\source\repos\TrainControlSystem\tests\Integration.Tests\AuthorityContinuityIntegrationTests.cs:line 250&#xD;
+   at Microsoft.VisualStudio.TestPlatform.MSTest.TestAdapter.Execution.TestMethodInfo.ExecuteInternalAsync(Object[] arguments, CancellationTokenSource timeoutTokenSource) in /_/src/Adapter/MSTestAdapter.PlatformServices/Execution/TestMethodInfo.cs:line 407</StackTrace>
+        </ErrorInfo>
+      </Output>
+    </UnitTestResult>
+    <UnitTestResult executionId="955ae9c9-c079-4d56-beaa-7ff1c21e882a" testId="112489f8-167b-8ed6-abdb-c72dcdde475b" testName="AfterTheGrant_BrokenRailBeyondSignal6_RevokesAuthority_RestrictsTheSignal_AndTheTrainBrakes" computerName="PATTYMACHINE" duration="00:00:01.6454793" startTime="2026-11-15T22:04:44.4103788-05:00" endTime="2026-11-15T22:04:46.0590573-05:00" testType="13cdc9d9-ddb5-4fa4-a97d-d965ccfc6d4b" outcome="Failed" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" relativeResultsDirectory="955ae9c9-c079-4d56-beaa-7ff1c21e882a">
+      <Output>
+        <StdOut>Debug Trace:&#xD;
+[CTC inbound] Rejected Block statuses: 241 of 241 statuses not applied: Unknown block '1'. (Parameter 'blockId') Unknown block '2'. (Parameter 'blockId') Unknown block '3'. (Parameter 'blockId') …&#xD;
+[CTC inbound] Received Track layout. Track layout: added Blue, Red, Green.&#xD;
+[CTC inbound] Received Ticket sales.&#xD;
+[CTC inbound] Received Ticket sales.&#xD;
+[CTC inbound] Received Ticket sales.&#xD;
+[CTC inbound] Received Track layout. Track layout: unchanged Blue, Red, Green.&#xD;
+[CTC inbound] Received Ticket sales.&#xD;
+[CTC inbound] Received Ticket sales.&#xD;
+[CTC inbound] Received Ticket sales.&#xD;
+[CTC inbound] Received Ticket sales.&#xD;
+[CTC inbound] Received Ticket sales.&#xD;
+[CTC inbound] Received Ticket sales.&#xD;
+[Track Controller] TrainDispatchRequestMessage e355af55a7484f8daa67fe28fcebdfa6 train 001: ForwardedToTrackModel Forwarded to the Track Model for physical placement; no movement authority is granted by this.&#xD;
+[Track Model] Dispatch e355af55a7484f8daa67fe28fcebdfa6: Placement of train 001 at 1 registered (10-block route); asking the Train Model to activate it.&#xD;
+[CTC inbound] Received Train dispatch status.&#xD;
+[CTC inbound] Received Train dispatch status.&#xD;
+[Track Model] Train 001: occupied 1 (front in 1).&#xD;
+[Track Model] Train 001: Placed — initial position report received; train 001 occupies its start block 1.&#xD;
+[CTC inbound] Received Train dispatch status.&#xD;
+[TrainController Info] Routing TRAIN-001: Train routed to Software controller.&#xD;
+[TrainController Warning] Safety TRAIN-001: Authority protection activated.&#xD;
+[TrainController Info] Authority TRAIN-001: Authority update: remaining authority recalibrated to 0 ft.&#xD;
+[CTC inbound] Received Ticket sales.&#xD;
+[CTC inbound] Received Ticket sales.&#xD;
+[CTC inbound] Received Ticket sales.&#xD;
+[CTC inbound] Received Track Controller acknowledgement.&#xD;
+[CTC inbound] Received Ticket sales.&#xD;
+[CTC inbound] Received Ticket sales.&#xD;
+[CTC inbound] Received Ticket sales.&#xD;
+[TrainController Info] Authority TRAIN-001: Authority update: remaining authority recalibrated to 1,640 ft.&#xD;
+[CTC inbound] Received Ticket sales.&#xD;
+[CTC inbound] Received Ticket sales.&#xD;
+[CTC inbound] Received Ticket sales.</StdOut>
+        <ErrorInfo>
+          <Message>Assert.AreEqual failed. Expected:&lt;Red&gt;. Actual:&lt;Yellow&gt;. 'expected' expression: 'SignalState.Red', 'actual' expression: 'system.WaysideBlock("6").CommandedSignal'. Signal 6 is re-evaluated and commanded Red.</Message>
+          <StackTrace>   at Microsoft.VisualStudio.TestTools.UnitTesting.Assert.ThrowAssertAreEqualFailed(Object expected, Object actual, String userMessage) in /_/src/TestFramework/TestFramework/Assertions/Assert.AreEqual.cs:line 665&#xD;
+   at Microsoft.VisualStudio.TestTools.UnitTesting.Assert.AreEqual[T](T expected, T actual, IEqualityComparer`1 comparer, String message, String expectedExpression, String actualExpression) in /_/src/TestFramework/TestFramework/Assertions/Assert.AreEqual.cs:line 492&#xD;
+   at Microsoft.VisualStudio.TestTools.UnitTesting.Assert.AreEqual[T](T expected, T actual, String message, String expectedExpression, String actualExpression) in /_/src/TestFramework/TestFramework/Assertions/Assert.AreEqual.cs:line 405&#xD;
+   at TrainControl.Integration.Tests.SignalledRouteIntegrationTests.AfterTheGrant_BrokenRailBeyondSignal6_RevokesAuthority_RestrictsTheSignal_AndTheTrainBrakes() in C:\Users\lshop\source\repos\TrainControlSystem\tests\Integration.Tests\SignalledRouteIntegrationTests.cs:line 167&#xD;
+   at TrainControl.Integration.Tests.SignalledRouteIntegrationTests.AfterTheGrant_BrokenRailBeyondSignal6_RevokesAuthority_RestrictsTheSignal_AndTheTrainBrakes() in C:\Users\lshop\source\repos\TrainControlSystem\tests\Integration.Tests\SignalledRouteIntegrationTests.cs:line 174&#xD;
+   at Microsoft.VisualStudio.TestPlatform.MSTest.TestAdapter.Execution.TestMethodInfo.ExecuteInternalAsync(Object[] arguments, CancellationTokenSource timeoutTokenSource) in /_/src/Adapter/MSTestAdapter.PlatformServices/Execution/TestMethodInfo.cs:line 407</StackTrace>
+        </ErrorInfo>
+      </Output>
+    </UnitTestResult>
+    <UnitTestResult executionId="046faebb-2256-4c33-bd48-2adcba6c9a41" testId="1aff819b-92ea-82da-bb3a-c72ea8756b2d" testName="TrackModelCourseLayout_AgreesWithTheIndependentCtcFixture" computerName="PATTYMACHINE" duration="00:00:00.0195072" startTime="2026-11-15T22:04:31.2535733-05:00" endTime="2026-11-15T22:04:31.2732180-05:00" testType="13cdc9d9-ddb5-4fa4-a97d-d965ccfc6d4b" outcome="Failed" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" relativeResultsDirectory="046faebb-2256-4c33-bd48-2adcba6c9a41">
+      <Output>
+        <ErrorInfo>
+          <Message>Assert.AreEqual failed. Expected:&lt;False&gt;. Actual:&lt;True&gt;. 'expected' expression: 'expected.HasSignal', 'actual' expression: 'actual.HasSignal'. RED-11</Message>
+          <StackTrace>   at Microsoft.VisualStudio.TestTools.UnitTesting.Assert.ThrowAssertAreEqualFailed(Object expected, Object actual, String userMessage) in /_/src/TestFramework/TestFramework/Assertions/Assert.AreEqual.cs:line 665&#xD;
+   at Microsoft.VisualStudio.TestTools.UnitTesting.Assert.AreEqual[T](T expected, T actual, IEqualityComparer`1 comparer, String message, String expectedExpression, String actualExpression) in /_/src/TestFramework/TestFramework/Assertions/Assert.AreEqual.cs:line 492&#xD;
+   at Microsoft.VisualStudio.TestTools.UnitTesting.Assert.AreEqual[T](T expected, T actual, String message, String expectedExpression, String actualExpression) in /_/src/TestFramework/TestFramework/Assertions/Assert.AreEqual.cs:line 405&#xD;
+   at TrainControl.Integration.Tests.CourseNetworkDataTests.TrackModelCourseLayout_AgreesWithTheIndependentCtcFixture() in C:\Users\lshop\source\repos\TrainControlSystem\tests\Integration.Tests\CourseNetworkDataTests.cs:line 82&#xD;
+   at System.Reflection.MethodBaseInvoker.InterpretedInvoke_Method(Object obj, IntPtr* args)&#xD;
+   at System.Reflection.MethodBaseInvoker.InvokeWithNoArgs(Object obj, BindingFlags invokeAttr)</StackTrace>
+        </ErrorInfo>
+      </Output>
+    </UnitTestResult>
+    <UnitTestResult executionId="2489c047-79ff-48cd-9c03-61e7011d996f" testId="1581566b-a6bd-80d7-994e-e92cc475cb50" testName="CtcStops_TheWatchdogWithdrawsTheGrantAndItsSuccessor_SoTheTransitionGetsNoAuthority" computerName="PATTYMACHINE" duration="00:00:16.2498785" startTime="2026-11-15T22:03:42.6350829-05:00" endTime="2026-11-15T22:03:58.8864243-05:00" testType="13cdc9d9-ddb5-4fa4-a97d-d965ccfc6d4b" outcome="Failed" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" relativeResultsDirectory="2489c047-79ff-48cd-9c03-61e7011d996f">
+      <Output>
+        <StdOut>Debug Trace:&#xD;
+[CTC inbound] Rejected Block statuses: 15 of 15 statuses not applied: Unknown block '1'. (Parameter 'blockId') Unknown block '2'. (Parameter 'blockId') Unknown block '3'. (Parameter 'blockId') …&#xD;
+[CTC inbound] Received Track layout. Track layout: added Blue.&#xD;
+[CTC inbound] Received Ticket sales.&#xD;
+[CTC inbound] Received Track layout. Track layout: unchanged Blue.&#xD;
+[CTC inbound] Received Ticket sales.&#xD;
+[Track Controller] TrainDispatchRequestMessage 707c48504cd94287a5dbe17931bf23fc train 001: ForwardedToTrackModel Forwarded to the Track Model for physical placement; no movement authority is granted by this.&#xD;
+[Track Model] Dispatch 707c48504cd94287a5dbe17931bf23fc: Placement of train 001 at 1 registered (4-block route); asking the Train Model to activate it.&#xD;
+[CTC inbound] Received Train dispatch status.&#xD;
+[Track Model] Train 001: PlacementWithdrawn — superseded by a manual block placement at 1.&#xD;
+[Track Model] Train 001: occupied 1 (front in 1).&#xD;
+[CTC inbound] Received Ticket sales.&#xD;
+[CTC inbound] Received Train dispatch status.&#xD;
+[CTC inbound] Received Track Controller acknowledgement.&#xD;
+[CTC inbound] Received Ticket sales.&#xD;
+[CTC inbound] Received Track Controller acknowledgement.&#xD;
+[CTC inbound] Received Track Controller acknowledgement.&#xD;
+[CTC inbound] Received Track Controller acknowledgement.&#xD;
+[CTC inbound] Received Track Controller acknowledgement.</StdOut>
+        <ErrorInfo>
+          <Message>Assert.Fail failed. Timed out: 001's grant reaches 2 and its successor is prepared.</Message>
+          <StackTrace>   at Microsoft.VisualStudio.TestTools.UnitTesting.Assert.Fail(String message) in /_/src/TestFramework/TestFramework/Assertions/Assert.Fail.cs:line 25&#xD;
+   at TrainControl.Integration.Tests.LiveSystem.UntilAsync(Func`1 condition, String because, Nullable`1 timeout) in C:\Users\lshop\source\repos\TrainControlSystem\tests\Integration.Tests\LiveSystem.cs:line 220&#xD;
+   at TrainControl.Integration.Tests.AuthorityContinuityIntegrationTests.PreparedAsync(LiveSystem system, TrainRun run) in C:\Users\lshop\source\repos\TrainControlSystem\tests\Integration.Tests\AuthorityContinuityIntegrationTests.cs:line 70&#xD;
+   at TrainControl.Integration.Tests.AuthorityContinuityIntegrationTests.CtcStops_TheWatchdogWithdrawsTheGrantAndItsSuccessor_SoTheTransitionGetsNoAuthority() in C:\Users\lshop\source\repos\TrainControlSystem\tests\Integration.Tests\AuthorityContinuityIntegrationTests.cs:line 341&#xD;
+   at TrainControl.Integration.Tests.AuthorityContinuityIntegrationTests.CtcStops_TheWatchdogWithdrawsTheGrantAndItsSuccessor_SoTheTransitionGetsNoAuthority() in C:\Users\lshop\source\repos\TrainControlSystem\tests\Integration.Tests\AuthorityContinuityIntegrationTests.cs:line 356&#xD;
+   at TrainControl.Integration.Tests.AuthorityContinuityIntegrationTests.CtcStops_TheWatchdogWithdrawsTheGrantAndItsSuccessor_SoTheTransitionGetsNoAuthority() in C:\Users\lshop\source\repos\TrainControlSystem\tests\Integration.Tests\AuthorityContinuityIntegrationTests.cs:line 356&#xD;
+   at Microsoft.VisualStudio.TestPlatform.MSTest.TestAdapter.Execution.TestMethodInfo.ExecuteInternalAsync(Object[] arguments, CancellationTokenSource timeoutTokenSource) in /_/src/Adapter/MSTestAdapter.PlatformServices/Execution/TestMethodInfo.cs:line 407</StackTrace>
+        </ErrorInfo>
+      </Output>
+    </UnitTestResult>
+    <UnitTestResult executionId="e9f0516c-5761-4ec3-87e7-94dbce6edcd5" testId="14ab67f0-b865-8a3d-8058-adb46b3fe490" testName="MovingTrain_CrossesABlockBoundaryWithoutAFalseZero_AndAGenuineRevocationStopsItAtOnce" computerName="PATTYMACHINE" duration="00:00:16.5090205" startTime="2026-11-15T22:02:37.8137285-05:00" endTime="2026-11-15T22:02:54.3530696-05:00" testType="13cdc9d9-ddb5-4fa4-a97d-d965ccfc6d4b" outcome="Failed" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" relativeResultsDirectory="e9f0516c-5761-4ec3-87e7-94dbce6edcd5">
+      <Output>
+        <StdOut>Debug Trace:&#xD;
+[CTC inbound] Rejected Block statuses: 15 of 15 statuses not applied: Unknown block '1'. (Parameter 'blockId') Unknown block '2'. (Parameter 'blockId') Unknown block '3'. (Parameter 'blockId') …&#xD;
+[CTC inbound] Received Track layout. Track layout: added Blue.&#xD;
+[CTC inbound] Received Ticket sales.&#xD;
+[CTC inbound] Received Track layout. Track layout: unchanged Blue.&#xD;
+[CTC inbound] Received Ticket sales.&#xD;
+[Track Controller] TrainDispatchRequestMessage 9a984c931be64085ae24911faca1d7fa train 001: ForwardedToTrackModel Forwarded to the Track Model for physical placement; no movement authority is granted by this.&#xD;
+[Track Model] Dispatch 9a984c931be64085ae24911faca1d7fa: Placement of train 001 at 1 registered (4-block route); asking the Train Model to activate it.&#xD;
+[CTC inbound] Received Train dispatch status.&#xD;
+[Track Model] Train 001: PlacementWithdrawn — superseded by a manual block placement at 1.&#xD;
+[Track Model] Train 001: occupied 1 (front in 1).&#xD;
+[CTC inbound] Received Ticket sales.&#xD;
+[CTC inbound] Received Train dispatch status.&#xD;
+[CTC inbound] Received Track Controller acknowledgement.&#xD;
+[CTC inbound] Received Ticket sales.&#xD;
+[CTC inbound] Received Track Controller acknowledgement.&#xD;
+[CTC inbound] Received Track Controller acknowledgement.&#xD;
+[CTC inbound] Received Track Controller acknowledgement.&#xD;
+[CTC inbound] Received Track Controller acknowledgement.</StdOut>
+        <ErrorInfo>
+          <Message>Assert.Fail failed. Timed out: 001's grant reaches 2 and its successor is prepared.</Message>
+          <StackTrace>   at Microsoft.VisualStudio.TestTools.UnitTesting.Assert.Fail(String message) in /_/src/TestFramework/TestFramework/Assertions/Assert.Fail.cs:line 25&#xD;
+   at TrainControl.Integration.Tests.LiveSystem.UntilAsync(Func`1 condition, String because, Nullable`1 timeout) in C:\Users\lshop\source\repos\TrainControlSystem\tests\Integration.Tests\LiveSystem.cs:line 220&#xD;
+   at TrainControl.Integration.Tests.AuthorityContinuityIntegrationTests.PreparedAsync(LiveSystem system, TrainRun run) in C:\Users\lshop\source\repos\TrainControlSystem\tests\Integration.Tests\AuthorityContinuityIntegrationTests.cs:line 70&#xD;
+   at TrainControl.Integration.Tests.AuthorityContinuityIntegrationTests.MovingTrain_CrossesABlockBoundaryWithoutAFalseZero_AndAGenuineRevocationStopsItAtOnce() in C:\Users\lshop\source\repos\TrainControlSystem\tests\Integration.Tests\AuthorityContinuityIntegrationTests.cs:line 144&#xD;
+   at TrainControl.Integration.Tests.AuthorityContinuityIntegrationTests.MovingTrain_CrossesABlockBoundaryWithoutAFalseZero_AndAGenuineRevocationStopsItAtOnce() in C:\Users\lshop\source\repos\TrainControlSystem\tests\Integration.Tests\AuthorityContinuityIntegrationTests.cs:line 189&#xD;
+   at TrainControl.Integration.Tests.AuthorityContinuityIntegrationTests.MovingTrain_CrossesABlockBoundaryWithoutAFalseZero_AndAGenuineRevocationStopsItAtOnce() in C:\Users\lshop\source\repos\TrainControlSystem\tests\Integration.Tests\AuthorityContinuityIntegrationTests.cs:line 189&#xD;
+   at Microsoft.VisualStudio.TestPlatform.MSTest.TestAdapter.Execution.TestMethodInfo.ExecuteInternalAsync(Object[] arguments, CancellationTokenSource timeoutTokenSource) in /_/src/Adapter/MSTestAdapter.PlatformServices/Execution/TestMethodInfo.cs:line 407</StackTrace>
+        </ErrorInfo>
+      </Output>
+    </UnitTestResult>
+  </Results>
+  <TestDefinitions>
+    <UnitTest name="MovingTrain_CrossesABlockBoundaryWithoutAFalseZero_AndAGenuineRevocationStopsItAtOnce" storage="c:\users\lshop\source\repos\traincontrolsystem\tests\integration.tests\bin\debug\net10.0-windows\integration.tests.dll" id="14ab67f0-b865-8a3d-8058-adb46b3fe490">
+      <Execution id="e9f0516c-5761-4ec3-87e7-94dbce6edcd5" />
+      <TestMethod codeBase="C:\Users\lshop\source\repos\TrainControlSystem\tests\Integration.Tests\bin\Debug\net10.0-windows\Integration.Tests.dll" adapterTypeName="executor://mstestadapter/v4" className="TrainControl.Integration.Tests.AuthorityContinuityIntegrationTests" name="MovingTrain_CrossesABlockBoundaryWithoutAFalseZero_AndAGenuineRevocationStopsItAtOnce" />
+    </UnitTest>
+    <UnitTest name="SilentTrackController_ItsCodesLapseToZeroOnTheTrack" storage="c:\users\lshop\source\repos\traincontrolsystem\tests\integration.tests\bin\debug\net10.0-windows\integration.tests.dll" id="175208c8-413f-8098-9df6-54047786e967">
+      <Execution id="7abcb762-d086-4c7b-adb1-a1a29b981c12" />
+      <TestMethod codeBase="C:\Users\lshop\source\repos\TrainControlSystem\tests\Integration.Tests\bin\Debug\net10.0-windows\Integration.Tests.dll" adapterTypeName="executor://mstestadapter/v4" className="TrainControl.Integration.Tests.AuthorityContinuityIntegrationTests" name="SilentTrackController_ItsCodesLapseToZeroOnTheTrack" />
+    </UnitTest>
+    <UnitTest name="RouteWithoutSignals_IsAuthorizedEndToEnd_AndCtcReportsExactlyTheCommandedAuthority" storage="c:\users\lshop\source\repos\traincontrolsystem\tests\integration.tests\bin\debug\net10.0-windows\integration.tests.dll" id="1357ad75-c1a6-8f9c-842e-b04180a3cd09">
+      <Execution id="152546b6-48d9-42a5-8da3-2e59715d7a2b" />
+      <TestMethod codeBase="C:\Users\lshop\source\repos\TrainControlSystem\tests\Integration.Tests\bin\Debug\net10.0-windows\Integration.Tests.dll" adapterTypeName="executor://mstestadapter/v4" className="TrainControl.Integration.Tests.LiveMovementIntegrationTests" name="RouteWithoutSignals_IsAuthorizedEndToEnd_AndCtcReportsExactlyTheCommandedAuthority" />
+    </UnitTest>
+    <UnitTest name="StationDeparture_UsesCtcReplacementAndProductionTrackModelFeedback" storage="c:\users\lshop\source\repos\traincontrolsystem\tests\integration.tests\bin\debug\net10.0-windows\integration.tests.dll" id="1597d0e7-d708-81d4-9086-90429634ee48">
+      <Execution id="100bfce5-366b-4476-8abe-7d81e1ada197" />
+      <TestMethod codeBase="C:\Users\lshop\source\repos\TrainControlSystem\tests\Integration.Tests\bin\Debug\net10.0-windows\Integration.Tests.dll" adapterTypeName="executor://mstestadapter/v4" className="TrainControl.Integration.Tests.AuthorityContinuityIntegrationTests" name="StationDeparture_UsesCtcReplacementAndProductionTrackModelFeedback" />
+    </UnitTest>
+    <UnitTest name="TrackModelCourseLayout_HasAllThreeLinesWithUniqueIds" storage="c:\users\lshop\source\repos\traincontrolsystem\tests\integration.tests\bin\debug\net10.0-windows\integration.tests.dll" id="18aec9d0-97b4-8609-a7e5-53b012164c7b">
+      <Execution id="acf12295-c371-4cba-af5c-919bf7e7b35d" />
+      <TestMethod codeBase="C:\Users\lshop\source\repos\TrainControlSystem\tests\Integration.Tests\bin\Debug\net10.0-windows\Integration.Tests.dll" adapterTypeName="executor://mstestadapter/v4" className="TrainControl.Integration.Tests.CourseNetworkDataTests" name="TrackModelCourseLayout_HasAllThreeLinesWithUniqueIds" />
+    </UnitTest>
+    <UnitTest name="AfterTheGrant_BrokenRailBeyondSignal6_RevokesAuthority_RestrictsTheSignal_AndTheTrainBrakes" storage="c:\users\lshop\source\repos\traincontrolsystem\tests\integration.tests\bin\debug\net10.0-windows\integration.tests.dll" id="112489f8-167b-8ed6-abdb-c72dcdde475b">
+      <Execution id="955ae9c9-c079-4d56-beaa-7ff1c21e882a" />
+      <TestMethod codeBase="C:\Users\lshop\source\repos\TrainControlSystem\tests\Integration.Tests\bin\Debug\net10.0-windows\Integration.Tests.dll" adapterTypeName="executor://mstestadapter/v4" className="TrainControl.Integration.Tests.SignalledRouteIntegrationTests" name="AfterTheGrant_BrokenRailBeyondSignal6_RevokesAuthority_RestrictsTheSignal_AndTheTrainBrakes" />
+    </UnitTest>
+    <UnitTest name="TrackModelCourseLayout_AgreesWithTheIndependentCtcFixture" storage="c:\users\lshop\source\repos\traincontrolsystem\tests\integration.tests\bin\debug\net10.0-windows\integration.tests.dll" id="1aff819b-92ea-82da-bb3a-c72ea8756b2d">
+      <Execution id="046faebb-2256-4c33-bd48-2adcba6c9a41" />
+      <TestMethod codeBase="C:\Users\lshop\source\repos\TrainControlSystem\tests\Integration.Tests\bin\Debug\net10.0-windows\Integration.Tests.dll" adapterTypeName="executor://mstestadapter/v4" className="TrainControl.Integration.Tests.CourseNetworkDataTests" name="TrackModelCourseLayout_AgreesWithTheIndependentCtcFixture" />
+    </UnitTest>
+    <UnitTest name="CtcStops_TheWatchdogWithdrawsTheGrantAndItsSuccessor_SoTheTransitionGetsNoAuthority" storage="c:\users\lshop\source\repos\traincontrolsystem\tests\integration.tests\bin\debug\net10.0-windows\integration.tests.dll" id="1581566b-a6bd-80d7-994e-e92cc475cb50">
+      <Execution id="2489c047-79ff-48cd-9c03-61e7011d996f" />
+      <TestMethod codeBase="C:\Users\lshop\source\repos\TrainControlSystem\tests\Integration.Tests\bin\Debug\net10.0-windows\Integration.Tests.dll" adapterTypeName="executor://mstestadapter/v4" className="TrainControl.Integration.Tests.AuthorityContinuityIntegrationTests" name="CtcStops_TheWatchdogWithdrawsTheGrantAndItsSuccessor_SoTheTransitionGetsNoAuthority" />
+    </UnitTest>
+    <UnitTest name="CtcSpeedOnlyReplan_CancelAndReissueDoesNotLeaveTheMovingTrainAtZero" storage="c:\users\lshop\source\repos\traincontrolsystem\tests\integration.tests\bin\debug\net10.0-windows\integration.tests.dll" id="145e9cb3-e1d4-8775-91a1-0b86d4315dd3">
+      <Execution id="150e9a07-d95b-4bac-9eea-0f425210e59a" />
+      <TestMethod codeBase="C:\Users\lshop\source\repos\TrainControlSystem\tests\Integration.Tests\bin\Debug\net10.0-windows\Integration.Tests.dll" adapterTypeName="executor://mstestadapter/v4" className="TrainControl.Integration.Tests.AuthorityContinuityIntegrationTests" name="CtcSpeedOnlyReplan_CancelAndReissueDoesNotLeaveTheMovingTrainAtZero" />
+    </UnitTest>
+    <UnitTest name="FaultAheadDuringPreparation_WithdrawsTheGrantAtOnce_AndThePreparedSuccessorNeverOverridesIt" storage="c:\users\lshop\source\repos\traincontrolsystem\tests\integration.tests\bin\debug\net10.0-windows\integration.tests.dll" id="1fec05cd-7204-81b5-abc7-e45196b00445">
+      <Execution id="633270f4-80c5-43d0-9ae9-b5e95739c267" />
+      <TestMethod codeBase="C:\Users\lshop\source\repos\TrainControlSystem\tests\Integration.Tests\bin\Debug\net10.0-windows\Integration.Tests.dll" adapterTypeName="executor://mstestadapter/v4" className="TrainControl.Integration.Tests.AuthorityContinuityIntegrationTests" name="FaultAheadDuringPreparation_WithdrawsTheGrantAtOnce_AndThePreparedSuccessorNeverOverridesIt" />
+    </UnitTest>
+    <UnitTest name="UnavailableTrainModel_DoesNotHoldUpTheHandoff_AndReceivesTheCurrentCodeWhenItReturns" storage="c:\users\lshop\source\repos\traincontrolsystem\tests\integration.tests\bin\debug\net10.0-windows\integration.tests.dll" id="194f459a-c087-883d-9c9e-c179053ab5a9">
+      <Execution id="6583dc1e-779f-412f-9211-95e1a7a55cf7" />
+      <TestMethod codeBase="C:\Users\lshop\source\repos\TrainControlSystem\tests\Integration.Tests\bin\Debug\net10.0-windows\Integration.Tests.dll" adapterTypeName="executor://mstestadapter/v4" className="TrainControl.Integration.Tests.AuthorityContinuityIntegrationTests" name="UnavailableTrainModel_DoesNotHoldUpTheHandoff_AndReceivesTheCurrentCodeWhenItReturns" />
+    </UnitTest>
+  </TestDefinitions>
+  <TestEntries>
+    <TestEntry testId="1357ad75-c1a6-8f9c-842e-b04180a3cd09" executionId="152546b6-48d9-42a5-8da3-2e59715d7a2b" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" />
+    <TestEntry testId="175208c8-413f-8098-9df6-54047786e967" executionId="7abcb762-d086-4c7b-adb1-a1a29b981c12" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" />
+    <TestEntry testId="194f459a-c087-883d-9c9e-c179053ab5a9" executionId="6583dc1e-779f-412f-9211-95e1a7a55cf7" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" />
+    <TestEntry testId="1fec05cd-7204-81b5-abc7-e45196b00445" executionId="633270f4-80c5-43d0-9ae9-b5e95739c267" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" />
+    <TestEntry testId="18aec9d0-97b4-8609-a7e5-53b012164c7b" executionId="acf12295-c371-4cba-af5c-919bf7e7b35d" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" />
+    <TestEntry testId="1597d0e7-d708-81d4-9086-90429634ee48" executionId="100bfce5-366b-4476-8abe-7d81e1ada197" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" />
+    <TestEntry testId="145e9cb3-e1d4-8775-91a1-0b86d4315dd3" executionId="150e9a07-d95b-4bac-9eea-0f425210e59a" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" />
+    <TestEntry testId="112489f8-167b-8ed6-abdb-c72dcdde475b" executionId="955ae9c9-c079-4d56-beaa-7ff1c21e882a" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" />
+    <TestEntry testId="1aff819b-92ea-82da-bb3a-c72ea8756b2d" executionId="046faebb-2256-4c33-bd48-2adcba6c9a41" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" />
+    <TestEntry testId="1581566b-a6bd-80d7-994e-e92cc475cb50" executionId="2489c047-79ff-48cd-9c03-61e7011d996f" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" />
+    <TestEntry testId="14ab67f0-b865-8a3d-8058-adb46b3fe490" executionId="e9f0516c-5761-4ec3-87e7-94dbce6edcd5" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" />
+  </TestEntries>
+  <TestLists>
+    <TestList name="Results Not in a List" id="8c84fa94-04c1-424b-9868-57a2d4851a1d" />
+    <TestList name="All Loaded Results" id="19431567-8539-422a-85d7-44ee4e166bda" />
+  </TestLists>
+  <ResultSummary outcome="Failed">
+    <Counters total="11" executed="11" passed="0" failed="11" error="0" timeout="0" aborted="0" inconclusive="0" passedButRunAborted="0" notRunnable="0" notExecuted="0" disconnected="0" warning="0" completed="0" inProgress="0" pending="0" />
+  </ResultSummary>
+</TestRun>

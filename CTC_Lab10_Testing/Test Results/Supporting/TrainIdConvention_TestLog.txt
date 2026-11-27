@@ -1,0 +1,56 @@
+Test run for C:\Users\lshop\source\repos\TrainControlSystem\tests\TrainControl.Tests\bin\Debug\net10.0\TrainControl.Tests.dll (.NETCoreApp,Version=v10.0)
+A total of 1 test files matched the specified pattern.
+Test Parallelization enabled for C:\Users\lshop\source\repos\TrainControlSystem\tests\TrainControl.Tests\bin\Debug\net10.0\TrainControl.Tests.dll (Workers: 20, Scope: MethodLevel)
+  Passed AmbiguousLabels_AreRejectedNotGuessed ("Locomotive 5") [1 ms]
+  Passed CanonicalIds_AreThreeDigits ("999") [2 ms]
+  Passed OtherLabels_AreNotCanonical ("A12") [10 ms]
+  Passed CtcFormatsCanonicalIds [< 1 ms]
+  Passed OtherLabels_AreNotCanonical ("01") [10 ms]
+  Passed ModuleLabels_TranslateToTheCanonicalId ("Train 007","007") [10 ms]
+  Passed OtherLabels_AreNotCanonical ("0001") [1 ms]
+  Passed ModuleLabels_TranslateToTheCanonicalId ("train-010","010") [10 ms]
+  Passed AmbiguousLabels_AreRejectedNotGuessed ("TRAIN-1") [2 ms]
+  Passed ModuleLabels_TranslateToTheCanonicalId ("TRAIN-001","001") [10 ms]
+  Passed CanonicalIds_AreThreeDigits ("007") [10 ms]
+  Passed OtherIds_AreNotDispatchable (null) [< 1 ms]
+  Passed CanonicalIds_AreThreeDigits ("000") [10 ms]
+  Passed OtherLabels_AreNotCanonical ("TRAIN-001") [2 ms]
+  Passed TrainControllerLabel_KeepsTheNumber [< 1 ms]
+  Passed OtherLabels_AreNotCanonical ("") [1 ms]
+  Passed AmbiguousLabels_AreRejectedNotGuessed ("TRAIN-0001") [2 ms]
+  Passed AmbiguousLabels_AreRejectedNotGuessed ("01") [2 ms]
+  Passed OtherLabels_AreNotCanonical (null) [10 ms]
+  Passed FleetIds_AreDispatchable ("001") [< 1 ms]
+  Passed FleetIds_AreDispatchable ("005") [< 1 ms]
+  Passed OtherIds_AreNotDispatchable ("000") [< 1 ms]
+  Passed OtherIds_AreNotDispatchable ("01") [< 1 ms]
+  Passed ModuleLabels_TranslateToTheCanonicalId (" 123 ","123") [10 ms]
+  Passed OtherIds_AreNotDispatchable ("011") [< 1 ms]
+  Passed OtherIds_AreNotDispatchable ("") [< 1 ms]
+  Passed OtherIds_AreNotDispatchable ("TRAIN-001") [< 1 ms]
+  Passed OtherIds_AreNotDispatchable ("Train 001") [< 1 ms]
+  Passed CanonicalAndDispatchable_AreDistinct [8 ms]
+  Passed FleetIds_AreDispatchable ("010") [< 1 ms]
+  Passed OtherIds_AreNotDispatchable ("999") [< 1 ms]
+  Passed ControllerAssignment_IsUnchanged ("010",Hardware) [1 ms]
+  Passed ControllerAssignment_IsUnchanged ("001",Software) [5 ms]
+  Passed ControllerAssignment_IsUnchanged ("009",Software) [2 ms]
+  Passed ControllerAssignment_IsUnchanged ("008",Hardware) [2 ms]
+  Passed ControllerAssignment_IsUnchanged ("002",Hardware) [5 ms]
+  Passed ControllerAssignment_IsUnchanged ("007",Software) [2 ms]
+  Passed ControllerAssignment_IsUnchanged ("004",Hardware) [3 ms]
+  Passed ControllerAssignment_IsUnchanged ("005",Software) [3 ms]
+  Passed ControllerAssignment_IsUnchanged ("006",Hardware) [3 ms]
+  Passed ControllerAssignment_IsUnchanged ("003",Software) [3 ms]
+  Passed EveryFleetId_RoundTripsThroughEveryModuleLabel [1 ms]
+  Passed DispatchableFleet_MatchesTheTrainControllerFleet [7 ms]
+Results File: C:\Users\lshop\source\repos\TrainControlSystem\CTC_Lab10_Testing\Test Results\Supporting\TrainIdConvention_Results.trx
+
+Test Run Successful.
+Total tests: 43
+     Passed: 43
+ Total time: 0.8138 Seconds
+
+real	0m2.147s
+user	0m0.000s
+sys	0m0.046s
