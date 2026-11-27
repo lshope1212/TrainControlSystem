@@ -5,6 +5,7 @@
         xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
         xmlns:behaviors="clr-namespace:CTC.Wpf.Behaviors"
         xmlns:controls="clr-namespace:CTC.Wpf.Controls"
+        xmlns:vm="clr-namespace:CTC.Wpf.ViewModels"
         mc:Ignorable="d"
         Title="CTC Office"
         Width="1600"
@@ -84,6 +85,55 @@
             <Setter Property="MinHeight" Value="28"/>
         </Style>
 
+        <BooleanToVisibilityConverter x:Key="BoolToVisibility"/>
+
+        <!-- One half of the Automatic/Manual segmented selector. Tag="Left" or
+             "Right" rounds the outer corners; the checked segment is filled with
+             the header color so the active mode is obvious at a glance. -->
+        <Style x:Key="ModeSegmentStyle"
+               TargetType="RadioButton">
+            <Setter Property="MinWidth" Value="96"/>
+            <Setter Property="MinHeight" Value="26"/>
+            <Setter Property="FontSize" Value="12"/>
+            <Setter Property="FontWeight" Value="SemiBold"/>
+            <Setter Property="Foreground" Value="#374151"/>
+            <Setter Property="Background" Value="White"/>
+            <Setter Property="BorderBrush" Value="#D1D5DB"/>
+            <Setter Property="Cursor" Value="Hand"/>
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="RadioButton">
+                        <Border x:Name="Segment"
+                                Background="{TemplateBinding Background}"
+                                BorderBrush="{TemplateBinding BorderBrush}"
+                                BorderThickness="1"
+                                CornerRadius="3,0,0,3"
+                                Padding="14,3">
+                            <ContentPresenter HorizontalAlignment="Center"
+                                              VerticalAlignment="Center"/>
+                        </Border>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="Tag" Value="Right">
+                                <Setter TargetName="Segment" Property="CornerRadius" Value="0,3,3,0"/>
+                                <Setter TargetName="Segment" Property="BorderThickness" Value="0,1,1,1"/>
+                            </Trigger>
+                            <Trigger Property="IsMouseOver" Value="True">
+                                <Setter Property="Background" Value="#F3F4F6"/>
+                            </Trigger>
+                            <Trigger Property="IsChecked" Value="True">
+                                <Setter Property="Background" Value="#1F2937"/>
+                                <Setter Property="BorderBrush" Value="#1F2937"/>
+                                <Setter Property="Foreground" Value="White"/>
+                            </Trigger>
+                            <Trigger Property="IsEnabled" Value="False">
+                                <Setter Property="Opacity" Value="0.5"/>
+                            </Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+
     </Window.Resources>
 
 
@@ -99,8 +149,8 @@
             <!-- Territory / selected block -->
             <RowDefinition Height="*"/>
 
-            <!-- Schedule / queue / dispatched trains -->
-            <RowDefinition Height="315"/>
+            <!-- Mode selector + schedule / queue / manual dispatch / dispatched trains -->
+            <RowDefinition Height="350"/>
 
             <!-- Status bar -->
             <RowDefinition Height="28"/>
@@ -773,21 +823,86 @@
         <!-- ======================================================
              BOTTOM OPERATIONS AREA
 
-             Schedule Builder:
-               create/upload schedules
+             Dispatch Mode selector (Automatic / Manual): CTC's
+             operating mode, not just a view setting.
 
-             Dispatch Queue:
-               trains waiting for their departure time
+             Automatic Mode:
+               Schedule Builder: create/upload schedules
+               Dispatch Queue: trains waiting for their departure time
 
-             Dispatched Trains:
-               trains already released to the system
+             Manual Mode:
+               Manual Dispatch: start one train immediately
+
+             Both modes:
+               Dispatched Trains: trains already released to the system
              ====================================================== -->
         <Border Grid.Row="2"
                 Margin="8,0,8,8"
                 Style="{StaticResource CardStyle}"
                 Padding="0">
 
-            <TabControl>
+            <Grid>
+
+                <Grid.RowDefinitions>
+                    <RowDefinition Height="Auto"/>
+                    <RowDefinition Height="*"/>
+                </Grid.RowDefinitions>
+
+                <!-- Mode selector: the active mode is the filled segment. -->
+                <Border BorderBrush="#E5E7EB"
+                        BorderThickness="0,0,0,1"
+                        Background="#F9FAFB"
+                        CornerRadius="4,4,0,0"
+                        Padding="10,6">
+
+                    <Grid>
+
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="Auto"/>
+                            <ColumnDefinition Width="Auto"/>
+                            <ColumnDefinition Width="*"/>
+                        </Grid.ColumnDefinitions>
+
+                        <TextBlock Text="Dispatch Mode:"
+                                   Style="{StaticResource FieldLabelStyle}"
+                                   Margin="0,0,8,0"/>
+
+                        <StackPanel Grid.Column="1"
+                                    Orientation="Horizontal">
+
+                            <RadioButton Content="Automatic"
+                                         GroupName="CtcOperatingMode"
+                                         Style="{StaticResource ModeSegmentStyle}"
+                                         Tag="Left"
+                                         IsChecked="{Binding IsAutomaticMode, Mode=TwoWay}"
+                                         ToolTip="Queued schedules are dispatched when System Time reaches their departure time."/>
+
+                            <RadioButton Content="Manual"
+                                         GroupName="CtcOperatingMode"
+                                         Style="{StaticResource ModeSegmentStyle}"
+                                         Tag="Right"
+                                         IsChecked="{Binding IsManualMode, Mode=TwoWay}"
+                                         ToolTip="Dispatch individual trains immediately. Scheduled departures are suspended (kept, not deleted)."/>
+
+                        </StackPanel>
+
+                        <TextBlock Grid.Column="2"
+                                   Text="{Binding OperatingModeDescription}"
+                                   Style="{StaticResource SubHeaderStyle}"
+                                   VerticalAlignment="Center"
+                                   TextTrimming="CharacterEllipsis"
+                                   TextWrapping="NoWrap"
+                                   ToolTip="{Binding OperatingModeDescription}"
+                                   Margin="14,0,0,0"/>
+
+                    </Grid>
+
+                </Border>
+
+            <TabControl Grid.Row="1"
+                        BorderThickness="0"
+                        SelectedValuePath="Tag"
+                        SelectedValue="{Binding SelectedOperationsTab, Mode=TwoWay}">
 
 
                 <!-- ==============================================
@@ -797,7 +912,9 @@
                      Train columns are added at run time by
                      behaviors:DataGridTrainColumns.
                      ============================================== -->
-                <TabItem Header="Schedule Builder">
+                <TabItem Header="Schedule Builder"
+                         Tag="{x:Static vm:OperationsTab.ScheduleBuilder}"
+                         Visibility="{Binding IsScheduleBuilderTabAvailable, Converter={StaticResource BoolToVisibility}}">
 
                     <Grid Margin="10"
                           DataContext="{Binding ScheduleBuilder}">
@@ -1011,7 +1128,9 @@
                      train when the received System Time reaches its
                      departure time.
                      ============================================== -->
-                <TabItem Header="Dispatch Queue">
+                <TabItem Header="Dispatch Queue"
+                         Tag="{x:Static vm:OperationsTab.DispatchQueue}"
+                         Visibility="{Binding IsDispatchQueueTabAvailable, Converter={StaticResource BoolToVisibility}}">
 
                     <Grid Margin="10">
 
@@ -1067,7 +1186,313 @@
                      time (Active Movement Plan); CTC recalculates timing,
                      speed and authority, which stay read-only.
                      ============================================== -->
-                <TabItem Header="Dispatched Trains">
+                <!-- ==============================================
+                     MANUAL DISPATCH (Manual Mode only)
+                     Start one train immediately on the Current Line:
+                     an available train ID, one of the line's yard
+                     entries, a destination block and a requested
+                     arrival time. Departure is the shared clock's time
+                     when Dispatch Train is pressed. The route preview
+                     and every check come from CTC.Core and reserve
+                     nothing; CTC revalidates everything on dispatch.
+                     The dispatched train then appears under Dispatched
+                     Trains like any other.
+                     ============================================== -->
+                <TabItem Header="Manual Dispatch"
+                         Tag="{x:Static vm:OperationsTab.ManualDispatch}"
+                         Visibility="{Binding IsManualDispatchTabAvailable, Converter={StaticResource BoolToVisibility}}">
+
+                    <Grid Margin="10"
+                          DataContext="{Binding ManualDispatch}">
+
+                        <Grid.RowDefinitions>
+                            <RowDefinition Height="*"/>
+                            <RowDefinition Height="Auto"/>
+                        </Grid.RowDefinitions>
+
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="*"/>
+                            <ColumnDefinition Width="10"/>
+                            <ColumnDefinition Width="440"/>
+                        </Grid.ColumnDefinitions>
+
+
+                        <!-- Dispatch form: two columns of fields -->
+                        <Grid>
+
+                            <Grid.RowDefinitions>
+                                <RowDefinition Height="Auto"/>
+                                <RowDefinition Height="Auto"/>
+                                <RowDefinition Height="Auto"/>
+                                <RowDefinition Height="Auto"/>
+                                <RowDefinition Height="*"/>
+                            </Grid.RowDefinitions>
+
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="Auto"/>
+                                <ColumnDefinition Width="*"/>
+                                <ColumnDefinition Width="18"/>
+                                <ColumnDefinition Width="Auto"/>
+                                <ColumnDefinition Width="*"/>
+                            </Grid.ColumnDefinitions>
+
+                            <TextBlock Text="Line:"
+                                       Style="{StaticResource FieldLabelStyle}"/>
+
+                            <TextBlock Grid.Column="1"
+                                       Text="{Binding LineName}"
+                                       Style="{StaticResource ValueStyle}"
+                                       ToolTip="The Current Line selected at the top of the window."
+                                       Margin="8,4,0,4"/>
+
+                            <TextBlock Grid.Column="3"
+                                       Text="Train ID:"
+                                       Style="{StaticResource FieldLabelStyle}"/>
+
+                            <ComboBox Grid.Column="4"
+                                      ItemsSource="{Binding AvailableTrainIds}"
+                                      SelectedItem="{Binding SelectedTrainId}"
+                                      ItemStringFormat="Train {0}"
+                                      ToolTip="Only train IDs not scheduled, queued or dispatched on any line are offered."
+                                      Margin="8,4,0,4"/>
+
+                            <TextBlock Grid.Row="1"
+                                       Text="Starting Block:"
+                                       Style="{StaticResource FieldLabelStyle}"/>
+
+                            <ComboBox Grid.Row="1"
+                                      Grid.Column="1"
+                                      ItemsSource="{Binding StartBlocks}"
+                                      DisplayMemberPath="Label"
+                                      SelectedValuePath="BlockId"
+                                      SelectedValue="{Binding SelectedStartBlockId, Mode=TwoWay}"
+                                      ToolTip="Only this line's yard entries can be a train's starting block."
+                                      Margin="8,4,0,4"/>
+
+                            <TextBlock Grid.Row="1"
+                                       Grid.Column="3"
+                                       Text="Destination Block:"
+                                       Style="{StaticResource FieldLabelStyle}"/>
+
+                            <ComboBox Grid.Row="1"
+                                      Grid.Column="4"
+                                      ItemsSource="{Binding Destinations}"
+                                      DisplayMemberPath="Label"
+                                      SelectedValuePath="BlockId"
+                                      SelectedValue="{Binding SelectedDestinationBlockId, Mode=TwoWay}"
+                                      ToolTip="Any block of this line; station blocks show their station name."
+                                      Margin="8,4,0,4"/>
+
+                            <TextBlock Grid.Row="2"
+                                       Text="Availability:"
+                                       Style="{StaticResource FieldLabelStyle}"/>
+
+                            <TextBlock Grid.Row="2"
+                                       Grid.Column="1"
+                                       Grid.ColumnSpan="4"
+                                       Text="{Binding StartBlockAvailability}"
+                                       FontSize="12"
+                                       FontWeight="SemiBold"
+                                       VerticalAlignment="Center"
+                                       TextTrimming="CharacterEllipsis"
+                                       ToolTip="{Binding StartBlockAvailability}"
+                                       Margin="8,4,0,4">
+                                <TextBlock.Style>
+                                    <Style TargetType="TextBlock">
+                                        <Setter Property="Foreground" Value="#B91C1C"/>
+                                        <Style.Triggers>
+                                            <DataTrigger Binding="{Binding IsStartBlockAvailable}" Value="True">
+                                                <Setter Property="Foreground" Value="#047857"/>
+                                            </DataTrigger>
+                                        </Style.Triggers>
+                                    </Style>
+                                </TextBlock.Style>
+                            </TextBlock>
+
+                            <TextBlock Grid.Row="3"
+                                       Text="Requested Arrival:"
+                                       Style="{StaticResource FieldLabelStyle}"/>
+
+                            <TextBox Grid.Row="3"
+                                     Grid.Column="1"
+                                     Text="{Binding RequestedArrivalTimeText,
+                                                    UpdateSourceTrigger=PropertyChanged}"
+                                     ToolTip="Simulation time the train should enter the destination, as HH:mm:ss."
+                                     Margin="8,4,0,4"/>
+
+                            <TextBlock Grid.Row="3"
+                                       Grid.Column="3"
+                                       Text="Departure Time:"
+                                       Style="{StaticResource FieldLabelStyle}"/>
+
+                            <TextBlock Grid.Row="3"
+                                       Grid.Column="4"
+                                       Text="{Binding DepartureTimeDisplay}"
+                                       Style="{StaticResource ValueStyle}"
+                                       ToolTip="Manual dispatch departs immediately, at the shared simulation clock's time."
+                                       TextTrimming="CharacterEllipsis"
+                                       Margin="8,4,0,4"/>
+
+                            <TextBlock Grid.Row="4"
+                                       Grid.ColumnSpan="5"
+                                       Text="The train is dispatched through the Track Controller like a scheduled train: it is Awaiting Placement until its starting block reports occupied, then follows CTC's suggested speed and authority under the Track Controller's protection. Station dwell follows the normal dwell policy."
+                                       Style="{StaticResource SubHeaderStyle}"
+                                       FontSize="11"
+                                       VerticalAlignment="Bottom"
+                                       Margin="0,6,0,0"/>
+
+                        </Grid>
+
+
+                        <!-- Route preview: calculated by CTC.Core with the same
+                             routing rules as the dispatch; reserves nothing. -->
+                        <Border Grid.Column="2"
+                                Style="{StaticResource InsetPanelStyle}"
+                                Padding="10,6">
+
+                            <Grid>
+
+                                <Grid.RowDefinitions>
+                                    <RowDefinition Height="Auto"/>
+                                    <RowDefinition Height="Auto"/>
+                                    <RowDefinition Height="Auto"/>
+                                    <RowDefinition Height="Auto"/>
+                                    <RowDefinition Height="Auto"/>
+                                    <RowDefinition Height="Auto"/>
+                                    <RowDefinition Height="Auto"/>
+                                    <RowDefinition Height="Auto"/>
+                                    <RowDefinition Height="*"/>
+                                </Grid.RowDefinitions>
+
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="Auto"/>
+                                    <ColumnDefinition Width="*"/>
+                                </Grid.ColumnDefinitions>
+
+                                <TextBlock Grid.ColumnSpan="2"
+                                           Text="Route Preview"
+                                           Style="{StaticResource SectionHeaderStyle}"
+                                           Margin="0,0,0,4"/>
+
+                                <TextBlock Grid.Row="1" Text="Route:" Style="{StaticResource FieldLabelStyle}"/>
+                                <TextBlock Grid.Row="1" Grid.Column="1" Text="{Binding RouteSummary}" Style="{StaticResource ValueStyle}" TextTrimming="CharacterEllipsis" Margin="8,1,0,1"/>
+
+                                <TextBlock Grid.Row="2" Text="Distance:" Style="{StaticResource FieldLabelStyle}"/>
+                                <TextBlock Grid.Row="2" Grid.Column="1" Text="{Binding RouteDistanceDisplay}" Style="{StaticResource ValueStyle}" Margin="8,1,0,1"/>
+
+                                <TextBlock Grid.Row="3" Text="Block Visits:" Style="{StaticResource FieldLabelStyle}"/>
+                                <TextBlock Grid.Row="3" Grid.Column="1" Text="{Binding BlockVisitsDisplay}" Style="{StaticResource ValueStyle}" Margin="8,1,0,1"/>
+
+                                <TextBlock Grid.Row="4" Text="Min. Travel Time:" Style="{StaticResource FieldLabelStyle}"/>
+                                <TextBlock Grid.Row="4" Grid.Column="1" Text="{Binding MinimumTravelTimeDisplay}" Style="{StaticResource ValueStyle}" TextTrimming="CharacterEllipsis" Margin="8,1,0,1"/>
+
+                                <TextBlock Grid.Row="5" Text="Suggested Speed:" Style="{StaticResource FieldLabelStyle}"/>
+                                <TextBlock Grid.Row="5" Grid.Column="1" Text="{Binding SuggestedSpeedDisplay}" Style="{StaticResource ValueStyle}" Margin="8,1,0,1"/>
+
+                                <TextBlock Grid.Row="6" Text="Destination Dwell:" Style="{StaticResource FieldLabelStyle}"/>
+                                <TextBlock Grid.Row="6" Grid.Column="1" Text="{Binding DestinationDwellDisplay}" Style="{StaticResource ValueStyle}" Margin="8,1,0,1"/>
+
+                                <TextBlock Grid.Row="7" Text="Validity:" Style="{StaticResource FieldLabelStyle}"/>
+                                <TextBlock Grid.Row="7" Grid.Column="1" Text="{Binding RouteValidityDisplay}" Margin="8,1,0,1" FontSize="12" FontWeight="SemiBold" VerticalAlignment="Center">
+                                    <TextBlock.Style>
+                                        <Style TargetType="TextBlock">
+                                            <Setter Property="Foreground" Value="#B91C1C"/>
+                                            <Style.Triggers>
+                                                <DataTrigger Binding="{Binding IsValid}" Value="True">
+                                                    <Setter Property="Foreground" Value="#047857"/>
+                                                </DataTrigger>
+                                            </Style.Triggers>
+                                        </Style>
+                                    </TextBlock.Style>
+                                </TextBlock>
+
+                                <TextBlock Grid.Row="8"
+                                           Grid.ColumnSpan="2"
+                                           Text="{Binding TimingWarning}"
+                                           ToolTip="{Binding TimingWarning}"
+                                           Foreground="#B45309"
+                                           FontSize="11"
+                                           TextWrapping="Wrap"
+                                           TextTrimming="CharacterEllipsis"
+                                           Margin="0,4,0,0"
+                                           Visibility="{Binding HasTimingWarning, Converter={StaticResource BoolToVisibility}}"/>
+
+                            </Grid>
+
+                        </Border>
+
+
+                        <!-- Dispatch status: validation of the form as it stands,
+                             then the last dispatch's actual progress. -->
+                        <Grid Grid.Row="1"
+                              Grid.ColumnSpan="3"
+                              Margin="0,8,0,0">
+
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="*"/>
+                                <ColumnDefinition Width="Auto"/>
+                            </Grid.ColumnDefinitions>
+
+                            <StackPanel VerticalAlignment="Center">
+
+                                <TextBlock Text="{Binding ValidationStatus}"
+                                           FontSize="12"
+                                           TextTrimming="CharacterEllipsis"
+                                           ToolTip="{Binding ValidationStatus}">
+                                    <TextBlock.Style>
+                                        <Style TargetType="TextBlock">
+                                            <Setter Property="Foreground" Value="#B91C1C"/>
+                                            <Style.Triggers>
+                                                <DataTrigger Binding="{Binding IsValid}" Value="True">
+                                                    <Setter Property="Foreground" Value="#1E3A8A"/>
+                                                </DataTrigger>
+                                            </Style.Triggers>
+                                        </Style>
+                                    </TextBlock.Style>
+                                </TextBlock>
+
+                                <TextBlock Text="{Binding DispatchStatus, StringFormat=Dispatch Status: {0}}"
+                                           FontSize="12"
+                                           FontWeight="SemiBold"
+                                           TextTrimming="CharacterEllipsis"
+                                           ToolTip="{Binding DispatchStatus}"
+                                           Margin="0,2,0,0">
+                                    <TextBlock.Style>
+                                        <Style TargetType="TextBlock">
+                                            <Setter Property="Foreground" Value="#374151"/>
+                                            <Style.Triggers>
+                                                <DataTrigger Binding="{Binding DispatchStatusKind}" Value="{x:Static vm:ManualDispatchStatusKind.Success}">
+                                                    <Setter Property="Foreground" Value="#047857"/>
+                                                </DataTrigger>
+                                                <DataTrigger Binding="{Binding DispatchStatusKind}" Value="{x:Static vm:ManualDispatchStatusKind.Warning}">
+                                                    <Setter Property="Foreground" Value="#B45309"/>
+                                                </DataTrigger>
+                                                <DataTrigger Binding="{Binding DispatchStatusKind}" Value="{x:Static vm:ManualDispatchStatusKind.Error}">
+                                                    <Setter Property="Foreground" Value="#B91C1C"/>
+                                                </DataTrigger>
+                                            </Style.Triggers>
+                                        </Style>
+                                    </TextBlock.Style>
+                                </TextBlock>
+
+                            </StackPanel>
+
+                            <Button Grid.Column="1"
+                                    Content="Dispatch Train"
+                                    FontWeight="SemiBold"
+                                    MinWidth="130"
+                                    Command="{Binding DispatchTrainCommand}"/>
+
+                        </Grid>
+
+                    </Grid>
+
+                </TabItem>
+
+
+                <TabItem Header="Dispatched Trains"
+                         Tag="{x:Static vm:OperationsTab.DispatchedTrains}"
+                         Visibility="{Binding IsDispatchedTrainsTabAvailable, Converter={StaticResource BoolToVisibility}}">
 
                     <Grid Margin="10">
 
@@ -1085,7 +1510,7 @@
                         </Grid.ColumnDefinitions>
 
                         <TextBlock Grid.ColumnSpan="3"
-                                   Text="Trains already released from the queue. No module confirms a physical release yet, so a released train is Awaiting Placement until its start block reports occupied; only then does CTC send it movement requests. Current Block is inferred from sequential track occupancy along the train's active route. Suggested Speed and Suggested Authority are the latest values CTC requested, toward the Destination at the Arrival Time; Track Controller shows what the wayside actually did with that request (accepted, rejected, authorized or withheld). Select a train, then a stop of its movement plan, to change its destination, arrival time or dwell time; CTC re-routes from the Current Block if the destination changes, recalculates the timing, and sends a new movement suggestion when the movement under way changes. A stop's departure is its arrival plus its dwell, so a longer dwell leaves less time for the next movement."
+                                   Text="Trains already released, from the queue (Automatic Mode) or by Manual Dispatch. No module confirms a physical release yet, so a released train is Awaiting Placement until its start block reports occupied; only then does CTC send it movement requests. Current Block is inferred from sequential track occupancy along the train's active route. Suggested Speed and Suggested Authority are the latest values CTC requested, toward the Destination at the Arrival Time; Track Controller shows what the wayside actually did with that request (accepted, rejected, authorized or withheld). Select a train, then a stop of its movement plan, to change its destination, arrival time or dwell time; CTC re-routes from the Current Block if the destination changes, recalculates the timing, and sends a new movement suggestion when the movement under way changes. A stop's departure is its arrival plus its dwell, so a longer dwell leaves less time for the next movement."
                                    Foreground="#6B7280"
                                    FontSize="11"
                                    TextWrapping="Wrap"
@@ -1327,6 +1752,8 @@
 
             </TabControl>
 
+            </Grid>
+
         </Border>
 
 
@@ -1357,7 +1784,7 @@
             <Separator/>
 
             <StatusBarItem>
-                <TextBlock Text="Auto-dispatch follows the received system time."/>
+                <TextBlock Text="{Binding OperatingModeStatusText}"/>
             </StatusBarItem>
 
             <Separator/>

@@ -15,7 +15,10 @@ namespace CTC.Core.Services;
 /// CTC office service. Maps shared contract messages into <see cref="CtcSystemState"/>
 /// and builds outbound contract messages. Transmission is delegated to an injected
 /// <see cref="IMessageSender"/>; this class knows nothing about the transport.
-/// Dispatching is time-triggered only (see <see cref="SetSystemTimeAsync"/>). Speed and
+/// In <see cref="CtcOperatingMode.Automatic"/> mode queued trains are released when the shared time reaches
+/// their departure (see <see cref="SetSystemTimeAsync"/>); in <see cref="CtcOperatingMode.Manual"/> mode those
+/// releases are suspended and the dispatcher starts trains explicitly (<see cref="DispatchTrainManuallyAsync"/>),
+/// through the same release and physical dispatch path. Speed and
 /// authority rules live in <see cref="SpeedPlanner"/> and <see cref="AuthorityManager"/>,
 /// routing in <see cref="RouteManager"/>, train location inference in
 /// <see cref="TrainLocationTracker"/>, movement-plan timing (stops, dwell) in
@@ -61,6 +64,9 @@ public class CTCService : ICTCService
 
     // Trains whose next movement is being started right now (see AdvanceMovementPlansAsync).
     private readonly HashSet<string> _movementsInFlight = new HashSet<string>();
+
+    // Train IDs of manual dispatches being made right now (see DispatchTrainManuallyAsync).
+    private readonly HashSet<string> _manualDispatchesInFlight = new HashSet<string>(StringComparer.Ordinal);
 
     public CTCService(IMessageSender messageSender)
         : this(messageSender, null)
@@ -548,14 +554,20 @@ public class CTCService : ICTCService
     public async Task SetSystemTimeAsync(TimeSpan systemTime, CancellationToken cancellationToken = default)
     {
         State.SystemTime = systemTime;
+        State.SystemTimeReceivedAtUtc = _clock.GetUtcNow();
         OnStateChanged(CtcStateChangeKind.SystemTime);
 
         // Claim every due entry up front so a dispatch pass started while this one is
         // awaiting a send (another time update, re-entrant on the UI thread) cannot release them again.
-        var dueEntries = State.DispatchQueue
-            .Where(entry => entry.QueueStatus == DispatchQueueStatus.Queued && entry.DepartureTime <= systemTime)
-            .OrderBy(entry => entry.DepartureTime)
-            .ToList();
+        // Manual Mode suspends scheduled releases: the queue is kept as it is, and entries that become
+        // due meanwhile are released by the first time update after Automatic Mode resumes, through this
+        // same safe path (start block checked, late trains given at most the permitted speed).
+        var dueEntries = State.OperatingMode == CtcOperatingMode.Manual
+            ? []
+            : State.DispatchQueue
+                .Where(entry => entry.QueueStatus == DispatchQueueStatus.Queued && entry.DepartureTime <= systemTime)
+                .OrderBy(entry => entry.DepartureTime)
+                .ToList();
 
         foreach (var entry in dueEntries)
         {
@@ -742,6 +754,22 @@ public class CTCService : ICTCService
         var route = ResolveRoute(scheduledTrain, line)
             ?? throw new InvalidOperationException($"{TrainIds.DisplayName(entry.TrainId)} uses a block that is no longer in the track layout.");
 
+        var speed = ReleaseScheduledTrain(scheduledTrain, line, route, entry);
+        return speed.IsLate
+            ? $"{TrainIds.DisplayName(scheduledTrain.TrainId)} is behind schedule for {speed.TargetBlockId}; suggested the maximum permitted speed."
+            : null;
+    }
+
+    /// <summary>
+    /// The release itself, shared by scheduled (<see cref="ReleaseTrain"/>) and manual
+    /// (<see cref="DispatchTrainManuallyAsync"/>) dispatch: checks the start block is safe, plans the initial
+    /// suggested speed and the first movement's fixed authority end, removes <paramref name="entry"/> (if any)
+    /// from the queue and records the train as dispatched, awaiting placement. Nothing is sent here.
+    /// </summary>
+    /// <param name="route">The line's blocks for <paramref name="scheduledTrain"/>'s route, aligned with it.</param>
+    /// <exception cref="DispatchException">The start block is not safe; nothing changed.</exception>
+    private SpeedSuggestion ReleaseScheduledTrain(ScheduledTrain scheduledTrain, CtcLineState line, List<CtcBlockState> route, DispatchQueueEntry? entry)
+    {
         // Releasing a train with zero authority would leave it stranded. Hold it in the queue
         // instead; it is retried next tick. Unknown occupancy is as unsafe as occupied.
         int authorizedBlocks = AuthorityManager.CountAuthorizedBlocks(route, trainOccupiesStartBlock: false);
@@ -756,7 +784,10 @@ public class CTCService : ICTCService
         double authority = route.Take(segmentEnd + 1).Sum(block => block.LengthMeters);
         var speed = SpeedPlanner.CalculateInitialSpeed(scheduledTrain, route, State.SystemTime);
 
-        State.DispatchQueue.Remove(entry);
+        if (entry is not null)
+        {
+            State.DispatchQueue.Remove(entry);
+        }
 
         var dispatched = State.FindDispatchedTrain(scheduledTrain.TrainId);
         if (dispatched is null)
@@ -776,8 +807,8 @@ public class CTCService : ICTCService
         dispatched.NextSegmentWaitReason = string.Empty;
 
         // CTC knows where the train enters because it released it there: its starting block, a yard
-        // entry checked when the schedule was queued. From now on the location follows sequential
-        // occupancy along the active route (TrainLocationTracker).
+        // entry checked when the schedule was queued (or when the manual dispatch was validated). From
+        // now on the location follows sequential occupancy along the active route (TrainLocationTracker).
         dispatched.CurrentBlockId = scheduledTrain.StartBlockId;
         dispatched.PreviousBlockId = string.Empty;
         dispatched.ActiveRouteIndex = 0;
@@ -800,9 +831,7 @@ public class CTCService : ICTCService
         dispatched.Stops[0].TimingWarning = speed.ArrivalWarning;
         MovementPlanner.RecalculatePlannedSpeeds(dispatched, line, State.SystemTime);
 
-        return speed.IsLate
-            ? $"{TrainIds.DisplayName(scheduledTrain.TrainId)} is behind schedule for {speed.TargetBlockId}; suggested the maximum permitted speed."
-            : null;
+        return speed;
     }
 
     /// <summary>
@@ -824,6 +853,100 @@ public class CTCService : ICTCService
         }
 
         return route;
+    }
+
+    /// <inheritdoc />
+    public CtcOperatingMode OperatingMode => State.OperatingMode;
+
+    /// <summary>
+    /// Switches between Automatic and Manual Mode. Only the mode changes: no movement request, physical
+    /// dispatch, queued schedule, dispatched train, block, switch or maintenance state is touched, and the
+    /// clock is not involved. The change takes effect on the next time update: in Manual Mode no scheduled
+    /// train is released; back in Automatic Mode every queued train that became due meanwhile is released
+    /// by the normal queue processing (<see cref="SetSystemTimeAsync"/>), with its start block checked.
+    /// </summary>
+    /// <exception cref="ArgumentOutOfRangeException"><paramref name="mode"/> is not a defined mode.</exception>
+    public void SetOperatingMode(CtcOperatingMode mode)
+    {
+        if (!Enum.IsDefined(mode))
+        {
+            throw new ArgumentOutOfRangeException(nameof(mode), mode, "Unknown operating mode.");
+        }
+
+        if (State.OperatingMode == mode)
+        {
+            return;
+        }
+
+        State.OperatingMode = mode;
+        int queued = State.DispatchQueue.Count;
+        string message = mode == CtcOperatingMode.Manual
+            ? $"Manual Mode: scheduled departures are suspended ({queued} queued train(s) kept). Trains already dispatched continue normally."
+            : $"Automatic Mode: queued trains are dispatched when System Time reaches their departure time ({queued} queued); any that became due during Manual Mode leave on the next time update if their start block is safe.";
+        OnStateChanged(CtcStateChangeKind.OperatingMode, message: message);
+    }
+
+    /// <summary>
+    /// Checks a manual dispatch against CTC's current state and plans its route and timing, exactly as
+    /// <see cref="DispatchTrainManuallyAsync"/> would at this moment. Reserves no track, requests no switch
+    /// and sends nothing.
+    /// </summary>
+    public ManualDispatchPreview PreviewManualDispatch(ManualDispatchRequest request) =>
+        ManualDispatchPlanner.Plan(State, request, _clock.GetUtcNow(), _manualDispatchesInFlight);
+
+    /// <summary>
+    /// Manual Mode: starts <see cref="ManualDispatchRequest.TrainId"/> now, from a yard entry, toward its
+    /// destination, without any schedule or clock tick. Everything is revalidated at this moment
+    /// (<see cref="ManualDispatchPlanner"/>): the mode, line, train ID, the start block's yard-entry status and
+    /// live safety, the destination, the shared clock, the arrival time and the route.
+    /// </summary>
+    /// <remarks>
+    /// <para>
+    /// The departure time is the shared simulation clock's current time (<see cref="CtcSystemState.SystemTime"/>);
+    /// the wall clock is never used. A paused clock is not resumed: the train is placed, and starts moving only
+    /// once the simulation runs.
+    /// </para>
+    /// <para>
+    /// From here the train follows the automatic release exactly (<see cref="ReleaseScheduledTrain"/>): it is
+    /// recorded as dispatched, awaiting placement; its physical dispatch is sent through the Track Controller
+    /// at once and retried until it settles (<see cref="TrainDispatchCoordinator"/>); its first movement request
+    /// is issued only once its start block reports occupied. A send failure is recorded and retried, never
+    /// thrown, so the dispatch is never lost or duplicated. An arrival that cannot be met within permitted
+    /// speeds is a warning, never a reason to exceed them.
+    /// </para>
+    /// </remarks>
+    /// <returns>A dispatcher-readable timing warning, or null.</returns>
+    /// <exception cref="DispatchException">The dispatch is not allowed (dispatcher-readable reason); nothing changed or was sent.</exception>
+    public async Task<string?> DispatchTrainManuallyAsync(ManualDispatchRequest request, CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(request);
+
+        // One manual dispatch at a time: a repeated click or an overlapping request cannot start a second one.
+        if (_manualDispatchesInFlight.Count > 0)
+        {
+            throw new DispatchException("Another manual dispatch is still being sent; wait for it to finish.");
+        }
+
+        var plan = ManualDispatchPlanner.Plan(State, request, _clock.GetUtcNow());
+        if (!plan.CanDispatch || plan.Train is not { } train || plan.Line is not { } line || plan.Route is not { } route)
+        {
+            throw new DispatchException(plan.Problem ?? "The manual dispatch is incomplete.");
+        }
+
+        _manualDispatchesInFlight.Add(train.TrainId);
+        try
+        {
+            ReleaseScheduledTrain(train, line, route, entry: null);
+            OnStateChanged(CtcStateChangeKind.TrainDispatched, train.StartBlockId, train.TrainId, plan.TimingWarning);
+
+            // The physical dispatch goes out now, as for a released scheduled train; failures are recorded and retried.
+            await _dispatches.SynchronizeAsync(State, cancellationToken);
+            return plan.TimingWarning;
+        }
+        finally
+        {
+            _manualDispatchesInFlight.Remove(train.TrainId);
+        }
     }
 
     /// <summary>

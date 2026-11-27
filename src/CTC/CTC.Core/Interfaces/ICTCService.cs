@@ -100,6 +100,40 @@ public interface ICTCService
     /// </summary>
     void QueueSchedule(IEnumerable<ScheduledTrain> scheduledTrains);
 
+    // Operating mode and manual dispatch.
+
+    /// <summary>
+    /// How trains are started (<see cref="CtcSystemState.OperatingMode"/>). <see cref="CtcOperatingMode.Automatic"/>
+    /// at start-up; a whole-system reset (<see cref="ResetOperations"/>) keeps the dispatcher's choice.
+    /// </summary>
+    CtcOperatingMode OperatingMode { get; }
+
+    /// <summary>
+    /// Switches between Automatic and Manual Mode while running. Only the mode changes: queued schedules,
+    /// dispatched trains, movement requests, physical dispatches and their retries, the clock, the layout,
+    /// train tracking and maintenance are untouched. In Manual Mode <see cref="SetSystemTimeAsync"/> releases
+    /// no scheduled train; back in Automatic Mode overdue trains are released by the normal, safety-checked
+    /// queue processing on the next time update. Raises <see cref="CtcStateChangeKind.OperatingMode"/> when it changes.
+    /// </summary>
+    void SetOperatingMode(CtcOperatingMode mode);
+
+    /// <summary>
+    /// Validates a manual dispatch and plans its route and timing with the rules
+    /// <see cref="DispatchTrainManuallyAsync"/> applies, for the dispatcher's preview. Changes nothing and
+    /// sends nothing (no track reserved, no switch requested, no authority).
+    /// </summary>
+    Dispatching.ManualDispatchPreview PreviewManualDispatch(Dispatching.ManualDispatchRequest request);
+
+    /// <summary>
+    /// Manual Mode only: immediately dispatches one train from a yard entry toward a destination block, departing
+    /// at the shared clock's current time, through the same release and physical dispatch path as a scheduled
+    /// train (physical dispatch via the Track Controller, retried until it settles; movement requests once the
+    /// start block reports occupied). Everything is revalidated when called.
+    /// </summary>
+    /// <returns>A dispatcher-readable timing warning (e.g. the arrival cannot be met within permitted speeds), or null.</returns>
+    /// <exception cref="Exceptions.DispatchException">The dispatch is not allowed (dispatcher-readable reason); nothing changed or was sent.</exception>
+    Task<string?> DispatchTrainManuallyAsync(Dispatching.ManualDispatchRequest request, CancellationToken cancellationToken = default);
+
     // Outbound: build shared contracts for dispatcher actions (not sent).
 
     MaintenanceRequestMessage CreateMaintenanceRequest(string blockId, MaintenanceState requestedState);

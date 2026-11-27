@@ -220,6 +220,22 @@ but only when the start block reports occupied does it attribute the occupancy t
 block, entry = previous block, path = the route blocks the authority covers, and authority measured
 from the target block's entry. Speeds come from the line's own civil speed limits.
 
+**Automatic and Manual Mode.** The CTC office has two operating modes (`CtcOperatingMode`, in
+`CtcSystemState.OperatingMode`), chosen with the *Dispatch Mode* selector above the bottom tabs.
+*Automatic* (the start-up default) is the behavior above: queued schedules are released at their
+departure times (Schedule Builder, Dispatch Queue). *Manual* suspends those releases without touching
+the queue and replaces the two tabs with *Manual Dispatch*: the dispatcher picks an available train ID,
+one of the Current Line's yard entries, a destination block and a requested arrival time, reviews CTC's
+route preview (`CTCService.PreviewManualDispatch`), and presses *Dispatch Train*.
+`CTCService.DispatchTrainManuallyAsync` revalidates everything at that moment and then uses the same
+release as a scheduled train: departure = the shared clock's current time (never the wall clock; a
+paused clock is not resumed), the same start-block safety rule, the same route planner, dwell policy
+and speed planner (an arrival that cannot be met is a warning and the train gets the permitted maximum,
+never more), and the same physical dispatch, retries, placement-by-occupancy and movement requests.
+Switching modes cancels, resends or resets nothing; queued trains that became due in Manual Mode leave
+on the first time update after Automatic resumes, if their start block is safe. Maintenance mode is
+separate from both.
+
 On each block change the train's request passes to a new request (new ID) that re-expresses the
 same fixed authority end from the new block. When the Track Controller grants the current request
 into the next block, that successor is prepared in advance and takes over at the boundary without
@@ -949,6 +965,13 @@ against each other over isolated pipe names.
   `GREEN-63 → 64 → 65 → 66` from the occupancy its position produces, with two-block footprints at each
   boundary, the successor handoff while the trailing block is still occupied, and no emergency brake; a
   coalesced report reaches the Track Controller as every intermediate step in order.
+- **Manual dispatch** (`ManualDispatchIntegrationTests`, course deployment, production Train Model and Train
+  Controller): in Manual Mode Train 001 is dispatched by hand from `GREEN-63`, placed through the Track
+  Controller and Track Model on exactly CTC's route, authorized by the Track Controller, tracked by occupancy,
+  re-planned while moving (to `GREEN-70`, with the route update reaching the Track Model), and unaffected by
+  switching to Automatic and back; a Red schedule due meanwhile stays queued until Automatic resumes and then
+  leaves through the normal queue processing. Manual dispatches onto an occupied (`GREEN-63`) or
+  maintenance-closed (`RED-9`) yard entry are rejected and send nothing.
 - **Signalled routes** (`SignalledRouteIntegrationTests`, course deployment and bundled `wayside.plc`, with the
   production Train Model and Train Controller): Train 001 dispatched to block 10 has signal 6 commanded,
   applied by the Track Model and reported Green before the grant; positive speed and authority reach the

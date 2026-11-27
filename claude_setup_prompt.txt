@@ -1,217 +1,557 @@
+# CTC Office — Manual and Automatic Dispatch Modes
 
-I need to prepare my Lab #10: Test Plan submission for the CTC (Centralized Traffic Control) module of our TrainControlSystem project.
+## Objective
 
-CONTEXT
+Implement explicit Manual and Automatic operating modes within the CTC Office of the TrainControlSystem repository.
 
-Our course rubric grades:
-- Quality Assurance (5 points)
-- Specific Tests (10 points)
-- Expected Outcomes (5 points)
-- Test Plan Template: Status, Tester, Date (5 points)
+This change is intended to satisfy the following final Work Package 3 grading rubric requirements:
 
-We already have a comprehensive, system-wide Software Test Plan document, "Test Plan Train Control System.docx", revision 0.3, dated November 13, 2026.
+- **2.0:** Dispatcher entering destination station and arrival time and dispatching a train.
+- **2.2:** Switches between manual and automatic mode.
+- **2.3:** Dispatcher manually dispatches train to block.
 
-Section 7.1 contains 15 documented CTC test scenarios (CTC-01 through CTC-15), with specific procedures, expected outcomes, status, tester, and date.
+The CTC currently supports schedule-based dispatching, schedule CSV imports, yard entry block selection, automatic release of scheduled trains based on simulation time, and modification of active movement plans for dispatched trains.
 
-The system-wide document handles the overall QA planning requirements. My responsibility is to provide the CTC-specific tests and evidence that they execute successfully.
+Much of the required underlying dispatch infrastructure already exists. Reuse this infrastructure wherever possible instead of creating a separate manual train movement implementation.
 
-My teammate responsible for the Train Model submitted a folder with individual C# test files, screenshots of the tests/results, and screenshots showing that the tests pass.
+## 1. Review the Existing Architecture
 
-I want to prepare a comparable, professional submission for CTC using our EXISTING tests, without unnecessarily changing production code.
+Before implementing changes, inspect the current repository and understand the existing CTC architecture, particularly:
 
-IMPORTANT: First inspect the current checked-out repository, branch, and working tree. Work from the latest local code, not assumptions about previous commits.
+- `src/CTC/CTC.Core/Services/CTCService.cs`
+- `src/CTC/CTC.Core/Interfaces/ICTCService.cs`
+- `src/CTC/CTC.Core/Dispatching/`
+- `src/CTC/CTC.Core/Routing/`
+- `src/CTC/CTC.Core/Scheduling/`
+- `src/CTC/CTC.Core/Scheduling/YardEntries.cs`
+- `src/CTC/CTC.Core/Tracking/TrainLocationTracker.cs`
+- `src/CTC/CTC.Wpf/MainWindow.xaml`
+- `src/CTC/CTC.Wpf/ViewModels/MainWindowViewModel.cs`
+- `src/CTC/CTC.Wpf/ViewModels/ScheduleBuilderViewModel.cs`
+- Existing dispatch queue and dispatched train ViewModels.
+- Existing CTC unit tests, WPF tests and integration tests.
+- Shared train ID conventions and dispatch message contracts.
 
-PHASE 1 — INVENTORY THE EXISTING CTC TESTS
+Identify how scheduled trains transition from the dispatch queue into physical dispatch, how routes are generated, how movement requests are issued, and how physical placement is confirmed.
 
-1. Inspect all existing CTC test classes, especially:
-   - tests/TrainControl.Tests/CTC/
-   - tests/CTC.Wpf.Tests/
+Preserve these existing workflows and reuse their logic.
 
-2. Inspect relevant tests in tests/Integration.Tests/ where they explicitly validate CTC behavior.
+## 2. Introduce CTC Operating Modes
 
-3. Identify all existing CTC test methods and their purposes.
+Introduce a strongly typed operating mode in the CTC Core layer, such as:
 
-4. Map the existing tests to these 15 scenarios from our Test Plan:
+```csharp
+public enum CtcOperatingMode
+{
+    Automatic,
+    Manual
+}
+```
 
-CTC-01: Physical train dispatch
-CTC-02: Reject invalid dispatches
-CTC-03: Suggested speed and authority
-CTC-04: Authority handoff while moving
-CTC-05: Red and Green Line routing
-CTC-06: Schedules and dwell time
-CTC-07: Schedule CSV import
-CTC-08: Switch position requests
-CTC-09: Close/reopen blocks
-CTC-10: Request acknowledgements
-CTC-11: Block status freshness
-CTC-12: Train location tracking
-CTC-13: Track layout synchronization
-CTC-14: Shared simulation clock
-CTC-15: Dispatcher UI
+Follow existing repository naming conventions and architectural patterns when deciding the final location and implementation.
 
-Use the actual test methods to determine coverage. Do not claim that a test covers something unless its assertions genuinely verify that behavior.
+The operating mode must be represented in the actual CTC application state and business logic, not merely as a UI visibility setting.
 
-5. Identify any major gaps in test coverage. Do not immediately write new tests. First determine whether the existing tests are sufficient for the rubric.
+### Automatic Mode
 
-PHASE 2 — EXECUTE THE TESTS
+Automatic Mode should preserve the existing CTC behavior:
 
-Run the existing CTC tests against the current codebase.
+- Generate schedule templates.
+- Enter departure and arrival times.
+- Configure station dwell times.
+- Import schedule CSV files.
+- Validate and queue schedules.
+- Automatically dispatch trains when their scheduled departure times are reached.
+- Display dispatch queue status.
+- Monitor and modify dispatched trains.
 
-Run the CTC Core tests from TrainControl.Tests using an appropriate test filter, and run the CTC.Wpf.Tests project separately.
+Automatic Mode should be the default at application startup to preserve existing behavior and backwards compatibility.
 
-Use the existing MSTest framework and correct .NET SDK.
+### Manual Mode
 
-Capture:
-- Total tests discovered
-- Total tests executed
-- Passed tests
-- Failed tests
-- Skipped tests
-- Execution duration
-- Test project names
-- Branch and commit SHA
-- Date of execution
+Manual Mode should allow the dispatcher to configure and immediately dispatch an individual train without creating or importing a schedule.
 
-Generate actual test logs and TRX result files using dotnet test.
+While Manual Mode is active:
 
-Also investigate the CTC-related integration tests. Run the relevant ones if feasible and report them separately from the CTC unit tests.
+- Scheduled trains must not be automatically released from the dispatch queue.
+- Existing queued schedules must remain intact.
+- Trains already dispatched must continue operating normally.
+- Existing authority updates, movement requests, station stops, location tracking, and active movement plans must remain operational.
+- Pending communications and retries associated with trains whose physical release has already been initiated must continue normally.
 
-Do not change production code or weaken assertions just to make tests pass.
+Manual Mode must not introduce any bypass of existing safety checks.
 
-If tests fail, preserve the original output and explain the failures. Do not label unverified tests as passing.
+### Switching Modes
 
-PHASE 3 — CREATE THE LAB SUBMISSION FOLDER
+The dispatcher must be able to switch between modes while the application is running, including while trains are moving.
 
-Create a folder named:
+Switching modes must not:
 
-CTC_Lab10_Testing
+- Cancel existing movement requests.
+- Reset the simulation clock.
+- Delete queued schedules.
+- Remove dispatched trains.
+- Reset the track layout.
+- Reinitialize train location tracking.
+- Interrupt active train movement.
+- Change maintenance mode.
 
-Inside it, create:
+When switching back to Automatic Mode, scheduled trains that became due during Manual Mode should become eligible for dispatch through the normal safe dispatch queue processing.
 
-1. Unit Tests/
-   - CTC Core/
-   - CTC WPF/
+Do not release overdue trains in a way that bypasses start block occupancy checks or other existing restrictions.
 
-Include copies of the existing CTC automated test source files, keeping any necessary supporting test files organized.
+## 3. Modify the CTC User Interface
 
-Do not move or delete the original tests from their existing locations.
+Modify the bottom dispatcher operations section of the existing CTC WPF interface.
 
-2. Test Results/
+Preserve the current visual styling, colors, typography, spacing and general layout of the CTC.
 
-Include:
-- Actual test execution logs
-- TRX results
-- A readable summary of passed, failed, and skipped tests
-- Separate results for CTC Core and CTC WPF
-- Relevant integration results if executed
+Add a clearly visible Manual/Automatic mode selector above the bottom section's tab navigation.
 
-3. Screenshots/
+A segmented toggle, two styled radio buttons, or another similarly clear WPF control is appropriate.
 
-Prepare screenshots comparable to the Train Model teammate's submission.
+The currently active mode must be immediately obvious to the dispatcher.
 
-Ideally include:
-- A screenshot showing the CTC test files or test classes
-- A screenshot showing successful CTC Core test execution
-- A screenshot showing successful CTC WPF test execution
-- A screenshot showing detailed test results
-- Additional screenshots for representative test groups if helpful
+### Automatic Mode Layout
 
-Screenshots must be genuine captures of actual test results, not generated or fabricated illustrations.
+When Automatic Mode is selected, retain the existing bottom section:
 
-If actual desktop screenshots cannot be captured automatically, create a clear README in this folder telling me exactly which Visual Studio Test Explorer or terminal screens to capture manually.
+- Schedule Builder
+- Dispatch Queue
+- Dispatched Trains
 
-Do not substitute generated images for real testing evidence.
+The existing schedule builder should remain substantially unchanged.
 
-4. CTC_Test_Summary.md
+### Manual Mode Layout
 
-Create a professional and easily readable test summary.
+When Manual Mode is selected, replace the Schedule Builder and automatic Dispatch Queue tabs with a new Manual Dispatch tab.
 
-Include:
-- Purpose of the CTC testing
-- Quality assurance approach
-- Test environment
-- Test framework
-- Testing procedure
-- Individual test descriptions
-- Actual expected outcomes
-- Actual observed results
-- Overall execution results
+Provide access to the Dispatched Trains tab in both modes.
 
-Include a table with:
-Test ID | Test Description | Test Class/Method | Expected Outcome | Actual Result | Status | Tester | Date
+The Manual Dispatch tab should contain a clean, compact form consistent with the existing CTC design.
 
-Use CTC-01 through CTC-15 as the primary organization.
+Include the following fields:
 
-The test plan document already has the expected outcomes. If that document is accessible locally, reference it directly; otherwise, derive outcomes from the real tests and clearly identify any unverified mapping.
+| Field | Purpose |
+|---|---|
+| Line | The line on which the train will operate |
+| Train ID | An available and valid train identifier |
+| Starting Block | A valid yard entry block on the selected line |
+| Destination Block | The desired destination, including station destinations |
+| Requested Arrival Time | Desired simulation time of arrival |
+| Departure Time | Read-only indication that departure is immediate |
+| Route Preview | Summary of the planned route |
+| Dispatch Status | Validation, dispatch progress and errors |
+| Dispatch Train | Button to initiate physical dispatch |
 
-Statuses must reflect actual evidence. Use Not Run or Partial Coverage where appropriate.
+Use a two-column form layout where practical to avoid unnecessary vertical space.
 
-For Tester, identify the operator/execution context accurately. Do not invent execution dates or claim that manual testing happened when it did not.
+The existing main CTC line selector should remain the source of truth for the currently selected line. Avoid introducing a second independent line selection state that can disagree with the territory map.
 
-5. README.md
+The manual dispatch form should update automatically when the selected line changes.
 
-Explain:
-- What the submission contains
-- How the tests were executed
-- How to rerun the tests
-- Which results are included
-- How the submission satisfies each rubric category
-- The relationship to Section 7.1 of the system-wide Test Plan
+### Preserve the Existing Dispatched Trains Interface
 
-PHASE 4 — REVIEW THE TEST PLAN ALIGNMENT
+The Dispatched Trains interface and Active Movement Plan editor must remain available in both modes.
 
-Compare the testing evidence with CTC-01 through CTC-15.
+A train dispatched manually must appear in the same dispatched train collection and support the same operations as a train dispatched automatically.
 
-Identify:
-- Any scenarios that have no matching automated test
-- Any expected outcomes that are only partially verified
-- Any previously marked Pass statuses that cannot currently be reproduced
-- Any scenarios requiring manual verification
+The dispatcher must retain the ability to:
 
-Do not overwrite the original system-wide Test Plan automatically.
+- View the train's inferred current block.
+- View its destination.
+- View its suggested speed and authority.
+- Monitor its movement authorization status.
+- Modify its destination.
+- Modify its requested arrival time.
+- Modify its dwell time.
+- Reroute the train while it is operating.
 
-If discrepancies exist, create a short Test_Plan_Updates_Recommended.md containing suggested corrections.
+Do not create a separate collection of manually dispatched trains.
 
-PHASE 5 — FINAL PRESENTATION
+## 4. Manual Dispatch Field Behavior
 
-Make the submission folder organized and easy for a professor or TA to grade.
+### Train ID
 
-Prioritize readability and verifiable evidence.
+Use the existing shared train ID convention.
 
-Although I want all existing CTC tests preserved in the package, also identify approximately 8-12 particularly representative tests that demonstrate the most important functionality, so a grader does not have to examine every single test method.
+Only valid and available train IDs should be selectable.
 
-Suggested categories:
-- Dispatching
-- Routing
-- Speed and authority
-- Schedules
-- Switch control
-- Block maintenance
-- Train tracking
-- Shared clock
-- User interface
+Exclude IDs already associated with:
 
-Do not create redundant tests merely to reach a particular number.
+- Queued schedules.
+- Dispatched trains.
+- Trains awaiting physical placement.
+- Other outstanding dispatch operations.
+- Other reservations of train identifiers recognized by the existing CTC architecture.
 
-CONSTRAINTS
+Train IDs must remain unique across all lines.
 
-- Do not modify production CTC behavior.
-- Do not alter existing test assertions.
-- Do not modify other teammates' modules.
-- Do not fabricate results or screenshots.
-- Do not commit or push changes automatically.
-- Keep all work inside the new submission folder unless explicitly necessary.
-- Preserve existing uncommitted work.
-- Use actual repository paths and test method names.
+Do not change the existing mapping of train IDs to software and hardware Train Controllers.
 
-FINAL REPORT
+Refresh available train IDs as the underlying CTC state changes.
 
-When finished, tell me:
-1. Where the completed submission folder is located.
-2. How many CTC tests were executed and passed.
-3. Whether CTC-01 through CTC-15 have sufficient supporting evidence.
-4. Whether screenshots are complete or require manual capture.
-5. Whether any additional tests are genuinely necessary for Lab #10.
-6. Whether anything in the system-wide Test Plan needs correction.
+### Starting Block
 
-The goal is a complete, accurate, submission-ready CTC testing evidence package, similar in style to the Train Model teammate's submission.
+Only valid yard entry blocks on the selected line may be selected.
+
+Reuse the existing yard entry discovery and validation logic used by the Schedule Builder.
+
+Do not hardcode the supported yard entry blocks.
+
+If the selected line has only one valid starting block, automatically select it for convenience.
+
+If multiple valid starting blocks exist, allow the dispatcher to choose between them.
+
+Display the current availability of the selected starting block.
+
+A train must never be physically dispatched onto a starting block that is occupied, closed, unknown, stale, or otherwise unsafe according to the existing CTC safety logic.
+
+Manual dispatch must not allow trains to be spawned arbitrarily onto non-yard blocks.
+
+### Destination Block
+
+Allow the dispatcher to select a valid destination block on the selected line.
+
+The dispatcher must be able to select both station and non-station destinations.
+
+Where a block contains a station, display the station name alongside its block identifier.
+
+For example:
+
+- GREEN-9 — Edgebrook
+- GREEN-65
+- RED-28
+
+Use the actual loaded track layout rather than hardcoded destinations.
+
+Validate that the destination is reachable from the selected starting block using the existing route planning infrastructure.
+
+### Arrival Time
+
+Allow the dispatcher to enter a requested arrival time using the same time format already used by the Schedule Builder.
+
+Departure time should be the current authoritative simulation time when the dispatcher presses Dispatch Train.
+
+The arrival time should be used by the existing speed planning logic.
+
+Reject invalid times and arrival times that are not later than the departure time.
+
+If the requested arrival time is not achievable within safe speed limits, provide an appropriate timing warning consistent with the existing schedule planning behavior.
+
+Never increase suggested speed beyond permitted limits to satisfy an arrival time.
+
+### Station Dwell
+
+Reuse the existing station dwell time policy.
+
+Manual dispatch should preserve the system's existing behavior for station stops, including intermediate station handling.
+
+Apply the existing default dwell time policy to station destinations and non-station destinations.
+
+Do not introduce a separate dwell policy for manually dispatched trains.
+
+## 5. Manual Dispatch Core Implementation
+
+Implement a dedicated manual dispatch entry point in the CTC Core service layer.
+
+A conceptual method signature might resemble:
+
+```csharp
+Task DispatchTrainManuallyAsync(
+    string trainId,
+    string lineId,
+    string startBlockId,
+    string destinationBlockId,
+    TimeSpan requestedArrivalTime);
+```
+
+The final signature should follow the existing CTC service architecture and asynchronous communication patterns.
+
+The manual dispatch operation should:
+
+1. Verify that the CTC is currently in Manual Mode.
+2. Validate the selected line.
+3. Validate the train ID and its availability.
+4. Validate the starting block as a permitted yard entry.
+5. Validate the starting block's safety and availability.
+6. Validate the destination block.
+7. Read the current authoritative simulation time.
+8. Validate the requested arrival time.
+9. Calculate a route using the existing route planner.
+10. Construct a movement plan using the existing scheduling and movement planning models.
+11. Calculate suggested speed and authority using the existing planning logic.
+12. Register the train using the existing physical dispatch workflow.
+13. Initiate physical dispatch through the existing Track Controller communication path.
+14. Display dispatch progress and subsequent authorization status through the existing dispatched train state.
+
+Prefer reusing or extracting the common dispatch release logic used by Automatic Mode.
+
+It is acceptable to internally construct a scheduled train or equivalent movement plan object if that allows the existing architecture to be reused. However, manual dispatch must explicitly initiate release and must not depend on automatic schedule queue processing being enabled.
+
+The dispatcher should not need to create a one-train schedule or advance simulation time to trigger the manual dispatch.
+
+## 6. Preserve Physical Dispatch and Safety Architecture
+
+Manual dispatch must follow the same physical dispatch lifecycle as automatic dispatch.
+
+Continue using the established shared contracts and communication paths between modules.
+
+Conceptually:
+
+```text
+Dispatcher
+    |
+    v
+CTC Manual Dispatch
+    |
+    v
+Existing Route and Movement Planning
+    |
+    v
+Existing Physical Dispatch Coordinator
+    |
+    v
+Track Controller
+    |
+    v
+Existing Track Model / Train Model Placement
+    |
+    v
+Placement and Occupancy Feedback
+    |
+    v
+CTC Movement Authorization Requests
+```
+
+Adapt this flow to the actual production implementation in the repository.
+
+Do not:
+
+- Send direct control commands from CTC to the Train Model or Train Controller.
+- Force train occupancy onto a block.
+- Bypass the Track Controller.
+- Treat a successfully transmitted message as proof of physical placement.
+- Treat a requested authority as granted authority.
+- Bypass switch protection, occupancy protection or route protection.
+- Introduce manual overrides of maximum safe speed or authority.
+- Give CTC access to train identities through track occupancy messages.
+- Break the existing authority continuity and handoff mechanisms.
+
+Manual dispatch refers to manual initiation of a train's journey, not manual control of the train's physics or safety systems.
+
+## 7. Route Preview and Validation
+
+Before dispatching, provide a concise route preview in the Manual Dispatch tab.
+
+Where supported by the existing route planning infrastructure, display:
+
+- Starting block.
+- Destination block.
+- Total route distance.
+- Number of block visits.
+- Estimated minimum travel time.
+- Timing warnings.
+- Route validity.
+
+Avoid duplicating route calculation logic in the WPF ViewModel.
+
+The preview must use the same routing rules as the actual dispatch operation.
+
+Revalidate the route and starting block at the moment the Dispatch Train button is pressed, since track conditions may have changed since the preview was generated.
+
+The route preview must not reserve track, request switch movements, or transmit movement authority before the dispatcher actually dispatches the train.
+
+The Dispatch Train button should be disabled when required fields are missing or known to be invalid.
+
+Prevent duplicate dispatches caused by repeated clicks or overlapping asynchronous requests.
+
+Provide clear status messages, such as:
+
+- Starting block is occupied.
+- Starting block status is unknown.
+- Train ID is already in use.
+- No valid route exists.
+- Requested arrival time is invalid.
+- Requested arrival time may not be achievable within permitted speed limits.
+- Dispatch request sent; awaiting physical placement.
+- Dispatch rejected by Track Controller.
+- Train successfully placed.
+
+Ensure these messages reflect actual application state rather than optimistic assumptions.
+
+## 8. Simulation Clock Behavior
+
+Manual dispatch must use the existing shared authoritative simulation clock.
+
+Do not use `DateTime.Now` or the computer's local wall clock to determine departure time.
+
+Manual dispatch should work consistently at all supported simulation speeds.
+
+If the simulation is paused:
+
+- Allow an explicit manual dispatch request to initiate safe physical placement.
+- Do not automatically resume the simulation.
+- The train must not begin advancing through the track until the simulation resumes.
+- Preserve the existing paused state.
+
+If the authoritative simulation clock is unavailable, prevent dispatch when a valid departure time cannot be established and display an appropriate error.
+
+Automatic scheduling must remain synchronized with the existing shared clock.
+
+## 9. Maintenance Mode
+
+Keep maintenance mode independent of Manual and Automatic operating modes.
+
+Manual dispatch mode must not imply maintenance mode.
+
+Entering Manual Mode must not allow the dispatcher to bypass restrictions on maintenance-closed blocks or unsafe switch positions.
+
+Retain all existing block closure, block reopening, switch position request and maintenance functionality.
+
+## 10. Architecture and Code Quality
+
+Maintain the existing C#/.NET WPF MVVM architecture.
+
+- Business logic belongs in `CTC.Core`.
+- ViewModels handle presentation state and commands.
+- XAML defines the interface.
+- Views must not contain dispatching or routing business logic.
+- Reuse existing command implementations.
+- Follow existing dependency and communication boundaries.
+- Follow repository coding standards.
+
+Consider introducing a dedicated `ManualDispatchViewModel` if this keeps the main CTC ViewModel from becoming unnecessarily large.
+
+Avoid unrelated refactoring or changes to other subsystems.
+
+Changes should primarily be contained within:
+
+- `CTC.Core`
+- `CTC.Wpf`
+- CTC-related test projects
+
+Only modify shared contracts if absolutely necessary. The existing physical dispatch contracts should already support this functionality.
+
+Do not address unrelated throughput, failure inference, hardware, PLC or track layout issues as part of this task.
+
+## 11. Automated Testing
+
+Add comprehensive automated tests for the new functionality.
+
+### Operating Mode Tests
+
+Verify that:
+
+- CTC starts in Automatic Mode.
+- The operating mode can be changed.
+- Automatic dispatch behaves identically to the previous implementation.
+- Manual Mode suspends scheduled train releases.
+- Queued schedules are retained in Manual Mode.
+- Returning to Automatic Mode resumes normal queue processing.
+- Switching modes does not interrupt active train movement.
+- Switching modes does not interrupt retries for previously initiated physical dispatches.
+- Maintenance mode remains independent.
+
+### Manual Dispatch Tests
+
+Verify that:
+
+- A valid manual dispatch initiates the existing physical dispatch workflow.
+- Manual dispatch does not require a preexisting schedule.
+- Manual dispatch does not require another simulation clock tick.
+- Manual dispatch is rejected in Automatic Mode.
+- Valid station and non-station destinations are supported.
+- Valid dispatches work on the Blue, Red and Green lines.
+- Non-yard starting blocks are rejected.
+- Occupied starting blocks are rejected.
+- Closed starting blocks are rejected.
+- Unknown or stale starting block statuses are rejected.
+- Duplicate and invalid train IDs are rejected.
+- IDs reserved by queued schedules are rejected.
+- Unreachable destinations are rejected.
+- Invalid arrival times are rejected.
+- Infeasible arrival times never result in unsafe suggested speeds.
+- Repeated dispatch commands cannot create duplicate trains.
+- Existing dispatch acknowledgment and retry behavior is preserved.
+- Manually dispatched trains support active movement plan updates.
+
+### WPF ViewModel Tests
+
+Verify that:
+
+- Correct tabs are available in each operating mode.
+- The manual dispatch form follows the selected CTC line.
+- Valid yard entry blocks are presented.
+- Available train IDs update correctly.
+- Station destinations include station names.
+- Invalid selections disable the dispatch command.
+- The route preview updates when relevant fields change.
+- The dispatch status accurately reflects the physical dispatch state.
+- Dispatched Trains and Active Movement Plan functionality remain available in both modes.
+
+### Integration Tests
+
+Where practical, extend the existing integration test infrastructure to demonstrate:
+
+1. A manual dispatch initiates physical train placement through the real Track Controller communication path.
+2. A manually dispatched train moves through the system using normal speed and authority updates.
+3. CTC tracks its location through the existing occupancy inference mechanism.
+4. The train reaches its selected destination.
+5. Switching between operating modes while a train is moving does not interrupt its movement.
+6. Queued automatic departures remain suspended in Manual Mode and resume safely in Automatic Mode.
+
+Use existing production track layouts and integration test helpers.
+
+## 12. Build and Regression Verification
+
+Build the entire solution and run all relevant CTC Core and WPF tests.
+
+Run relevant integration tests where the environment permits.
+
+Investigate any new failures introduced by this implementation.
+
+The repository has previously recorded unrelated integration test failures involving track signal configuration, authority continuity and fault behavior. Distinguish preexisting failures from regressions introduced by this task.
+
+Do not weaken safety assertions, alter unrelated track configuration, or remove tests merely to make the test suite pass.
+
+## 13. Final Acceptance Criteria
+
+The implementation is complete when the following workflow is possible using the normal CTC interface:
+
+1. Launch the integrated Train Control System.
+2. Select the Green Line.
+3. Switch the CTC to Manual Mode.
+4. Select an available train ID.
+5. Select a valid yard entry block.
+6. Select Edgebrook as the destination.
+7. Enter a requested arrival time.
+8. Review the calculated route.
+9. Press Dispatch Train.
+10. Observe the train being physically dispatched into the system.
+11. Observe occupancy, suggested speed, authority and movement authorization updates.
+12. Modify the train's active movement plan while it is operating.
+13. Switch back to Automatic Mode without interrupting the train.
+14. Load and run an existing automatic schedule.
+15. Verify that all trains continue to operate under the existing safety restrictions.
+
+Also demonstrate that a manual dispatch onto an occupied or maintenance-closed starting block is safely rejected.
+
+## 14. Completion Report
+
+After implementing the changes, provide a concise but thorough report covering:
+
+- Summary of implemented functionality.
+- Files added and modified.
+- Architectural decisions.
+- How manual dispatch reuses the existing automatic dispatch infrastructure.
+- Operating mode transition behavior.
+- Safety restrictions and validation.
+- Updated CTC UI layout.
+- New automated tests.
+- Build and test results.
+- Any preexisting failures encountered.
+- Any remaining limitations or integration concerns.
+- Step-by-step instructions for manually testing the new functionality through the integrated system.
+
+Implement the actual changes rather than only proposing an implementation plan.

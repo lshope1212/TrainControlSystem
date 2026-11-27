@@ -122,6 +122,14 @@ public enum CtcStateChangeKind
     /// the block; <see cref="CtcStateChangedEventArgs.Message"/> names the candidate trains.
     /// </summary>
     TrainLocationAmbiguous,
+
+    /// <summary>
+    /// The dispatcher switched between <see cref="CtcOperatingMode.Automatic"/> and
+    /// <see cref="CtcOperatingMode.Manual"/> (<see cref="CtcSystemState.OperatingMode"/>). Nothing else
+    /// changed: no train, request, schedule or queue entry was touched.
+    /// <see cref="CtcStateChangedEventArgs.Message"/> describes what the new mode does.
+    /// </summary>
+    OperatingMode,
 }
 
 /// <summary>
