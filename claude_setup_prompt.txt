@@ -1,335 +1,217 @@
-# Claude Code Prompt — Implement Per-Station Hourly Ticket Sales in CTC
 
-## Objective
+I need to prepare my Lab #10: Test Plan submission for the CTC (Centralized Traffic Control) module of our TrainControlSystem project.
 
-Implement complete end-to-end support for **ticket sales per station per hour**, from the Track Model through the shared message contracts to the CTC user interface.
+CONTEXT
 
-Currently, ticket sales are partially functional, but the CTC only receives and displays one total per line per hour.
+Our course rubric grades:
+- Quality Assurance (5 points)
+- Specific Tests (10 points)
+- Expected Outcomes (5 points)
+- Test Plan Template: Status, Tester, Date (5 points)
 
-The intended behavior is:
+We already have a comprehensive, system-wide Software Test Plan document, "Test Plan Train Control System.docx", revision 0.3, dated November 13, 2026.
 
-- The Track Model records tickets sold at each individual station.
-- Ticket sales are calculated over the preceding 60 minutes of simulation time.
-- The Track Model sends station-level hourly sales information to the CTC.
-- The CTC maintains the sales information for each station on each line.
-- The CTC displays a station-by-station breakdown for the currently selected line.
-- The CTC also displays the total ticket sales per hour for the selected line.
-- All values update automatically as the simulation progresses.
+Section 7.1 contains 15 documented CTC test scenarios (CTC-01 through CTC-15), with specific procedures, expected outcomes, status, tester, and date.
 
-**Important:** Do not implement automatic passenger generation as part of this task. Preserve the existing mechanism where station arrivals generate ticket sales. We can address automatically generated passenger demand separately.
+The system-wide document handles the overall QA planning requirements. My responsibility is to provide the CTC-specific tests and evidence that they execute successfully.
 
-## 1. Inspect the existing implementation
+My teammate responsible for the Train Model submitted a folder with individual C# test files, screenshots of the tests/results, and screenshots showing that the tests pass.
 
-Before modifying any code, inspect the current implementations of:
+I want to prepare a comparable, professional submission for CTC using our EXISTING tests, without unnecessarily changing production code.
 
-**Track Model**
-- `TrackService.cs`
-- `TrackService.Passengers.cs`
-- `TrackModelConnection.cs`
-- Track Model station and block models
+IMPORTANT: First inspect the current checked-out repository, branch, and working tree. Work from the latest local code, not assumptions about previous commits.
 
-**Shared Contracts**
-- `TicketSalesMessage.cs`
-- Any relevant serialization infrastructure
+PHASE 1 — INVENTORY THE EXISTING CTC TESTS
 
-**CTC**
-- `CTCService.cs`
-- `CtcSystemState.cs`
-- `CtcLineState.cs`
-- `MainWindowViewModel.cs`
-- `MainWindow.xaml`
-- `CtcNamedPipeReceiver.cs`
+1. Inspect all existing CTC test classes, especially:
+   - tests/TrainControl.Tests/CTC/
+   - tests/CTC.Wpf.Tests/
 
-Also inspect existing ticket-sales tests and integration tests.
+2. Inspect relevant tests in tests/Integration.Tests/ where they explicitly validate CTC behavior.
 
-The existing implementation includes:
+3. Identify all existing CTC test methods and their purposes.
 
-- `RecordStationArrivals()` for registering newly arriving customers and ticket sales.
-- A timestamped `_sales` queue in the Track Model.
-- `CreateTicketSales(string lineId)` for creating hourly line-wide totals.
-- `TicketSalesMessage` containing `LineId` and `TicketsPerHour`.
-- `CTCService.ApplyTicketSales()` for updating CTC state.
-- `CurrentLineTicketSalesPerHour` for displaying the total in the CTC.
+4. Map the existing tests to these 15 scenarios from our Test Plan:
 
-Preserve as much of this existing architecture as possible.
+CTC-01: Physical train dispatch
+CTC-02: Reject invalid dispatches
+CTC-03: Suggested speed and authority
+CTC-04: Authority handoff while moving
+CTC-05: Red and Green Line routing
+CTC-06: Schedules and dwell time
+CTC-07: Schedule CSV import
+CTC-08: Switch position requests
+CTC-09: Close/reopen blocks
+CTC-10: Request acknowledgements
+CTC-11: Block status freshness
+CTC-12: Train location tracking
+CTC-13: Track layout synchronization
+CTC-14: Shared simulation clock
+CTC-15: Dispatcher UI
 
-## 2. Implement per-station hourly tracking in the Track Model
+Use the actual test methods to determine coverage. Do not claim that a test covers something unless its assertions genuinely verify that behavior.
 
-Currently, the Track Model's hourly sales queue stores:
+5. Identify any major gaps in test coverage. Do not immediately write new tests. First determine whether the existing tests are sufficient for the rubric.
 
-```csharp
-Queue<(TimeSpan Time, string LineId, int Count)>
-```
+PHASE 2 — EXECUTE THE TESTS
 
-This loses the station identity associated with each sale.
+Run the existing CTC tests against the current codebase.
 
-Extend the tracking system to associate sales events with their originating stations.
+Run the CTC Core tests from TrainControl.Tests using an appropriate test filter, and run the CTC.Wpf.Tests project separately.
 
-Requirements:
+Use the existing MSTest framework and correct .NET SDK.
 
-1. Each ticket-sale event must identify the station where it occurred, its line, the number of tickets sold, and the simulation time.
-2. Use a stable station identity derived from the actual track layout. Investigate whether multiple station blocks can share the same station name, and ensure one physical station is not incorrectly duplicated in the results.
-3. Continue using the existing simulation clock.
-4. Sales older than or equal to the trailing one-hour cutoff must expire from the hourly totals.
-5. Preserve existing behavior when simulation time moves backwards or the track layout is reloaded.
-6. The total for a line must equal the sum of its stations' hourly totals.
-7. Station values should be zero when no sales occurred during the current hourly window.
+Capture:
+- Total tests discovered
+- Total tests executed
+- Passed tests
+- Failed tests
+- Skipped tests
+- Execution duration
+- Test project names
+- Branch and commit SHA
+- Date of execution
 
-Preserve the existing distinction between passenger arrivals and boarding:
+Generate actual test logs and TRX result files using dotnet test.
 
-- Newly arriving station customers generate ticket sales.
-- Boarding passengers does not generate additional ticket sales.
-- Initial waiting passengers do not automatically generate ticket sales.
-- Passenger-demand replacement messages must not count as new sales.
+Also investigate the CTC-related integration tests. Run the relevant ones if feasible and report them separately from the CTC unit tests.
 
-Do not change the existing train passenger-exchange behavior.
+Do not change production code or weaken assertions just to make tests pass.
 
-Also preserve the Track Model's cumulative station ticket-sales counter. It is separate from the new rolling-hour metric.
+If tests fail, preserve the original output and explain the failures. Do not label unverified tests as passing.
 
-## 3. Extend the shared message contract
+PHASE 3 — CREATE THE LAB SUBMISSION FOLDER
 
-Modify `TicketSalesMessage` so the Track Model can communicate station-level hourly sales to CTC.
+Create a folder named:
 
-Preferred approach:
+CTC_Lab10_Testing
 
-- Preserve the existing `LineId` and `TicketsPerHour` properties.
-- Add a collection representing the hourly sales of individual stations.
-- Introduce a small, strongly typed DTO for station sales if appropriate.
+Inside it, create:
 
-For example, the concept might be:
+1. Unit Tests/
+   - CTC Core/
+   - CTC WPF/
 
-```csharp
-public class StationTicketSales
-{
-    public string StationId { get; set; } = "";
-    public string StationName { get; set; } = "";
-    public int TicketsPerHour { get; set; }
-}
-```
+Include copies of the existing CTC automated test source files, keeping any necessary supporting test files organized.
 
-Use the actual conventions of the repository rather than blindly copying this example.
+Do not move or delete the original tests from their existing locations.
 
-Requirements:
+2. Test Results/
 
-- Maintain backwards compatibility with existing line-level messages where practical.
-- Keep serialization compatible with the existing named-pipe transport.
-- Avoid introducing an entirely separate communication mechanism.
-- Ensure station identity is unambiguous within each line.
-- Avoid duplicate station entries when station names appear on multiple blocks.
+Include:
+- Actual test execution logs
+- TRX results
+- A readable summary of passed, failed, and skipped tests
+- Separate results for CTC Core and CTC WPF
+- Relevant integration results if executed
 
-The total line-level `TicketsPerHour` should remain available for existing integrations and tests.
+3. Screenshots/
 
-## 4. Update Track Model message publication
+Prepare screenshots comparable to the Train Model teammate's submission.
 
-Modify `TrackModelConnection.cs` so that the existing ticket-sales publication includes the per-station breakdown.
+Ideally include:
+- A screenshot showing the CTC test files or test classes
+- A screenshot showing successful CTC Core test execution
+- A screenshot showing successful CTC WPF test execution
+- A screenshot showing detailed test results
+- Additional screenshots for representative test groups if helpful
 
-The Track Model already publishes sales for all known lines.
+Screenshots must be genuine captures of actual test results, not generated or fabricated illustrations.
 
-Preserve that behavior.
+If actual desktop screenshots cannot be captured automatically, create a clear README in this folder telling me exactly which Visual Studio Test Explorer or terminal screens to capture manually.
 
-Ensure that:
+Do not substitute generated images for real testing evidence.
 
-- Station arrivals trigger publication of updated ticket sales.
-- Simulation-clock changes cause expired sales to be reflected in subsequent publications.
-- All known stations are represented, including those with zero sales.
-- All three lines (Blue, Red, and Green) are supported.
-- Ticket sales are transmitted without unnecessarily flooding the communication channel.
-- The existing debounced snapshot publication mechanism is reused where appropriate.
+4. CTC_Test_Summary.md
 
-### Reconnection handling
+Create a professional and easily readable test summary.
 
-Investigate the existing CTC reconnection and snapshot behavior.
+Include:
+- Purpose of the CTC testing
+- Quality assurance approach
+- Test environment
+- Test framework
+- Testing procedure
+- Individual test descriptions
+- Actual expected outcomes
+- Actual observed results
+- Overall execution results
 
-There appears to be a potential issue where a CTC reconnect receives the track layout but may not receive the latest ticket-sales snapshot immediately.
+Include a table with:
+Test ID | Test Description | Test Class/Method | Expected Outcome | Actual Result | Status | Tester | Date
 
-Ensure CTC can obtain an accurate current ticket-sales snapshot when it starts or reconnects, even if no new station arrivals occur.
+Use CTC-01 through CTC-15 as the primary organization.
 
-Do not add aggressive polling or unnecessary repeated publications.
+The test plan document already has the expected outcomes. If that document is accessible locally, reference it directly; otherwise, derive outcomes from the real tests and clearly identify any unverified mapping.
 
-## 5. Update CTC state and service logic
+Statuses must reflect actual evidence. Use Not Run or Partial Coverage where appropriate.
 
-Extend the CTC Core models so that each line maintains its station-level hourly ticket sales.
+For Tester, identify the operator/execution context accurately. Do not invent execution dates or claim that manual testing happened when it did not.
 
-The existing `CtcLineState.TicketSalesPerHour` should be preserved.
+5. README.md
 
-Implement the necessary changes to `CTCService.ApplyTicketSales()`.
+Explain:
+- What the submission contains
+- How the tests were executed
+- How to rerun the tests
+- Which results are included
+- How the submission satisfies each rubric category
+- The relationship to Section 7.1 of the system-wide Test Plan
 
-Requirements:
+PHASE 4 — REVIEW THE TEST PLAN ALIGNMENT
 
-1. Resolve the correct line using the message's `LineId`.
-2. Update the corresponding station-level sales values.
-3. Preserve and update the line total.
-4. Replace stale station values when a new complete snapshot arrives.
-5. Do not accidentally affect other lines' ticket-sales information.
-6. Handle layouts being replaced or reloaded.
-7. Continue publishing the existing CTC state-change notification so the WPF interface updates.
+Compare the testing evidence with CTC-01 through CTC-15.
 
-Validate incoming data appropriately, including unknown stations, duplicate station entries, and invalid negative sales values.
+Identify:
+- Any scenarios that have no matching automated test
+- Any expected outcomes that are only partially verified
+- Any previously marked Pass statuses that cannot currently be reproduced
+- Any scenarios requiring manual verification
 
-Keep ticket-sales processing separate from routing, authority, and train movement.
+Do not overwrite the original system-wide Test Plan automatically.
 
-## 6. Update the CTC user interface
+If discrepancies exist, create a short Test_Plan_Updates_Recommended.md containing suggested corrections.
 
-Modify `MainWindow.xaml` and `MainWindowViewModel.cs`.
+PHASE 5 — FINAL PRESENTATION
 
-Currently, the CTC displays:
+Make the submission folder organized and easy for a professor or TA to grade.
 
-**Line Summary**
-- Tickets Sold / Hour: [value]
+Prioritize readability and verifiable evidence.
 
-Replace this with an expanded line-summary panel that contains the line total and the individual station totals.
+Although I want all existing CTC tests preserved in the package, also identify approximately 8-12 particularly representative tests that demonstrate the most important functionality, so a grader does not have to examine every single test method.
 
-### Desired display
+Suggested categories:
+- Dispatching
+- Routing
+- Speed and authority
+- Schedules
+- Switch control
+- Block maintenance
+- Train tracking
+- Shared clock
+- User interface
 
-**LINE SUMMARY — GREEN LINE**
+Do not create redundant tests merely to reach a particular number.
 
-**Total Tickets Sold / Hour: 215**
+CONSTRAINTS
 
-| Station | Tickets / Hour |
-|---|---:|
-| Station A | 45 |
-| Station B | 75 |
-| Station C | 30 |
-| Station D | 65 |
-| **Total** | **215** |
+- Do not modify production CTC behavior.
+- Do not alter existing test assertions.
+- Do not modify other teammates' modules.
+- Do not fabricate results or screenshots.
+- Do not commit or push changes automatically.
+- Keep all work inside the new submission folder unless explicitly necessary.
+- Preserve existing uncommitted work.
+- Use actual repository paths and test method names.
 
-*Numbers above are illustrative only.*
+FINAL REPORT
 
-### UI requirements
+When finished, tell me:
+1. Where the completed submission folder is located.
+2. How many CTC tests were executed and passed.
+3. Whether CTC-01 through CTC-15 have sufficient supporting evidence.
+4. Whether screenshots are complete or require manual capture.
+5. Whether any additional tests are genuinely necessary for Lab #10.
+6. Whether anything in the system-wide Test Plan needs correction.
 
-- Preserve the existing CTC visual styling.
-- Display stations belonging only to the currently selected line.
-- Show the station names from the actual imported layout.
-- Show the sales rate for each station.
-- Include stations with zero sales.
-- Display the existing total at the top or bottom of the section.
-- Update values automatically as sales messages arrive.
-- Update the displayed station list when the dispatcher switches lines.
-- Ensure the panel remains usable when a line has many stations.
-
-Use a compact WPF `DataGrid`, `ItemsControl`, or another appropriate MVVM-based approach.
-
-Because the existing CTC window already has limited vertical space, make the station list independently scrollable if necessary.
-
-Do not redesign the surrounding CTC interface.
-
-### ViewModel behavior
-
-Prefer a collection of dedicated station-sales ViewModels or another suitable MVVM representation.
-
-Avoid rebuilding unrelated territory maps, schedules, dispatch queues, or train data whenever a ticket-sales message arrives.
-
-Preserve the existing `SelectedLine` behavior and the functionality of the other CTC controls.
-
-## 7. Update the CTC TestUI
-
-The CTC TestUI currently allows sending a simulated ticket-sales message for a selected line.
-
-Update it to support testing the new station-level ticket-sales contract.
-
-It should be possible to submit station-level sales values for a selected line without launching the complete Track Model.
-
-Preserve the existing ability to test line-level ticket sales where practical.
-
-## 8. Add automated tests
-
-Implement appropriate unit and integration tests using the existing MSTest infrastructure.
-
-### Track Model tests
-
-Verify:
-
-1. Sales are attributed to the correct station.
-2. Multiple sales at the same station accumulate correctly.
-3. Sales at different stations on the same line remain separate.
-4. Sales on different lines remain separate.
-5. Line totals equal the sum of station totals.
-6. Sales expire after the correct amount of simulation time.
-7. A station returns to zero hourly sales after its sales expire.
-8. Rewinding the simulation time and reloading the layout do not retain invalid hourly data.
-9. Boarding passengers does not create additional ticket sales.
-10. Initial waiting passengers and demand replacement messages do not count as ticket sales.
-
-### CTC tests
-
-Verify:
-
-1. Station sales are assigned to the correct line.
-2. Receiving a new message updates the correct stations.
-3. Station values correctly become zero when sales expire.
-4. All stations appear, including those without sales.
-5. Switching the selected line updates the visible breakdown.
-6. Station sales do not interfere with the existing line total.
-7. Unrelated CTC functions continue working.
-
-### End-to-end integration test
-
-Extend the existing `TrackModelPassengerIntegrationTests` or add a suitable integration test.
-
-Test the following scenario:
-
-1. Start CTC and Track Model with a known layout.
-2. Record 10 station arrivals at Station A on one line.
-3. Record 20 station arrivals at Station B on that same line.
-4. Verify CTC receives:
-   - Station A: 10 tickets/hour
-   - Station B: 20 tickets/hour
-   - Line total: 30 tickets/hour
-5. Record 15 additional arrivals at Station A.
-6. Verify Station A becomes 25 and the line total becomes 45.
-7. Advance the simulation clock sufficiently to expire all those sales.
-8. Verify the relevant stations and line total return to zero.
-9. Verify cumulative tickets sold in the Track Model remain unchanged by expiration.
-10. Verify startup or reconnection restores the correct current values without requiring a new sale.
-
-Where appropriate, include coverage for multiple lines.
-
-## 9. Scope restrictions
-
-This change should remain focused on ticket-sales reporting.
-
-Do not modify:
-
-- Train Model movement or physics
-- Train Controller station stopping behavior
-- Track Controller wayside logic
-- CTC routing or authority algorithms
-- CTC scheduling or dispatch behavior
-- Existing territory schematic rendering
-- Passenger boarding/exchange semantics
-
-Do not implement automatic passenger generation.
-
-Do not make the separate dual-line territory display change discussed previously.
-
-Keep changes small, maintainable, and consistent with the existing architecture.
-
-## 10. Build and verification
-
-After implementing the change:
-
-1. Build the entire solution.
-2. Run the relevant Track Model tests.
-3. Run the relevant CTC tests.
-4. Run the affected integration tests.
-5. Check for regressions involving shared message serialization and existing integration behavior.
-6. Correct any issues introduced by these changes.
-
-Do not remove or weaken tests just to make them pass.
-
-## 11. Final report
-
-When finished, provide:
-
-1. A summary of the implemented changes.
-2. A list of modified files, grouped by module.
-3. An explanation of how the Track Model calculates per-station hourly ticket sales.
-4. An explanation of how sales reach CTC and update the interface.
-5. Build and test results, including any tests that could not be run.
-6. Any remaining limitations.
-
-Also provide a short manual testing procedure showing how to launch the modules, enter station arrivals through the Track Model, and verify the per-station sales values in the CTC.
-
-**Primary success criterion:** When customers arrive at different stations, the CTC must display accurate, independently updated ticket sales per station for the preceding simulation hour, along with the correct line-wide total.
-
-Implement this change directly in the current working branch. Do not commit or push unless explicitly instructed.
+The goal is a complete, accurate, submission-ready CTC testing evidence package, similar in style to the Train Model teammate's submission.

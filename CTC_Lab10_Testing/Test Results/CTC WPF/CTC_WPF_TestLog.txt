@@ -1,0 +1,60 @@
+Test run for C:\Users\lshop\source\repos\TrainControlSystem\tests\CTC.Wpf.Tests\bin\Debug\net10.0-windows\CTC.Wpf.Tests.dll (.NETCoreApp,Version=v10.0)
+A total of 1 test files matched the specified pattern.
+  Passed ClickingOnABlocksTrack_HitsThatBlock [341 ms]
+  Passed ChangingTheBlockCollection_RecomputesTheLayout [3 ms]
+  Passed Zoom_IsClampedToTheMaximum [1 ms]
+  Passed SampleLayout_OffersAllThreeLines_AndSelectsTheFirst [77 ms]
+  Passed ChangingSelectedLine_ShowsOnlyThatLinesBlocks [5 ms]
+  Passed SelectedLineBlocks_AreTheSameAdaptersAsBlocks [3 ms]
+  Passed SelectingABlockOfTheCurrentLine_SetsSelectedBlock [3 ms]
+  Passed SwitchingLine_ClearsSelectedBlockOfTheOtherLine [3 ms]
+  Passed ResendingTheLayout_KeepsTheSelectedLineAndBlock [8 ms]
+  Passed OccupiedBlockCount_CountsTheDisplayedLineOnly [8 ms]
+  Passed BlockStatus_UpdatesTheSameAdapterTheMapDraws [5 ms]
+  Passed ChangingLine_StillScopesScheduleBuilderAndDispatchQueue [17 ms]
+  Passed Breakdown_ShowsSelectedLinesStations_UpdatesInPlace_AndFollowsLineSelection [7 ms]
+  Passed ContainsBlueRedAndGreenLines [6 ms]
+  Passed BlockIds_AreUniqueAcrossTheWholeLayout [< 1 ms]
+  Passed BlueLine_KeepsOriginalTestUiBlockIds [< 1 ms]
+  Passed RedAndGreenBlockIds_AreLineQualified [< 1 ms]
+  Passed EveryConnection_ResolvesWithinItsLine_AndIsSymmetric [1 ms]
+  Passed BlueLine_InfrastructureMatchesWorkbook [6 ms]
+  Passed RedLine_InfrastructureMatchesWorkbook [< 1 ms]
+  Passed RedLine_TopologyFollowsSwitchLegs [< 1 ms]
+  Passed GreenLine_InfrastructureMatchesWorkbook [< 1 ms]
+  Passed GreenLine_TopologyFollowsSwitchLegs [< 1 ms]
+  Passed GreenLine_OffersOnlyItsYardEntry_PreselectedForEachTrain [17 ms]
+  Passed SeveralYardEntries_EachTrainSelectsItsOwn_AndTheScheduleQueuesFromThem [33 ms]
+  Passed ChangingATrainsStart_MovesItsDeparture_HighlightsIt_AndReports [1 ms]
+  Passed LineWithoutYardEntries_ExplainsWhy_AndCannotBeScheduled [< 1 ms]
+  Passed ChangedYardEntriesInTheLayout_DiscardTheObsoleteTemplate [1 ms]
+  Passed CsvUpload_ListsTrainsWhoseStartMustStillBeChosen [9 ms]
+  Passed BeforeAnyClockState_ShowsNotConnected [< 1 ms]
+  Passed SpeedButton_SendsSetSpeed_ButDisplayWaitsForTheClock [4 ms]
+  Passed PauseAndRun_SendRequests_AndStateFollowsTheClock [2 ms]
+  Passed SetTime_SendsTheTypedTime_AndRejectsBadInputWithoutSending [2 ms]
+  Passed UnreachableClock_IsReported_AndNothingChanges [< 1 ms]
+  Passed CourseLines_PlaceEveryBlockFromTheirSchematic ("BLUE",15) [5 ms]
+  Passed CourseLines_PlaceEveryBlockFromTheirSchematic ("RED",76) [3 ms]
+  Passed CourseLines_PlaceEveryBlockFromTheirSchematic ("GREEN",150) [3 ms]
+  Passed CourseLines_EverySectionHasAPath ("BLUE") [3 ms]
+  Passed CourseLines_EverySectionHasAPath ("RED") [2 ms]
+  Passed CourseLines_EverySectionHasAPath ("GREEN") [2 ms]
+  Passed Provider_MatchesLineIdsAndNames [< 1 ms]
+  Passed Connections_AreDeduplicatedAndComeFromConnectedBlockIds [7 ms]
+  Passed Connections_IgnoreBlocksNotOnTheLine [< 1 ms]
+  Passed Yards_AreVisualTerminalsJoinedToTheirBlocks [6 ms]
+  Passed UnknownLine_FallsBackToRows [1 ms]
+  Passed UnknownSection_OnAKnownLine_FallsBack [2 ms]
+  Passed NoBlocks_GivesAnEmptyLayout [< 1 ms]
+  Passed Blocks_AreLaidOutInBlockNumberOrderAlongTheSection [7 ms]
+Results File: C:\Users\lshop\source\repos\TrainControlSystem\CTC_Lab10_Testing\Test Results\CTC WPF\CTC_WPF_Results.trx
+
+Test Run Successful.
+Total tests: 48
+     Passed: 48
+ Total time: 1.5689 Seconds
+
+real	0m2.891s
+user	0m0.000s
+sys	0m0.015s
