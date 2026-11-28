@@ -105,7 +105,8 @@ public class SimulationClockViewModelTests
         await ExecuteAsync(clock.SetSimulationTimeCommand);
         await ExecuteAsync(clock.ResetSimulationTimeCommand);
 
-        Assert.AreEqual(SimulationClockCommand.SetTime, sender.Requests[0].Command);
+        // Intentional change: the operator's Set Time configures the start time (and moves the clock to it).
+        Assert.AreEqual(SimulationClockCommand.ConfigureStartTime, sender.Requests[0].Command);
         Assert.AreEqual(new TimeSpan(6, 30, 0), sender.Requests[0].SystemTime);
         Assert.AreEqual(SimulationClockCommand.Reset, sender.Requests[1].Command);
     }

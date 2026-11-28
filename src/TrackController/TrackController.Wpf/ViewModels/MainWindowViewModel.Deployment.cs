@@ -5,6 +5,7 @@ using Microsoft.Win32;
 using TrackController.Contracts.Messages;
 using TrackController.Runtime;
 using TrackController.Wpf.Services;
+using TrainControl.SystemClock;
 
 namespace TrackController.Wpf.ViewModels;
 
@@ -271,18 +272,9 @@ public sealed partial class MainWindowViewModel
     {
         _host.StatusChanged += text => Post(() => Connection = text);
         _host.InputReceived += text => Post(() => Status = text);
-        _host.SystemResetRequested += () => Post(async () =>
-        {
-            try
-            {
-                await UseDeploymentAsync(_plan, systemReset: true);
-                Status = "System reset: all territories restarted with the current deployment (no feedback, no requests).";
-            }
-            catch (Exception ex)
-            {
-                Status = $"System reset failed: {ex.Message}";
-            }
-        });
+        // Not awaited here: the reset replaces this host, whose receive loop raised the event. The
+        // participant confirms the reset only once the new deployment runs (see ResetForSystemAsync).
+        _host.SystemResetRequested += reset => Post(() => _ = _systemReset.HandleAsync(reset, _lifetime.Token));
         _host.AcknowledgementReceived += receipt => Post(() =>
         {
             if (receipt.MessageType == "ApplyManual")
@@ -293,7 +285,67 @@ public sealed partial class MainWindowViewModel
         });
     }
 
-    /// <param name="systemReset">Whole-system reset from the Launcher: reloads without requiring maintenance mode.</param>
+    /// <summary>How long a whole-system reset waits for every Raspberry Pi territory to start its new session.</summary>
+    public static readonly TimeSpan SystemResetPiTimeout = TimeSpan.FromSeconds(20);
+
+    /// <summary>
+    /// The Track Controller's part of a whole-system reset, on the UI thread, serialized with the operator's
+    /// commands. Restarts every territory (local and Raspberry Pi) from the current deployment, which drops
+    /// every movement request, reservation and grant, staged successor, manual equipment override,
+    /// maintenance closure and maintenance mode, and every relayed dispatch; the territories, PLC programs and
+    /// PC/Pi assignments are kept. The previous host's receiver, publishers and dispatch relay are stopped
+    /// before the new one starts, so nothing of the previous run is sent after this completes.
+    /// </summary>
+    /// <returns>Success once every territory runs again; failure naming a Pi territory that did not come back.</returns>
+    private async Task<SystemResetOutcome> ResetForSystemAsync(long resetId, CancellationToken cancellationToken)
+    {
+        await _operations.WaitAsync(cancellationToken);
+        try
+        {
+            if (_disposed)
+            {
+                return SystemResetOutcome.Failure("The Track Controller is closing.");
+            }
+
+            Status = "System reset: restarting every territory with the current deployment...";
+            await UseDeploymentAsync(_plan, systemReset: true);
+
+            // Ready only when every territory evaluates again: a Pi must have started its new session.
+            var deadline = DateTime.UtcNow + SystemResetPiTimeout;
+            while (true)
+            {
+                await _host.PollForSetupAsync(cancellationToken);
+                var unavailable = _host.GetUnavailableTerritories();
+                if (unavailable.Count == 0)
+                {
+                    break;
+                }
+
+                if (DateTime.UtcNow > deadline)
+                {
+                    string missing = string.Join(", ", unavailable);
+                    Status = $"System reset {resetId}: the territories restarted, but {missing} did not reconnect.";
+                    return SystemResetOutcome.Failure($"Raspberry Pi territory not reachable after the reset: {missing}.");
+                }
+
+                // Readiness poll (each poll also retries the Pi connection); the condition decides, not the delay.
+                await Task.Delay(TimeSpan.FromMilliseconds(250), cancellationToken);
+            }
+
+            string territories = _plan is null ? "the standalone territory" : $"{_plan.Territories.Count} territories";
+            Status = $"System reset: {territories} restarted with the current deployment (no requests, no reservations, no closures). Waiting for fresh track feedback.";
+            return SystemResetOutcome.Success($"{territories} restarted; maintenance mode off.");
+        }
+        finally
+        {
+            _operations.Release();
+        }
+    }
+
+    /// <param name="systemReset">
+    /// Whole-system reset from the Launcher: reloads without requiring maintenance mode, and leaves
+    /// maintenance mode off (the startup state).
+    /// </param>
     private async Task UseDeploymentAsync(PreparedDeployment? plan, bool systemReset = false)
     {
         if (plan is not null && plan.Territories.GroupBy(territory => territory.Configuration.LineName).Any(line => line.Count() < 2))
@@ -303,12 +355,13 @@ public sealed partial class MainWindowViewModel
         {
             throw new InvalidOperationException("Enter maintenance mode before changing its deployment or execution.");
         }
-        var routed = plan?.CreateRuntime(automaticOperation: true, maintenanceMode: current.IsMaintenanceMode);
+        bool maintenanceMode = !systemReset && current.IsMaintenanceMode;
+        var routed = plan?.CreateRuntime(automaticOperation: true, maintenanceMode: maintenanceMode);
         try
         {
             await _host.DisposeAsync();
             _controller.ResetTestState();
-            _controller.SetMaintenanceMode(current.IsMaintenanceMode);
+            _controller.SetMaintenanceMode(maintenanceMode);
             _host = routed is null ? new WaysidePipeHost(_controller, _pipeNames) : new WaysidePipeHost(routed, _pipeNames);
             _plan = plan;
             _hasLoadedDeployment = true;

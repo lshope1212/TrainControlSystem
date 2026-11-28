@@ -127,6 +127,12 @@ public static class ManualDispatchPlanner
         string trainId = request.TrainId?.Trim() ?? string.Empty;
         string trainName = TrainIds.DisplayName(trainId);
 
+        // 0. No dispatch while the system is being reset, or after a reset that did not complete.
+        if (state.SystemReset.BlockingReason is { } resetReason)
+        {
+            preview.AddProblem(resetReason);
+        }
+
         // 1. Mode.
         if (state.OperatingMode != CtcOperatingMode.Manual)
         {

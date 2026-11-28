@@ -104,6 +104,7 @@ public class MainWindowViewModel : ViewModelBase
             if (SetProperty(ref _clockState, value))
             {
                 OnPropertyChanged(nameof(SystemTimeDisplay));
+                OnPropertyChanged(nameof(StartTimeDisplay));
                 OnPropertyChanged(nameof(SimulationSpeedDisplay));
                 OnPropertyChanged(nameof(ClockStatusDisplay));
             }
@@ -111,6 +112,9 @@ public class MainWindowViewModel : ViewModelBase
     }
 
     public string SystemTimeDisplay => ClockState.SystemTime.ToString(@"hh\:mm\:ss");
+
+    /// <summary>Configured start time: where Reset Clock and Reset System return to.</summary>
+    public string StartTimeDisplay => ClockState.StartTime.ToString(@"hh\:mm\:ss");
 
     public string SimulationSpeedDisplay => $"{ClockState.SpeedMultiplier:0.#}x";
 

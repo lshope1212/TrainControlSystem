@@ -233,8 +233,12 @@ public class CtcOperatingModeTests
         Assert.AreEqual(MaintenanceState.Open, service.State.FindBlock("A1")!.RequestedMaintenanceState);
     }
 
+    /// <summary>
+    /// Intentional change (coordinated system reset): a whole-system reset returns CTC to its startup
+    /// operating state, which is Automatic Mode; it no longer keeps the dispatcher's mode.
+    /// </summary>
     [TestMethod]
-    public async Task ResetOperations_KeepsTheDispatchersMode()
+    public async Task ResetOperations_ReturnsToAutomaticMode()
     {
         var (service, _, _) = Create();
         service.SetOperatingMode(CtcOperatingMode.Manual);
@@ -242,6 +246,6 @@ public class CtcOperatingModeTests
 
         service.ResetOperations();
 
-        Assert.AreEqual(CtcOperatingMode.Manual, service.OperatingMode);
+        Assert.AreEqual(CtcOperatingMode.Automatic, service.OperatingMode);
     }
 }

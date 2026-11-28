@@ -19,6 +19,41 @@ public sealed class OrderedPipeSender
     private readonly Dictionary<string, Channel<object>> _queues = new(StringComparer.Ordinal);
     private readonly object _gate = new();
 
+    // Messages taken from a queue whose send has not finished yet (see FlushAsync).
+    private int _sending;
+
+    /// <summary>
+    /// Completes once every message queued so far has been sent or dropped (true), or after
+    /// <paramref name="timeout"/> (false). A whole-system reset uses it so that nothing of the previous
+    /// run is still on its way to a neighbour when the reset is confirmed.
+    /// </summary>
+    public async Task<bool> FlushAsync(TimeSpan timeout, CancellationToken cancellationToken = default)
+    {
+        var deadline = DateTime.UtcNow + timeout;
+        while (!IsIdle())
+        {
+            if (DateTime.UtcNow > deadline)
+            {
+                return false;
+            }
+
+            // Polls the queues' own state; the condition decides, not the delay.
+            await Task.Delay(10, cancellationToken).ConfigureAwait(false);
+        }
+
+        return true;
+    }
+
+    private bool IsIdle()
+    {
+        lock (_gate)
+        {
+            return Volatile.Read(ref _sending) == 0
+                && _queues.Values.All(queue => queue.Reader.Count == 0)
+                && _latestOrder.Values.All(order => order.Count == 0);
+        }
+    }
+
     public void Enqueue(string pipeName, object message)
     {
         ArgumentNullException.ThrowIfNull(message);
@@ -40,10 +75,22 @@ public sealed class OrderedPipeSender
         queue.Writer.TryWrite(message);
     }
 
-    private static async Task DrainAsync(string pipeName, ChannelReader<object> reader)
+    private async Task DrainAsync(string pipeName, ChannelReader<object> reader)
     {
-        await foreach (var message in reader.ReadAllAsync().ConfigureAwait(false))
+        while (await reader.WaitToReadAsync().ConfigureAwait(false))
         {
+            object? message;
+            lock (_gate)
+            {
+                // Taken and counted together, so FlushAsync never sees it neither queued nor sending.
+                if (!reader.TryRead(out message))
+                {
+                    continue;
+                }
+
+                Interlocked.Increment(ref _sending);
+            }
+
             try
             {
                 await NamedPipeTransport.SendAsync(pipeName, message, CancellationToken.None, ConnectTimeoutMilliseconds).ConfigureAwait(false);
@@ -52,6 +99,10 @@ public sealed class OrderedPipeSender
             {
                 // No listener / transient failure: drop this message. The train runs standalone
                 // whether or not a neighbour (or the TestUI) is listening.
+            }
+            finally
+            {
+                Interlocked.Decrement(ref _sending);
             }
         }
     }
@@ -116,6 +167,7 @@ public sealed class OrderedPipeSender
                         var key = order[0];
                         order.RemoveAt(0);
                         _latest[pipeName].Remove(key, out message);
+                        Interlocked.Increment(ref _sending);
                     }
                 }
 
@@ -127,6 +179,10 @@ public sealed class OrderedPipeSender
                 catch
                 {
                     // Receiver absent / transient: drop; a newer state follows on the next step.
+                }
+                finally
+                {
+                    Interlocked.Decrement(ref _sending);
                 }
             }
         }

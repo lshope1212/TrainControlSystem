@@ -141,13 +141,14 @@ internal sealed class LiveSystem : IAsyncDisposable
     public Task<T> OnTrackModel<T>(Func<TrackService, T> read) => _trackModelThread!.GetAsync(() => read(Track!));
 
     /// <summary>Starts CTC exactly as CTC.Wpf's App does (receiver plus link supervisor), minus the window.</summary>
-    public async Task StartCtcAsync(TimeSpan? requestRenewalInterval = null)
+    /// <param name="clockPipe">The shared clock's pipe for CTC's reset confirmations (only for tests with a clock host).</param>
+    public async Task StartCtcAsync(TimeSpan? requestRenewalInterval = null, string? clockPipe = null)
     {
         _ctcThread = new DispatcherThread("CTC UI");
         _ctcStop = new CancellationTokenSource();
         CtcSent = new RecordingSender(new NamedPipeMessageSender(TrackControllerPipe, connectTimeoutMilliseconds: 1000));
         Ctc = await _ctcThread.GetAsync(() => new CTCService(CtcSent, null, requestRenewalInterval));
-        var receiver = new CtcNamedPipeReceiver(Ctc, _ctcThread.Dispatcher, CtcPipe);
+        var receiver = new CtcNamedPipeReceiver(Ctc, _ctcThread.Dispatcher, CtcPipe, clockPipe);
         var links = new CtcLinkSupervisor(Ctc, _ctcThread.Dispatcher, TrackModelPipe);
         receiver.StatusReported += (_, status) => CtcStatuses.Enqueue(status);
         links.StatusReported += (_, status) => CtcStatuses.Enqueue(status);

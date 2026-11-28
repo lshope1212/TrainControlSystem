@@ -1,6 +1,7 @@
 using System.Windows.Threading;
 using TrainControl.Common.Communication;
 using TrainControl.Contracts.Messages;
+using TrainControl.SystemClock;
 using TrainModel.Wpf.ViewModels;
 
 namespace TrainModel.Wpf.Services;
@@ -17,16 +18,37 @@ namespace TrainModel.Wpf.Services;
 /// </summary>
 public sealed class TrainModelNamedPipeReceiver
 {
+    /// <summary>How long a whole-system reset waits for the previous run's outputs to be sent.</summary>
+    public static readonly TimeSpan ResetFlushTimeout = TimeSpan.FromSeconds(5);
+
     private readonly MainWindowViewModel _vm;
     private readonly Dispatcher _dispatcher;
     private readonly string _pipeName;
+    private readonly SystemResetParticipant _reset;
 
     /// <param name="pipeName">Inbound pipe; <see cref="NamedPipeNames.TrainModel"/> unless a test isolates it.</param>
-    public TrainModelNamedPipeReceiver(MainWindowViewModel vm, Dispatcher dispatcher, string? pipeName = null)
+    /// <param name="clockPipe">Where whole-system reset confirmations go: the shared clock's pipe unless a test isolates it.</param>
+    public TrainModelNamedPipeReceiver(MainWindowViewModel vm, Dispatcher dispatcher, string? pipeName = null, string? clockPipe = null)
     {
         _vm = vm ?? throw new ArgumentNullException(nameof(vm));
         _dispatcher = dispatcher ?? throw new ArgumentNullException(nameof(dispatcher));
         _pipeName = string.IsNullOrWhiteSpace(pipeName) ? NamedPipeNames.TrainModel : pipeName;
+        _reset = new SystemResetParticipant(_pipeName, ResetLocalAsync, clockPipe);
+        _reset.StatusReported += text => Post(() => StatusReported?.Invoke(this, text));
+    }
+
+    /// <summary>
+    /// The Train Model's part of a whole-system reset: queued behind every input already received (the UI
+    /// keeps the arrival order), the model removes every train; then the outputs of the previous run (the
+    /// trains' retirement to the Train Controller included) are flushed before the reset is confirmed.
+    /// </summary>
+    private async Task<SystemResetOutcome> ResetLocalAsync(long resetId, CancellationToken cancellationToken)
+    {
+        await _dispatcher.InvokeAsync(_vm.ResetSystem, DispatcherPriority.Normal, cancellationToken);
+        bool flushed = await _vm.FlushOutputsAsync(ResetFlushTimeout, cancellationToken);
+        return SystemResetOutcome.Success(flushed
+            ? "Every train removed; outputs of the previous run sent."
+            : "Every train removed; some outputs of the previous run could not be sent in time (a neighbour is slow or absent) and are ignored by it.");
     }
 
     /// <summary>Readable outcome of each received message (or receive error), on the UI thread.</summary>
@@ -37,6 +59,12 @@ public sealed class TrainModelNamedPipeReceiver
 
     private Task HandleAsync(MessageEnvelope envelope)
     {
+        // Whole-system reset from the Launcher: confirmed once complete; inputs behind it wait in the pipe.
+        if (envelope.MessageType == nameof(ResetMessage))
+        {
+            return _reset.HandleAsync(MessageSerializer.DeserializePayload<ResetMessage>(envelope));
+        }
+
         // Deserialize on the background thread; the VM mutation runs on the UI thread.
         Action? apply = envelope.MessageType switch
         {
@@ -53,8 +81,6 @@ public sealed class TrainModelNamedPipeReceiver
             nameof(TrainActivationMessage) => Bind<TrainActivationMessage>(envelope, m => _vm.ApplyTrainActivation(m)),
 
             // Legacy/TestUI placement by block (no position telemetry contract); kept for the standalone TestUI.
-            // Whole-system reset from the Launcher.
-            nameof(ResetMessage) => Bind<ResetMessage>(envelope, _ => _vm.ResetSystem()),
             nameof(TrackModelTrainUpdateMessage) => Bind<TrackModelTrainUpdateMessage>(envelope, m =>
                 _vm.ApplyTrainPlacement(m.TrainId, m.CurrentBlockId, m.ActualSpeedMetersPerSecond)),
             nameof(SpeedCommandMessage) => Bind<SpeedCommandMessage>(envelope, m =>

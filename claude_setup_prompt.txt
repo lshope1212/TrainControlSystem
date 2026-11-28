@@ -1,557 +1,734 @@
-# CTC Office — Manual and Automatic Dispatch Modes
+# Train Control System — Coordinated System Reset and Simulation Clock Fix
 
-## Objective
+## 1. Objective
 
-Implement explicit Manual and Automatic operating modes within the CTC Office of the TrainControlSystem repository.
+Fix two related issues in the integrated TrainControlSystem application:
 
-This change is intended to satisfy the following final Work Package 3 grading rubric requirements:
+1. The CTC's Reset System button does not completely reset the system. After resetting, dispatched trains remain visible in the CTC, and subsequent attempts to resume operation and dispatch new trains do not work reliably.
+2. Setting a new simulation starting time through the CTC does not reliably persist. The system returns to its original default time of 12:00:00.
 
-- **2.0:** Dispatcher entering destination station and arrival time and dispatching a train.
-- **2.2:** Switches between manual and automatic mode.
-- **2.3:** Dispatcher manually dispatches train to block.
+The goal is to make the Reset System button return the entire running application to a clean, repeatable initial operating state without requiring the user to close and restart any subsystem.
 
-The CTC currently supports schedule-based dispatching, schedule CSV imports, yard entry block selection, automatic release of scheduled trains based on simulation time, and modification of active movement plans for dispatched trains.
+This is particularly important for the final WP3 system presentation, during which the team will need to execute multiple demonstration scenarios consecutively.
 
-Much of the required underlying dispatch infrastructure already exists. Reuse this infrastructure wherever possible instead of creating a separate manual train movement implementation.
+The recently implemented Manual and Automatic CTC dispatch modes must remain fully functional.
 
-## 1. Review the Existing Architecture
+## 2. Existing Repository Findings
 
-Before implementing changes, inspect the current repository and understand the existing CTC architecture, particularly:
+A preliminary source review of the `Luke_CTC` branch at commit `961cd9c` identified the following issues.
 
-- `src/CTC/CTC.Core/Services/CTCService.cs`
-- `src/CTC/CTC.Core/Interfaces/ICTCService.cs`
-- `src/CTC/CTC.Core/Dispatching/`
-- `src/CTC/CTC.Core/Routing/`
-- `src/CTC/CTC.Core/Scheduling/`
-- `src/CTC/CTC.Core/Scheduling/YardEntries.cs`
-- `src/CTC/CTC.Core/Tracking/TrainLocationTracker.cs`
-- `src/CTC/CTC.Wpf/MainWindow.xaml`
-- `src/CTC/CTC.Wpf/ViewModels/MainWindowViewModel.cs`
-- `src/CTC/CTC.Wpf/ViewModels/ScheduleBuilderViewModel.cs`
-- Existing dispatch queue and dispatched train ViewModels.
-- Existing CTC unit tests, WPF tests and integration tests.
-- Shared train ID conventions and dispatch message contracts.
+### CTC reset notifications
 
-Identify how scheduled trains transition from the dispatch queue into physical dispatch, how routes are generated, how movement requests are issued, and how physical placement is confirmed.
+In `CTCService.ResetOperations()`, the underlying `DispatchedTrains`, `DispatchQueue`, and `ScheduledTrains` collections are cleared.
 
-Preserve these existing workflows and reuse their logic.
+However, the method raises only Schedule, DispatchQueue, TicketSales, and BlockStatus state change notifications.
 
-## 2. Introduce CTC Operating Modes
+In `MainWindowViewModel`, none of those notifications invokes `RebuildDispatchedTrains()`.
 
-Introduce a strongly typed operating mode in the CTC Core layer, such as:
+Consequently, the WPF ObservableCollection containing dispatched train ViewModels remains populated even after the underlying Core collection has been cleared.
+
+The reset method also does not comprehensively reset live block status history, and it does not explicitly address `_manualDispatchesInFlight` or outstanding asynchronous operations.
+
+### Uncoordinated system reset
+
+In `SimulationClockHost`, the clock is reset and `BroadcastSystemResetAsync()` is started as a fire-and-forget operation.
+
+The Launcher does not wait for each subsystem to confirm that its reset has completed.
+
+The Track Controller's `WaysidePipeHost` raises `SystemResetRequested`, which causes the ViewModel to asynchronously reload its deployment. Receiving the reset message therefore does not establish that the waysides have finished resetting.
+
+There is no reliable system-wide readiness barrier preventing the dispatcher from resuming operation before all subsystems have completed their reset.
+
+Previously queued messages, outstanding dispatches, and background publishers may also interfere with the reset.
+
+### Simulation starting time
+
+In `SimulationClockService`, `StartTime` is initialized at construction and is read-only.
+
+`SetTime()` updates the current simulation time but does not update the configured starting time.
+
+`Reset()` returns the clock to the original StartTime, normally 12:00:00.
+
+This explains why a newly entered time does not persist across resets. If the clock also reverts immediately following Set Time without an explicit reset, investigate the additional cause rather than assuming that changing StartTime alone resolves the problem.
+
+Verify all findings against the current repository before implementing changes.
+
+## 3. Required Reset System Behavior
+
+When the dispatcher presses Reset System and confirms the action, the entire system must transition back to a clean operating state.
+
+### Clear all transient operational state
+
+The reset must clear:
+
+- All physically dispatched trains.
+- All trains awaiting physical placement.
+- All scheduled trains.
+- The entire dispatch queue.
+- Active movement plans.
+- Train location inference history.
+- Outstanding movement requests.
+- Prepared successor authority requests.
+- Track reservations and authority grants.
+- Pending dispatch and route update requests.
+- Pending maintenance and switch requests.
+- Maintenance closures.
+- Injected track failures.
+- Injected train failures.
+- Active brake requests and failure latches associated with removed trains.
+- Train-specific controller runtime state.
+- Passenger exchange history and operational passenger counts, restoring initial station demand.
+- Accumulated ticket sales and throughput history.
+- Buffered operational messages belonging to the previous simulation run.
+- Stale train-related selections, validation errors, and progress indicators.
+
+Restore track equipment to its existing defined startup configuration, including switch positions, signal states, and railway crossing states.
+
+Restore environmental conditions to the loaded layout's intended initial values.
+
+Do not invent new initial equipment or passenger states. Reuse the existing startup definitions.
+
+### Preserve persistent configuration
+
+The reset must retain:
+
+- Loaded track layout and all three line definitions.
+- Track geometry and static infrastructure properties.
+- Wayside territory definitions.
+- Loaded PLC programs.
+- Hardware and software controller assignments.
+- Raspberry Pi connection configuration.
+- Persistent train specifications.
+- Configured simulation starting time.
+- Other non-operational configuration required to run the system.
+
+Do not require the user to reload track files, redeploy PLC programs manually, reconfigure hardware, or restart application processes.
+
+### Restore startup operating state
+
+After a successful reset:
+
+- The clock is paused.
+- Simulation speed is 1x.
+- Simulation time equals the configured starting time.
+- CTC returns to Automatic Mode.
+- CTC maintenance mode is disabled.
+- No trains are physically present.
+- No schedules are queued.
+- No previous train IDs remain reserved.
+- Track Controller is ready to receive new requests once fresh track feedback is established.
+- The dispatcher can immediately prepare a new schedule or manually dispatch a train once the system is ready.
+
+Reset must not automatically resume simulation.
+
+## 4. Fix the CTC Core Reset Implementation
+
+Review:
+
+- `CTCService.cs`
+- `ICTCService.cs`
+- `CtcSystemState.cs`
+- `CtcBlockState.cs`
+- `CtcStateChangedEventArgs.cs`
+- `TrainDispatchCoordinator.cs`
+- `MovementRequestCoordinator.cs`
+- `TrainLocationTracker.cs`
+- `ManualDispatchPlanner.cs`
+
+Expand or refactor `ResetOperations()` to comprehensively reset the CTC's operational state.
+
+Introduce an explicit state change notification, such as:
 
 ```csharp
-public enum CtcOperatingMode
-{
-    Automatic,
-    Manual
-}
+CtcStateChangeKind.SystemReset
 ```
 
-Follow existing repository naming conventions and architectural patterns when deciding the final location and implementation.
+This notification should represent a complete reset of CTC operational state.
 
-The operating mode must be represented in the actual CTC application state and business logic, not merely as a UI visibility setting.
+Raise it after the local reset has been applied consistently, rather than relying on unrelated individual notifications to incidentally refresh parts of the interface.
 
-### Automatic Mode
+### Outstanding asynchronous operations
 
-Automatic Mode should preserve the existing CTC behavior:
+Ensure that in-flight manual dispatches, automatic dispatches, movement renewals, rerouting operations, and other asynchronous requests cannot survive the reset and repopulate the cleared state.
 
-- Generate schedule templates.
-- Enter departure and arrival times.
-- Configure station dwell times.
-- Import schedule CSV files.
-- Validate and queue schedules.
-- Automatically dispatch trains when their scheduled departure times are reached.
-- Display dispatch queue status.
-- Monitor and modify dispatched trains.
+Review the `_movementsInFlight` and `_manualDispatchesInFlight` collections and the asynchronous gates in the dispatch and movement coordinators.
 
-Automatic Mode should be the default at application startup to preserve existing behavior and backwards compatibility.
+Do not simply clear an in-flight collection while its associated operation continues executing.
 
-### Manual Mode
+Use cancellation, synchronization, reset generations, or an appropriate combination to guarantee that operations belonging to the previous simulation run cannot modify the new run.
 
-Manual Mode should allow the dispatcher to configure and immediately dispatch an individual train without creating or importing a schedule.
+Ensure that an old operation's completion handler cannot remove or modify a reservation associated with a newly dispatched train that happens to reuse the same train ID.
 
-While Manual Mode is active:
+### Live block state
 
-- Scheduled trains must not be automatically released from the dispatch queue.
-- Existing queued schedules must remain intact.
-- Trains already dispatched must continue operating normally.
-- Existing authority updates, movement requests, station stops, location tracking, and active movement plans must remain operational.
-- Pending communications and retries associated with trains whose physical release has already been initiated must continue normally.
+Reset historical occupancy tracking, including `LastDefiniteOccupancy`, stale status indicators, pending request IDs, and other transient live state.
 
-Manual Mode must not introduce any bypass of existing safety checks.
+The CTC must not assume that every block is physically clear merely because the dispatcher pressed Reset System.
 
-### Switching Modes
+Until fresh post-reset Track Controller feedback is received, relevant block statuses should be treated as Unknown or otherwise unavailable for dispatch.
 
-The dispatcher must be able to switch between modes while the application is running, including while trains are moving.
+Once fresh feedback arrives, display the actual reset track state.
 
-Switching modes must not:
+Preserve the existing fail-safe handling of unknown, occupied, stale, and maintenance-closed blocks.
 
-- Cancel existing movement requests.
-- Reset the simulation clock.
-- Delete queued schedules.
-- Remove dispatched trains.
-- Reset the track layout.
-- Reinitialize train location tracking.
-- Interrupt active train movement.
-- Change maintenance mode.
+## 5. Fix the CTC User Interface Reset
 
-When switching back to Automatic Mode, scheduled trains that became due during Manual Mode should become eligible for dispatch through the normal safe dispatch queue processing.
+Review:
 
-Do not release overdue trains in a way that bypasses start block occupancy checks or other existing restrictions.
+- `MainWindowViewModel.cs`
+- `ScheduleBuilderViewModel.cs`
+- `ManualDispatchViewModel.cs`
+- `SimulationClockViewModel.cs`
+- `MainWindow.xaml`
+- Dispatch queue and dispatched train ViewModels.
 
-## 3. Modify the CTC User Interface
+Handle the new system-reset state notification in the main ViewModel.
 
-Modify the bottom dispatcher operations section of the existing CTC WPF interface.
+Ensure that the reset refreshes or clears all affected presentation collections and controls, including:
 
-Preserve the current visual styling, colors, typography, spacing and general layout of the CTC.
+- Dispatched Trains collection.
+- Dispatch Queue collection.
+- Dispatched train count.
+- Selected dispatched train.
+- Selected movement plan stop.
+- Active Movement Plan editor.
+- Destination, arrival time, and dwell time edits associated with removed trains.
+- Schedule Builder template, rows, and generated train columns.
+- Imported schedule data still held in the Schedule Builder.
+- Manual Dispatch route preview.
+- Manual Dispatch status messages.
+- Available train ID lists.
+- Territory map and occupancy count.
+- Maintenance controls.
+- Ticket sales display.
 
-Add a clearly visible Manual/Automatic mode selector above the bottom section's tab navigation.
+In particular, invoke or appropriately reuse `RebuildDispatchedTrains()` so that the WPF collection reflects the empty Core collection.
 
-A segmented toggle, two styled radio buttons, or another similarly clear WPF control is appropriate.
+The Schedule Builder should have a proper reset entry point rather than relying on a track layout change to clear its template.
 
-The currently active mode must be immediately obvious to the dispatcher.
+After reset, all valid train IDs should become available again, subject to the actual system state.
 
-### Automatic Mode Layout
+Return the dispatcher operations section to Automatic Mode and its Schedule Builder tab.
 
-When Automatic Mode is selected, retain the existing bottom section:
+The dispatcher must be able to switch to Manual Mode and dispatch a new train without restarting the CTC application.
 
-- Schedule Builder
-- Dispatch Queue
-- Dispatched Trains
+Preserve the current visual design and avoid unrelated UI redesign.
 
-The existing schedule builder should remain substantially unchanged.
+## 6. Implement a Coordinated System-Wide Reset
 
-### Manual Mode Layout
+Review the following existing infrastructure:
 
-When Manual Mode is selected, replace the Schedule Builder and automatic Dispatch Queue tabs with a new Manual Dispatch tab.
+- `SimulationClockHost.cs`
+- `SimulationClockService.cs`
+- `SimulationTimeControlMessage.cs`
+- `SimulationTickMessages.cs`
+- `ResetMessage`
+- `ResetDoneMessage`
+- `TickClockCoordinator.cs`
+- All production subsystem message receivers.
 
-Provide access to the Dispatched Trains tab in both modes.
+The Launcher should remain the authoritative simulation clock host and the coordinator of the system-wide reset.
 
-The Manual Dispatch tab should contain a clean, compact form consistent with the existing CTC design.
+Do not migrate the entire simulation to the alternative tick-clock architecture as part of this task.
 
-Include the following fields:
+Replace the current fire-and-forget reset broadcast with a coordinated, acknowledged reset operation.
 
-| Field | Purpose |
-|---|---|
-| Line | The line on which the train will operate |
-| Train ID | An available and valid train identifier |
-| Starting Block | A valid yard entry block on the selected line |
-| Destination Block | The desired destination, including station destinations |
-| Requested Arrival Time | Desired simulation time of arrival |
-| Departure Time | Read-only indication that departure is immediate |
-| Route Preview | Summary of the planned route |
-| Dispatch Status | Validation, dispatch progress and errors |
-| Dispatch Train | Button to initiate physical dispatch |
+### Required reset lifecycle
 
-Use a two-column form layout where practical to avoid unnecessary vertical space.
+Implement a lifecycle conceptually equivalent to:
 
-The existing main CTC line selector should remain the source of truth for the currently selected line. Avoid introducing a second independent line selection state that can disagree with the territory map.
+1. Receive the confirmed Reset System request from CTC.
+2. Pause the authoritative clock.
+3. Enter a system-reset-in-progress state.
+4. Prevent new dispatches and operational commands.
+5. Cancel, drain, or isolate outstanding pre-reset operational work.
+6. Send a uniquely identified reset request to every required subsystem.
+7. Each subsystem completes its local reset.
+8. Each subsystem acknowledges completion using the corresponding reset ID.
+9. Wait for all required acknowledgments and necessary post-reset readiness conditions.
+10. Restore the clock to the configured starting time at 1x, paused.
+11. Inform the CTC that the system reset has completed.
+12. Allow normal dispatcher operations to resume.
 
-The manual dispatch form should update automatically when the selected line changes.
+Reuse the existing ResetMessage and ResetDoneMessage contracts wherever appropriate.
 
-### Preserve the Existing Dispatched Trains Interface
+Extend the contracts or add a small dedicated reset-status contract only when necessary.
 
-The Dispatched Trains interface and Active Movement Plan editor must remain available in both modes.
+A reset completion acknowledgment must represent actual completion, not just successful receipt of the reset message.
 
-A train dispatched manually must appear in the same dispatched train collection and support the same operations as a train dispatched automatically.
+### Required participants
 
-The dispatcher must retain the ability to:
+The reset must coordinate all five production subsystems:
 
-- View the train's inferred current block.
-- View its destination.
-- View its suggested speed and authority.
-- Monitor its movement authorization status.
-- Modify its destination.
-- Modify its requested arrival time.
-- Modify its dwell time.
-- Reroute the train while it is operating.
+- CTC Office
+- Track Model
+- Track Controller
+- Train Model
+- Train Controller
 
-Do not create a separate collection of manually dispatched trains.
+The Track Controller's acknowledgment must account for its local and Raspberry Pi wayside territories.
 
-## 4. Manual Dispatch Field Behavior
+The Train Controller's acknowledgment must account for applicable software and hardware controller runtime state.
 
-### Train ID
+### Timeouts and failures
 
-Use the existing shared train ID convention.
+Implement bounded reset timeouts and appropriate error handling.
 
-Only valid and available train IDs should be selectable.
+If a subsystem is unavailable or fails to reset:
 
-Exclude IDs already associated with:
+- Keep the simulation paused.
+- Report which subsystem failed.
+- Do not falsely indicate that the system has been successfully reset.
+- Do not permit unsafe new train dispatches.
+- Allow the dispatcher to retry Reset System after resolving the problem.
 
-- Queued schedules.
-- Dispatched trains.
-- Trains awaiting physical placement.
-- Other outstanding dispatch operations.
-- Other reservations of train identifiers recognized by the existing CTC architecture.
+A delayed acknowledgment from a previous reset must never satisfy a newer reset.
 
-Train IDs must remain unique across all lines.
+Repeated delivery of the same reset request must be handled safely and idempotently.
 
-Do not change the existing mapping of train IDs to software and hardware Train Controllers.
+Do not introduce blocking calls on the WPF UI thread or deadlocks between named-pipe receivers.
 
-Refresh available train IDs as the underlying CTC state changes.
+In particular, ensure the Launcher remains able to receive reset acknowledgments while awaiting reset completion.
 
-### Starting Block
+## 7. Prevent Pre-Reset Messages from Contaminating the New Simulation
 
-Only valid yard entry blocks on the selected line may be selected.
+This is a critical part of the fix.
 
-Reuse the existing yard entry discovery and validation logic used by the Schedule Builder.
+The system uses independent named-pipe communication, asynchronous publishers, retry loops, and multiple application processes.
 
-Do not hardcode the supported yard entry blocks.
+Clearing each module's state is insufficient if buffered messages from the previous simulation can arrive afterward.
 
-If the selected line has only one valid starting block, automatically select it for convenience.
+Investigate and address stale messages including:
 
-If multiple valid starting blocks exist, allow the dispatcher to choose between them.
+- Train dispatch requests.
+- Train activation messages.
+- Route updates.
+- Movement suggestions.
+- Authority commands.
+- Occupancy updates.
+- Controller power and brake commands.
+- Train position updates.
+- Passenger exchanges.
+- Clock state updates.
+- Equipment commands.
+- Request acknowledgments.
 
-Display the current availability of the selected starting block.
+Choose the least invasive robust mechanism compatible with the existing architecture.
 
-A train must never be physically dispatched onto a starting block that is occupied, closed, unknown, stale, or otherwise unsafe according to the existing CTC safety logic.
+Possible approaches include coordinated cancellation and draining of publishers, ordered reset barriers, and simulation session or generation identifiers.
 
-Manual dispatch must not allow trains to be spawned arbitrarily onto non-yard blocks.
+Do not rely on arbitrary delays such as waiting several seconds and assuming the system is clean.
 
-### Destination Block
+Ensure that:
 
-Allow the dispatcher to select a valid destination block on the selected line.
+- A previously dispatched train cannot reappear after reset.
+- An old authority grant cannot become active again.
+- Old occupancy feedback cannot create a phantom train.
+- A delayed retirement message cannot remove a newly dispatched train.
+- A delayed command for Train 001 from the previous run cannot affect Train 001 in the new run.
 
-The dispatcher must be able to select both station and non-station destinations.
+Preserve the existing train ID conventions and request idempotence mechanisms.
 
-Where a block contains a station, display the station name alongside its block identifier.
+Do not weaken any safety protections to facilitate reset.
 
-For example:
+## 8. Review Each Subsystem's Existing Reset Handler
 
-- GREEN-9 — Edgebrook
-- GREEN-65
-- RED-28
+### Track Model
 
-Use the actual loaded track layout rather than hardcoded destinations.
+Review `TrackModelConnection.cs`, `TrackService.cs`, and the train position tracking and passenger service implementations.
 
-Validate that the destination is reachable from the selected starting block using the existing route planning infrastructure.
-
-### Arrival Time
-
-Allow the dispatcher to enter a requested arrival time using the same time format already used by the Schedule Builder.
-
-Departure time should be the current authoritative simulation time when the dispatcher presses Dispatch Train.
-
-The arrival time should be used by the existing speed planning logic.
-
-Reject invalid times and arrival times that are not later than the departure time.
-
-If the requested arrival time is not achievable within safe speed limits, provide an appropriate timing warning consistent with the existing schedule planning behavior.
-
-Never increase suggested speed beyond permitted limits to satisfy an arrival time.
-
-### Station Dwell
-
-Reuse the existing station dwell time policy.
-
-Manual dispatch should preserve the system's existing behavior for station stops, including intermediate station handling.
-
-Apply the existing default dwell time policy to station destinations and non-station destinations.
-
-Do not introduce a separate dwell policy for manually dispatched trains.
-
-## 5. Manual Dispatch Core Implementation
-
-Implement a dedicated manual dispatch entry point in the CTC Core service layer.
-
-A conceptual method signature might resemble:
+The existing reset handler calls:
 
 ```csharp
-Task DispatchTrainManuallyAsync(
-    string trainId,
-    string lineId,
-    string startBlockId,
-    string destinationBlockId,
-    TimeSpan requestedArrivalTime);
+_track.LoadLayout(_track.Layout);
 ```
 
-The final signature should follow the existing CTC service architecture and asynchronous communication patterns.
+This already clears much of the operational track state.
 
-The manual dispatch operation should:
+Verify that it also resets or properly isolates:
 
-1. Verify that the CTC is currently in Manual Mode.
-2. Validate the selected line.
-3. Validate the train ID and its availability.
-4. Validate the starting block as a permitted yard entry.
-5. Validate the starting block's safety and availability.
-6. Validate the destination block.
-7. Read the current authoritative simulation time.
-8. Validate the requested arrival time.
-9. Calculate a route using the existing route planner.
-10. Construct a movement plan using the existing scheduling and movement planning models.
-11. Calculate suggested speed and authority using the existing planning logic.
-12. Register the train using the existing physical dispatch workflow.
-13. Initiate physical dispatch through the existing Track Controller communication path.
-14. Display dispatch progress and subsequent authorization status through the existing dispatched train state.
+- Tracked trains and footprints.
+- Pending placements.
+- Dispatch request history.
+- Route tracking.
+- Track circuit codes.
+- Authority expiration state.
+- Equipment commands.
+- Maintenance closures.
+- Passenger exchanges.
+- Ticket sales history.
+- Environmental conditions.
+- Buffered snapshots and outgoing publication queues.
+- Simulation time.
 
-Prefer reusing or extracting the common dispatch release logic used by Automatic Mode.
+Ensure that fresh post-reset track feedback reaches the Track Controller.
 
-It is acceptable to internally construct a scheduled train or equivalent movement plan object if that allows the existing architecture to be reused. However, manual dispatch must explicitly initiate release and must not depend on automatic schedule queue processing being enabled.
+Retain the loaded layout.
 
-The dispatcher should not need to create a one-train schedule or advance simulation time to trigger the manual dispatch.
+### Track Controller
 
-## 6. Preserve Physical Dispatch and Safety Architecture
+Review:
 
-Manual dispatch must follow the same physical dispatch lifecycle as automatic dispatch.
+- `WaysidePipeHost.cs`
+- `TrainDispatchRelay.cs`
+- `MainWindowViewModel.Deployment.cs`
+- `TerritoryRuntimeRouter`
+- Wayside runtime implementations.
+- Raspberry Pi runtime implementation.
+- TrackControllerService partial classes.
 
-Continue using the established shared contracts and communication paths between modules.
+The existing reset process asynchronously reloads the current deployment.
 
-Conceptually:
+Ensure that the reset does not acknowledge completion until the new deployment is ready and the previous deployment's publishers, relays, and runtime operations have been stopped or isolated.
 
-```text
-Dispatcher
-    |
-    v
-CTC Manual Dispatch
-    |
-    v
-Existing Route and Movement Planning
-    |
-    v
-Existing Physical Dispatch Coordinator
-    |
-    v
-Track Controller
-    |
-    v
-Existing Track Model / Train Model Placement
-    |
-    v
-Placement and Occupancy Feedback
-    |
-    v
-CTC Movement Authorization Requests
-```
+Clear all movement requests, reservations, staged successors, manual equipment overrides, maintenance state, and dispatch relay history.
 
-Adapt this flow to the actual production implementation in the repository.
+Preserve the existing territory deployment and PLC configuration.
 
-Do not:
+Ensure that local and Pi-based territories are able to process new requests after reset.
 
-- Send direct control commands from CTC to the Train Model or Train Controller.
-- Force train occupancy onto a block.
-- Bypass the Track Controller.
-- Treat a successfully transmitted message as proof of physical placement.
-- Treat a requested authority as granted authority.
-- Bypass switch protection, occupancy protection or route protection.
-- Introduce manual overrides of maximum safe speed or authority.
-- Give CTC access to train identities through track occupancy messages.
-- Break the existing authority continuity and handoff mechanisms.
+### Train Model
 
-Manual dispatch refers to manual initiation of a train's journey, not manual control of the train's physics or safety systems.
+Review:
 
-## 7. Route Preview and Validation
+- `MainWindowViewModel.ResetSystem()`
+- `TrainModelNamedPipeReceiver.cs`
+- `TrainModelOutputPublisher.cs`
+- `OrderedPipeSender.cs`
+- `TrainFleetService.cs`
+- `SystemTimeStepper.cs`
 
-Before dispatching, provide a concise route preview in the Manual Dispatch tab.
+The existing reset handler removes active trains and clears several per-train dictionaries.
 
-Where supported by the existing route planning infrastructure, display:
+Verify that it also properly resets:
 
-- Starting block.
-- Destination block.
-- Total route distance.
-- Number of block visits.
-- Estimated minimum travel time.
-- Timing warnings.
-- Route validity.
+- Train fleet state.
+- Selected train.
+- Telemetry displays.
+- Pending physics steps.
+- Simulation stepper baseline and remainder.
+- Timing accumulation variables.
+- Local simulation state.
+- Buffered output messages.
+- Previous controller feedback.
+- Pending activation and retirement events.
 
-Avoid duplicating route calculation logic in the WPF ViewModel.
+Reuse `SystemTimeStepper.Rebaseline()` or equivalent logic where appropriate.
 
-The preview must use the same routing rules as the actual dispatch operation.
+Preserve monotonically increasing identifiers where required for stale message protection.
 
-Revalidate the route and starting block at the moment the Dispatch Train button is pressed, since track conditions may have changed since the preview was generated.
+The first authoritative time update following reset should establish a clean timing baseline, not cause the Train Model to simulate the elapsed time from the previous run.
 
-The route preview must not reserve track, request switch movements, or transmit movement authority before the dispatcher actually dispatches the train.
+### Train Controller
 
-The Dispatch Train button should be disabled when required fields are missing or known to be invalid.
+Review:
 
-Prevent duplicate dispatches caused by repeated clicks or overlapping asynchronous requests.
+- `TrainControllerPipeReceiver.ResetLocalAsync()`
+- `TrainControllerTickEngine.ResetAsync()`
+- `TrainStateRegistry`
+- Software and hardware backends.
+- Hardware communication and Raspberry Pi reset behavior.
 
-Provide clear status messages, such as:
+Verify that all train-specific runtime state is reset, including PI integrators, authority tracking, station tracking, failure latches, brake state, pending driver commands, and old telemetry.
 
-- Starting block is occupied.
-- Starting block status is unknown.
-- Train ID is already in use.
-- No valid route exists.
-- Requested arrival time is invalid.
-- Requested arrival time may not be achievable within permitted speed limits.
-- Dispatch request sent; awaiting physical placement.
-- Dispatch rejected by Track Controller.
-- Train successfully placed.
+Ensure that the controller can accept a fresh activation for a previously used train ID.
 
-Ensure these messages reflect actual application state rather than optimistic assumptions.
+Preserve persistent engineering and hardware configuration unless the existing startup requirements explicitly specify otherwise.
 
-## 8. Simulation Clock Behavior
+## 9. Fix Simulation Starting Time Persistence
 
-Manual dispatch must use the existing shared authoritative simulation clock.
+Review:
 
-Do not use `DateTime.Now` or the computer's local wall clock to determine departure time.
+- `SimulationClockService.cs`
+- `ISimulationClockController.cs`
+- `SimulationClockHost.cs`
+- `SimulationClockViewModel.cs`
+- `SystemTimeMessage.cs`
+- `SimulationTimeControlMessage.cs`
+- CTC clock receiver and XAML bindings.
 
-Manual dispatch should work consistently at all supported simulation speeds.
+The default simulation starting time should remain 12:00:00 when the application is first launched.
 
-If the simulation is paused:
+However, once the dispatcher successfully sets a different time, that time should become the configured simulation starting time for the current application session.
 
-- Allow an explicit manual dispatch request to initiate safe physical placement.
-- Do not automatically resume the simulation.
-- The train must not begin advancing through the track until the simulation resumes.
-- Preserve the existing paused state.
+### Example
 
-If the authoritative simulation clock is unavailable, prevent dispatch when a valid departure time cannot be established and display an appropriate error.
+- Initial launch: 12:00:00.
+- Dispatcher enters 08:00:00.
+- Dispatcher presses Set Time.
+- Authoritative clock becomes 08:00:00.
+- Configured starting time becomes 08:00:00.
+- Dispatcher presses Run.
+- Simulation advances from 08:00:00.
+- Dispatcher resets the system at 08:30:00.
+- Simulation returns to 08:00:00, paused at 1x.
 
-Automatic scheduling must remain synchronized with the existing shared clock.
+Do not return to 12:00:00 unless that is the configured starting time.
 
-## 9. Maintenance Mode
+Persistence across closing and reopening the entire application is not required.
 
-Keep maintenance mode independent of Manual and Automatic operating modes.
+### Separate current and configured starting time
 
-Manual dispatch mode must not imply maintenance mode.
+Maintain a clear distinction between:
 
-Entering Manual Mode must not allow the dispatcher to bypass restrictions on maintenance-closed blocks or unsafe switch positions.
+- Current simulation time.
+- Configured simulation starting time.
+- Editable time input in the CTC.
 
-Retain all existing block closure, block reopening, switch position request and maintenance functionality.
+Consider introducing an explicit clock operation for configuring the starting time rather than unintentionally changing the semantics of every internal `SetTime()` caller.
 
-## 10. Architecture and Code Quality
+The CTC's Set Time button should perform the intended operator operation.
 
-Maintain the existing C#/.NET WPF MVVM architecture.
+Update the authoritative clock state contracts as necessary so that the CTC can display the confirmed configured starting time.
 
-- Business logic belongs in `CTC.Core`.
-- ViewModels handle presentation state and commands.
-- XAML defines the interface.
-- Views must not contain dispatching or routing business logic.
-- Reuse existing command implementations.
-- Follow existing dependency and communication boundaries.
-- Follow repository coding standards.
+Validate inputs using the existing HH:mm:ss format.
 
-Consider introducing a dedicated `ManualDispatchViewModel` if this keeps the main CTC ViewModel from becoming unnecessarily large.
+Preserve the existing simulation speed and paused state when setting time unless a safety restriction requires otherwise.
 
-Avoid unrelated refactoring or changes to other subsystems.
+### Investigate immediate reversion
 
-Changes should primarily be contained within:
+The existing `SimulationClockService.SetTime()` implementation appears capable of changing the current time.
 
-- `CTC.Core`
-- `CTC.Wpf`
-- CTC-related test projects
+Therefore, if the displayed time immediately reverts to 12:00:00 without a reset, trace the entire message flow:
 
-Only modify shared contracts if absolutely necessary. The existing physical dispatch contracts should already support this functionality.
+CTC command → Named Pipe sender → Launcher clock host → Clock service → SystemTimeMessage → CTC receiver → CTC Core and UI.
 
-Do not address unrelated throughput, failure inference, hardware, PLC or track layout issues as part of this task.
+Check for:
 
-## 11. Automated Testing
+- Incorrect XAML binding contexts.
+- Invalid or stale input values.
+- Rejected clock requests.
+- Missing application-level acknowledgment.
+- Out-of-order clock state publications.
+- Competing clock sources.
+- TestUI clock messages reaching production modules.
+- Unexpected Reset commands.
+- Display state being overwritten by outdated messages.
 
-Add comprehensive automated tests for the new functionality.
+The current SystemTimeMessage includes a Sequence property. Use appropriate sequence and session validation where needed to prevent older clock states from replacing newer authoritative state.
 
-### Operating Mode Tests
+Do not assume that every received SystemTimeMessage is current.
+
+The Launcher must remain the sole authoritative clock source during normal integrated operation.
+
+### Time discontinuities
+
+A deliberate Set Time operation must not accidentally simulate the time difference between the old and new clock values.
+
+Ensure that Train Model and other affected modules correctly rebaseline their timing.
+
+Verify how queued schedules respond to time changes and preserve existing documented scheduling behavior.
+
+Changing the configured starting time must not silently delete existing trains or schedules.
+
+If setting time during an active simulation has restrictions, make them explicit and understandable to the dispatcher.
+
+## 10. Clock and Reset User Interface
+
+Make small improvements to the top-right CTC simulation controls.
+
+Rename the existing clock-only Reset button to **Reset Clock** to distinguish it from Reset System.
+
+Provide clear feedback for:
+
+- Time change requested.
+- Time change confirmed.
+- Invalid time.
+- Clock unavailable.
+- System reset in progress.
+- Waiting for subsystem reset completion.
+- Waiting for fresh track feedback.
+- System reset complete.
+- System reset failed, with the affected subsystem identified.
+
+Display the configured starting time separately from the live simulation time if practical.
+
+Do not overwrite the user's time input every time a live clock update arrives.
+
+Update the editable field appropriately following a confirmed Set Time operation or completed reset.
+
+During a system reset:
+
+- Disable Run.
+- Disable Set Time and simulation speed changes.
+- Disable manual dispatch.
+- Disable automatic dispatch release.
+- Disable schedule queueing and operational track commands.
+- Prevent conflicting reset requests.
+
+After successful reset completion, restore normal command availability.
+
+Do not leave the controls permanently disabled following a recoverable failure.
+
+Only report reset completion after the required subsystems have actually completed their resets.
+
+## 11. Automated Tests
+
+Add comprehensive regression tests for both issues.
+
+### CTC Core tests
+
+Verify that resetting:
+
+- Clears dispatched trains.
+- Clears queued and scheduled trains.
+- Clears awaiting-placement trains.
+- Releases previously used train IDs.
+- Clears movement requests and tracking history.
+- Clears pending maintenance and switch requests.
+- Restores Automatic Mode.
+- Preserves loaded track layout.
+- Invalidates old live block feedback.
+- Prevents dispatch until fresh feedback is received.
+- Prevents pre-reset asynchronous operations from modifying post-reset state.
+- Allows the same train ID to be dispatched again after reset.
+
+### CTC WPF tests
+
+Verify that resetting:
+
+- Removes every row from Dispatched Trains.
+- Clears the dispatch queue.
+- Clears the Active Movement Plan editor.
+- Clears the Schedule Builder template.
+- Clears stale manual dispatch progress.
+- Updates the available train IDs.
+- Restores normal UI command availability after completion.
+- Displays the appropriate reset progress and failure states.
+
+Include a regression test that reproduces the original stale Dispatched Trains collection issue.
+
+### Clock tests
 
 Verify that:
 
-- CTC starts in Automatic Mode.
-- The operating mode can be changed.
-- Automatic dispatch behaves identically to the previous implementation.
-- Manual Mode suspends scheduled train releases.
-- Queued schedules are retained in Manual Mode.
-- Returning to Automatic Mode resumes normal queue processing.
-- Switching modes does not interrupt active train movement.
-- Switching modes does not interrupt retries for previously initiated physical dispatches.
-- Maintenance mode remains independent.
+- The default starting time is 12:00:00.
+- Setting 08:00:00 updates the authoritative current time.
+- The configured starting time becomes 08:00:00.
+- Running advances from the newly configured time.
+- Pausing and resuming preserves the current time.
+- Reset Clock returns to the configured starting time.
+- Reset System returns to the configured starting time.
+- Invalid time input does not change either value.
+- Older clock messages cannot overwrite a newer confirmed state.
+- Deliberate time jumps do not cause unintended physics progression.
 
-### Manual Dispatch Tests
+Update existing clock tests carefully to reflect intentional changes in operator behavior.
 
-Verify that:
-
-- A valid manual dispatch initiates the existing physical dispatch workflow.
-- Manual dispatch does not require a preexisting schedule.
-- Manual dispatch does not require another simulation clock tick.
-- Manual dispatch is rejected in Automatic Mode.
-- Valid station and non-station destinations are supported.
-- Valid dispatches work on the Blue, Red and Green lines.
-- Non-yard starting blocks are rejected.
-- Occupied starting blocks are rejected.
-- Closed starting blocks are rejected.
-- Unknown or stale starting block statuses are rejected.
-- Duplicate and invalid train IDs are rejected.
-- IDs reserved by queued schedules are rejected.
-- Unreachable destinations are rejected.
-- Invalid arrival times are rejected.
-- Infeasible arrival times never result in unsafe suggested speeds.
-- Repeated dispatch commands cannot create duplicate trains.
-- Existing dispatch acknowledgment and retry behavior is preserved.
-- Manually dispatched trains support active movement plan updates.
-
-### WPF ViewModel Tests
+### Reset coordination tests
 
 Verify that:
 
-- Correct tabs are available in each operating mode.
-- The manual dispatch form follows the selected CTC line.
-- Valid yard entry blocks are presented.
-- Available train IDs update correctly.
-- Station destinations include station names.
-- Invalid selections disable the dispatch command.
-- The route preview updates when relevant fields change.
-- The dispatch status accurately reflects the physical dispatch state.
-- Dispatched Trains and Active Movement Plan functionality remain available in both modes.
+- All required participants receive the reset request.
+- Completion is not reported until all required participants acknowledge.
+- A delayed acknowledgment does not permit an early resume.
+- A missing participant causes a controlled timeout.
+- Acknowledgments from older reset IDs are ignored.
+- Duplicate reset messages are idempotent.
+- New operational commands are blocked during reset.
+- A failed reset can be retried.
+- Old operational messages cannot affect a new simulation session.
 
-### Integration Tests
+### Integration tests
 
-Where practical, extend the existing integration test infrastructure to demonstrate:
+Add an end-to-end regression test using the existing integration test infrastructure.
 
-1. A manual dispatch initiates physical train placement through the real Track Controller communication path.
-2. A manually dispatched train moves through the system using normal speed and authority updates.
-3. CTC tracks its location through the existing occupancy inference mechanism.
-4. The train reaches its selected destination.
-5. Switching between operating modes while a train is moving does not interrupt its movement.
-6. Queued automatic departures remain suspended in Manual Mode and resume safely in Automatic Mode.
+The test should:
 
-Use existing production track layouts and integration test helpers.
+1. Load the production track layout.
+2. Set the starting time to 08:00:00.
+3. Dispatch Train 001.
+4. Allow the train to move across several blocks.
+5. Initiate a system reset while the train is operating.
+6. Wait for successful reset completion.
+7. Verify that no dispatched trains remain in CTC.
+8. Verify that no trains remain in Train Model.
+9. Verify that no tracked trains or occupied train footprints remain in Track Model.
+10. Verify that no previous movement requests or reservations remain in Track Controller.
+11. Verify that Train Controller has cleared the old train's runtime state.
+12. Verify that the clock is paused at 08:00:00 and 1x.
+13. Verify that the required starting block receives fresh, clear feedback.
+14. Dispatch Train 001 again.
+15. Resume simulation.
+16. Verify that the new train moves normally and can reach its destination.
 
-## 12. Build and Regression Verification
+Repeat the scenario using Automatic Mode and Manual Mode.
 
-Build the entire solution and run all relevant CTC Core and WPF tests.
+Also test reset while a train is awaiting placement, while multiple trains are operating, and while the simulation is running at 10x.
 
-Run relevant integration tests where the environment permits.
+Where physical Raspberry Pi testing cannot be performed automatically, provide explicit hardware verification instructions.
 
-Investigate any new failures introduced by this implementation.
+## 12. Scope and Architectural Constraints
 
-The repository has previously recorded unrelated integration test failures involving track signal configuration, authority continuity and fault behavior. Distinguish preexisting failures from regressions introduced by this task.
+Maintain the existing architecture and communication boundaries.
 
-Do not weaken safety assertions, alter unrelated track configuration, or remove tests merely to make the test suite pass.
+This is a system-wide lifecycle fix, so targeted changes outside the CTC are justified when required to achieve a reliable reset.
+
+However:
+
+- Do not perform unrelated subsystem refactoring.
+- Do not redesign the routing system.
+- Do not change train ID conventions.
+- Do not change the authority handoff architecture.
+- Do not weaken dispatch validation.
+- Do not bypass the Track Controller.
+- Do not implement throughput or unrelated failure-inference improvements.
+- Do not replace the existing simulation timing architecture.
+- Do not require application restarts as the normal reset mechanism.
+- Do not solve race conditions with arbitrary sleeps.
+- Do not remove or weaken failing tests.
+
+Reuse existing contracts, services, and architecture wherever possible.
 
 ## 13. Final Acceptance Criteria
 
-The implementation is complete when the following workflow is possible using the normal CTC interface:
+The user must be able to perform the following workflow repeatedly without restarting any application:
 
-1. Launch the integrated Train Control System.
-2. Select the Green Line.
-3. Switch the CTC to Manual Mode.
-4. Select an available train ID.
-5. Select a valid yard entry block.
-6. Select Edgebrook as the destination.
-7. Enter a requested arrival time.
-8. Review the calculated route.
-9. Press Dispatch Train.
-10. Observe the train being physically dispatched into the system.
-11. Observe occupancy, suggested speed, authority and movement authorization updates.
-12. Modify the train's active movement plan while it is operating.
-13. Switch back to Automatic Mode without interrupting the train.
-14. Load and run an existing automatic schedule.
-15. Verify that all trains continue to operate under the existing safety restrictions.
+1. Launch all production modules.
+2. Enter 08:00:00 in the CTC clock controls.
+3. Press Set Time.
+4. Verify that the simulation remains at 08:00:00 while paused.
+5. Dispatch a train manually or through an automatic schedule.
+6. Run the simulation.
+7. Observe normal train movement.
+8. Press Reset System.
+9. Confirm the reset.
+10. Observe reset progress and completion.
+11. Verify that the territory contains no trains.
+12. Verify that Dispatched Trains is empty.
+13. Verify that the Dispatch Queue and Schedule Builder are cleared.
+14. Verify that the clock has returned to 08:00:00, paused at 1x.
+15. Switch to Manual Mode.
+16. Select the same train ID previously dispatched.
+17. Dispatch it again from a valid yard entry.
+18. Press Run.
+19. Verify that the newly dispatched train operates normally.
 
-Also demonstrate that a manual dispatch onto an occupied or maintenance-closed starting block is safely rejected.
+Repeat this cycle at least three times.
 
-## 14. Completion Report
+The system must not become progressively less functional after repeated resets.
 
-After implementing the changes, provide a concise but thorough report covering:
+## 14. Build, Testing, and Completion Report
 
-- Summary of implemented functionality.
-- Files added and modified.
-- Architectural decisions.
-- How manual dispatch reuses the existing automatic dispatch infrastructure.
-- Operating mode transition behavior.
-- Safety restrictions and validation.
-- Updated CTC UI layout.
-- New automated tests.
+Implement the actual changes, not just an implementation plan.
+
+Build the entire solution and execute the relevant Core, WPF, clock, subsystem, and integration tests.
+
+Distinguish preexisting integration test failures from regressions introduced by this task.
+
+Provide a final report including:
+
+- Root cause of the stale Dispatched Trains UI.
+- Root cause of the simulation time persistence problem.
+- Any additional causes discovered.
+- Root causes of the inability to resume operation after reset.
+- Implemented reset coordination mechanism.
+- How pre-reset messages are prevented from affecting a new run.
+- Reset behavior of each subsystem.
+- Files added or modified.
+- Any shared contract changes.
 - Build and test results.
-- Any preexisting failures encountered.
-- Any remaining limitations or integration concerns.
-- Step-by-step instructions for manually testing the new functionality through the integrated system.
+- Remaining limitations.
+- Step-by-step instructions for manually verifying the complete reset and redispatch workflow.
 
-Implement the actual changes rather than only proposing an implementation plan.
+The primary success criterion is a genuinely clean, repeatable system reset that allows normal operation to begin again immediately after successful reset completion.

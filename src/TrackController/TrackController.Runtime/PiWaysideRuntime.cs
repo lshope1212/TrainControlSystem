@@ -27,6 +27,9 @@ public sealed class PiWaysideRuntime : IWaysideRuntime
 
     public WaysideSnapshotMessage LatestSnapshot { get; private set; }
 
+    /// <summary>True while a Pi session is established (its territory and PLC were accepted by the Pi).</summary>
+    public bool IsConnected => _protocol is not null;
+
     /// <summary>Configures the direct Pi or optional SSH-tunnel endpoint and the territory used for a new Pi session.</summary>
     public PiWaysideRuntime(string host, int port, WaysideConfigurationMessage configuration, string programName, string programSource, bool maintenanceMode = false)
     {

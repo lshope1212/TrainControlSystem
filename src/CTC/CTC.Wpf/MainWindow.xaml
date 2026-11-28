@@ -268,29 +268,77 @@
                         <TextBox Width="70"
                                  Margin="12,0,2,0"
                                  MinHeight="26"
-                                 ToolTip="Simulation time to set, as HH:mm:ss"
+                                 ToolTip="Simulation time to set, as HH:mm:ss. Set Time moves the clock there and makes it the start time that Reset Clock and Reset System return to."
                                  Text="{Binding EditedTime, UpdateSourceTrigger=PropertyChanged}"/>
 
                         <Button Content="Set Time"
+                                ToolTip="Move the clock to the entered time (speed and paused state are kept) and make it the configured start time"
                                 Command="{Binding SetSimulationTimeCommand}"/>
 
-                        <Button Content="Reset"
-                                ToolTip="Return the clock to its start time, paused, 1x"
+                        <Button Content="Reset Clock"
+                                ToolTip="Return only the clock to its configured start time, paused, 1x (trains and modules are not reset)"
                                 Command="{Binding ResetSimulationTimeCommand}"/>
 
                         <Button Content="Reset System"
-                                ToolTip="Reset the WHOLE system: clock and every module (all trains removed)"
+                                ToolTip="Reset the WHOLE system: every module returns to its startup state (all trains removed), then the clock returns to its start time, paused, 1x"
                                 Command="{Binding ResetSystemCommand}"/>
 
                     </StackPanel>
 
                     <TextBlock Text="{Binding ControlStatus}"
-                               Foreground="#9CA3AF"
+                               ToolTip="{Binding ControlStatus}"
                                FontSize="10"
                                Margin="0,3,0,0"
                                MaxWidth="560"
                                TextTrimming="CharacterEllipsis"
-                               HorizontalAlignment="Right"/>
+                               HorizontalAlignment="Right">
+                        <TextBlock.Style>
+                            <Style TargetType="TextBlock">
+                                <Setter Property="Foreground" Value="#9CA3AF"/>
+                                <Style.Triggers>
+                                    <DataTrigger Binding="{Binding ControlStatusKind}" Value="{x:Static vm:ClockStatusKind.Success}">
+                                        <Setter Property="Foreground" Value="#6EE7B7"/>
+                                    </DataTrigger>
+                                    <DataTrigger Binding="{Binding ControlStatusKind}" Value="{x:Static vm:ClockStatusKind.Warning}">
+                                        <Setter Property="Foreground" Value="#FCD34D"/>
+                                    </DataTrigger>
+                                    <DataTrigger Binding="{Binding ControlStatusKind}" Value="{x:Static vm:ClockStatusKind.Error}">
+                                        <Setter Property="Foreground" Value="#FCA5A5"/>
+                                    </DataTrigger>
+                                </Style.Triggers>
+                            </Style>
+                        </TextBlock.Style>
+                    </TextBlock>
+
+                    <!-- Whole-system reset progress and outcome, as the shared clock reports it. -->
+                    <TextBlock Text="{Binding SystemResetStatusDisplay}"
+                               ToolTip="{Binding SystemResetStatusDisplay}"
+                               FontSize="10"
+                               FontWeight="SemiBold"
+                               Margin="0,2,0,0"
+                               MaxWidth="560"
+                               TextTrimming="CharacterEllipsis"
+                               HorizontalAlignment="Right">
+                        <TextBlock.Style>
+                            <Style TargetType="TextBlock">
+                                <Setter Property="Foreground" Value="#9CA3AF"/>
+                                <Style.Triggers>
+                                    <DataTrigger Binding="{Binding SystemResetStatusDisplay}" Value="">
+                                        <Setter Property="Visibility" Value="Collapsed"/>
+                                    </DataTrigger>
+                                    <DataTrigger Binding="{Binding SystemResetStatusKind}" Value="{x:Static vm:ClockStatusKind.Success}">
+                                        <Setter Property="Foreground" Value="#6EE7B7"/>
+                                    </DataTrigger>
+                                    <DataTrigger Binding="{Binding SystemResetStatusKind}" Value="{x:Static vm:ClockStatusKind.Warning}">
+                                        <Setter Property="Foreground" Value="#FCD34D"/>
+                                    </DataTrigger>
+                                    <DataTrigger Binding="{Binding SystemResetStatusKind}" Value="{x:Static vm:ClockStatusKind.Error}">
+                                        <Setter Property="Foreground" Value="#FCA5A5"/>
+                                    </DataTrigger>
+                                </Style.Triggers>
+                            </Style>
+                        </TextBlock.Style>
+                    </TextBlock>
 
                 </StackPanel>
 
@@ -303,9 +351,10 @@
                                FontSize="10"
                                HorizontalAlignment="Right">
                         <TextBlock.Text>
-                            <MultiBinding StringFormat="System Time · {0} · {1}">
+                            <MultiBinding StringFormat="System Time · {0} · {1} · {2}">
                                 <Binding Path="Clock.ClockStatusDisplay"/>
                                 <Binding Path="Clock.SimulationSpeedDisplay"/>
+                                <Binding Path="Clock.StartTimeDisplay"/>
                             </MultiBinding>
                         </TextBlock.Text>
                     </TextBlock>
@@ -868,7 +917,8 @@
                                    Margin="0,0,8,0"/>
 
                         <StackPanel Grid.Column="1"
-                                    Orientation="Horizontal">
+                                    Orientation="Horizontal"
+                                    IsEnabled="{Binding AreOperationsAvailable}">
 
                             <RadioButton Content="Automatic"
                                          GroupName="CtcOperatingMode"

@@ -52,6 +52,10 @@ public sealed class ManualDispatchViewModel : ViewModelBase
     private string _dispatchStatus = "No train dispatched manually yet.";
     private ManualDispatchStatusKind _dispatchStatusKind = ManualDispatchStatusKind.Info;
     private string? _dispatchWarning;
+    private bool _isSuspendedByReset;
+
+    // Increased by Reset: a dispatch begun before a reset must not report into the reset form.
+    private int _resetGeneration;
 
     public ManualDispatchViewModel(ICTCService ctc)
     {
@@ -224,8 +228,53 @@ public sealed class ManualDispatchViewModel : ViewModelBase
         }
     }
 
-    /// <summary>Every field is filled in and valid by CTC's current state, and no dispatch is in flight.</summary>
-    public bool CanDispatch => !IsDispatching && IsValid;
+    /// <summary>Every field is filled in and valid by CTC's current state, no dispatch is in flight and no reset suspends dispatching.</summary>
+    public bool CanDispatch => !IsDispatching && IsValid && !IsSuspendedByReset;
+
+    /// <summary>
+    /// True while a system reset is requested or in progress (or the last one failed). Set by
+    /// <see cref="MainWindowViewModel"/>; CTC.Core refuses such a dispatch anyway.
+    /// </summary>
+    public bool IsSuspendedByReset
+    {
+        get => _isSuspendedByReset;
+        set
+        {
+            if (SetProperty(ref _isSuspendedByReset, value))
+            {
+                OnPropertyChanged(nameof(CanDispatch));
+                CommandManager.InvalidateRequerySuggested();
+            }
+        }
+    }
+
+    /// <summary>
+    /// Whole-system reset: the form forgets the previous run (tracked train, progress, warnings, route
+    /// preview, chosen destination and arrival) and re-reads the now free train IDs. The line and its
+    /// yard entries are kept.
+    /// </summary>
+    public void Reset()
+    {
+        _resetGeneration++;
+        _trackedTrainId = null;
+        _dispatchWarning = null;
+        _isRebuilding = true;
+        try
+        {
+            SelectedTrainId = null;
+            SelectedDestinationBlockId = null;
+            SelectedStartBlockId = StartBlocks.Count == 1 ? StartBlocks[0].BlockId : null;
+        }
+        finally
+        {
+            _isRebuilding = false;
+        }
+
+        _requestedArrivalTimeText = string.Empty;
+        OnPropertyChanged(nameof(RequestedArrivalTimeText));
+        SetStatus("System reset: no train dispatched manually in this run yet.", ManualDispatchStatusKind.Info);
+        Refresh();
+    }
 
     public ICommand DispatchTrainCommand { get; }
 
@@ -243,6 +292,7 @@ public sealed class ManualDispatchViewModel : ViewModelBase
             case CtcStateChangeKind.Schedule:
             case CtcStateChangeKind.DispatchQueue:
             case CtcStateChangeKind.TrainDispatched:
+            case CtcStateChangeKind.SystemReset:
                 RebuildTrainIds();
                 UpdatePreview();
                 break;
@@ -262,6 +312,7 @@ public sealed class ManualDispatchViewModel : ViewModelBase
             case CtcStateChangeKind.MaintenanceRequest:
             case CtcStateChangeKind.RequestAcknowledged:
             case CtcStateChangeKind.OperatingMode:
+            case CtcStateChangeKind.SystemResetStatus:
                 UpdatePreview();
                 break;
         }
@@ -288,6 +339,7 @@ public sealed class ManualDispatchViewModel : ViewModelBase
 
         string trainName = TrainIds.DisplayName(request.TrainId);
         string? previouslyTracked = _trackedTrainId;
+        int generation = _resetGeneration;
         IsDispatching = true;
         _dispatchWarning = null;
         _trackedTrainId = request.TrainId;
@@ -296,14 +348,22 @@ public sealed class ManualDispatchViewModel : ViewModelBase
         try
         {
             // CTC revalidates the mode, train ID, start block, destination, clock, arrival and route right now.
-            _dispatchWarning = await _ctc.DispatchTrainManuallyAsync(request);
-            UpdateTrackedTrainStatus();
+            var warning = await _ctc.DispatchTrainManuallyAsync(request);
+            if (generation == _resetGeneration)
+            {
+                _dispatchWarning = warning;
+                UpdateTrackedTrainStatus();
+            }
         }
         catch (Exception ex)
         {
-            // Nothing was dispatched. Everything is caught because this runs from an async void command.
-            _trackedTrainId = previouslyTracked;
-            SetStatus($"Dispatch rejected: {ex.Message}", ManualDispatchStatusKind.Error);
+            // Nothing was dispatched (or a system reset removed it). Everything is caught because this runs
+            // from an async void command; a reset meanwhile already reset the form, so it is left as it is.
+            if (generation == _resetGeneration)
+            {
+                _trackedTrainId = previouslyTracked;
+                SetStatus($"Dispatch rejected: {ex.Message}", ManualDispatchStatusKind.Error);
+            }
         }
         finally
         {

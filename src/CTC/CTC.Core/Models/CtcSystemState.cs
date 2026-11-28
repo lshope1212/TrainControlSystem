@@ -36,6 +36,12 @@ public class CtcSystemState
     /// </summary>
     public CtcOperatingMode OperatingMode { get; set; } = CtcOperatingMode.Automatic;
 
+    /// <summary>
+    /// The coordinated whole-system reset as CTC knows it: while one is in progress (or the last one
+    /// failed) operations are refused; after one, blocks stay Unknown until fresh track feedback arrives.
+    /// </summary>
+    public CtcSystemResetState SystemReset { get; } = new CtcSystemResetState();
+
     public CtcLineState? FindLine(string lineId) => Lines.FirstOrDefault(line => line.LineId == lineId);
 
     /// <summary>

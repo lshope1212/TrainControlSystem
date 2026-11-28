@@ -130,6 +130,22 @@ public enum CtcStateChangeKind
     /// <see cref="CtcStateChangedEventArgs.Message"/> describes what the new mode does.
     /// </summary>
     OperatingMode,
+
+    /// <summary>
+    /// CTC's operational state was reset as a whole (whole-system reset): every dispatched, awaiting and
+    /// scheduled train, the dispatch queue, movement and dispatch requests, pending maintenance and switch
+    /// requests, ticket sales and live block status were cleared, and the mode is Automatic again. The
+    /// track layout was kept. Raised once, after the whole reset was applied: rebuild every train-, queue-
+    /// and block-related view instead of relying on individual notifications.
+    /// </summary>
+    SystemReset,
+
+    /// <summary>
+    /// The coordinated whole-system reset moved on (<see cref="CtcSystemState.SystemReset"/>): started,
+    /// waiting for another module, completed, failed, or fresh track feedback arrived after it.
+    /// <see cref="CtcStateChangedEventArgs.Message"/> describes it.
+    /// </summary>
+    SystemResetStatus,
 }
 
 /// <summary>

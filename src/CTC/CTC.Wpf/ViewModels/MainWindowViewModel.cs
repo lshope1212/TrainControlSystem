@@ -62,14 +62,91 @@ public class MainWindowViewModel : ViewModelBase
         RebuildDispatchedTrains();
         _ctc.StateChanged += OnCtcStateChanged;
 
-        // Whether a current "now" exists changes what a manual dispatch may do.
+        // Whether a current "now" exists changes what a manual dispatch may do; a reset the dispatcher
+        // just requested suspends dispatching before the clock even reports it.
         Clock.PropertyChanged += (_, e) =>
         {
             if (e.PropertyName == nameof(SimulationClockViewModel.IsClockConnected))
             {
                 ManualDispatch.Refresh();
             }
+            else if (e.PropertyName == nameof(SimulationClockViewModel.IsSystemResetBusy))
+            {
+                RefreshResetAvailability();
+            }
         };
+        RefreshResetAvailability();
+    }
+
+    /// <summary>
+    /// False while a system reset is requested or in progress, or after one failed: dispatching, schedule
+    /// queueing, plan edits, mode changes and track commands are unavailable then.
+    /// </summary>
+    public bool AreOperationsAvailable => !_ctc.State.SystemReset.BlocksOperations && !Clock.IsSystemResetBusy;
+
+    /// <summary>Why operations are unavailable (shown in the operations area); empty when they are available.</summary>
+    public string OperationsSuspendedReason =>
+        AreOperationsAvailable ? string.Empty
+        : _ctc.State.SystemReset.BlockingReason ?? "A system reset was requested; operations resume once it completes.";
+
+    private void RefreshResetAvailability()
+    {
+        bool suspended = !AreOperationsAvailable;
+        ManualDispatch.IsSuspendedByReset = suspended;
+        ScheduleBuilder.IsSuspendedByReset = suspended;
+        Clock.SetAwaitingFreshTrackFeedback(_ctc.State.SystemReset.IsAwaitingFreshTrackFeedback);
+        OnPropertyChanged(nameof(AreOperationsAvailable));
+        OnPropertyChanged(nameof(OperationsSuspendedReason));
+        OnPropertyChanged(nameof(OperatingModeDescription));
+        CommandManager.InvalidateRequerySuggested();
+    }
+
+    /// <summary>
+    /// The whole-system reset cleared CTC's operational state: every view of trains, the queue, the
+    /// schedule template, manual dispatch, maintenance and blocks returns to its startup state (the track
+    /// layout and line selection are kept).
+    /// </summary>
+    private void ApplySystemReset(string? message)
+    {
+        // The selection and every edit of a removed train go with it.
+        _selectedDispatchedTrain = null;
+        _selectedStop = null;
+        OnPropertyChanged(nameof(SelectedDispatchedTrain));
+        OnPropertyChanged(nameof(HasSelectedDispatchedTrain));
+        OnPropertyChanged(nameof(SelectedStop));
+        OnPropertyChanged(nameof(EditedStopLabel));
+        RebuildDispatchedTrains();
+        RebuildDispatchQueue();
+
+        _isLoadingEditedPlan = true;
+        try
+        {
+            EditedDestinationBlockId = null;
+            EditedArrivalTime = string.Empty;
+            EditedDwellTime = string.Empty;
+        }
+        finally
+        {
+            _isLoadingEditedPlan = false;
+        }
+
+        // Blocks keep their adapters (the layout is unchanged) but every live status was cleared.
+        foreach (var block in Blocks)
+        {
+            block.Refresh();
+        }
+
+        OnPropertyChanged(nameof(OccupiedBlockCount));
+        IsMaintenanceMode = false;
+        RefreshTicketSales();
+        ScheduleBuilder.Reset();
+        ManualDispatch.Reset();
+
+        // Automatic Mode, on its Schedule Builder tab.
+        _selectedOperationsTab = OperationsTab.ScheduleBuilder;
+        OnOperatingModeChanged();
+        MarkTerritoryUpdated();
+        CommunicationStatus = message ?? "System reset: CTC returned to its startup operating state.";
     }
 
     /// <summary>Manual Dispatch tab, scoped to <see cref="SelectedLine"/>; offered in Manual Mode.</summary>
@@ -106,7 +183,9 @@ public class MainWindowViewModel : ViewModelBase
     }
 
     /// <summary>One-line explanation of the active mode, shown beside the selector.</summary>
-    public string OperatingModeDescription => IsManualMode
+    public string OperatingModeDescription => !AreOperationsAvailable
+        ? $"Operations suspended: {OperationsSuspendedReason}"
+        : IsManualMode
         ? $"Manual Mode: dispatch individual trains immediately. Scheduled departures are suspended ({QueuedTrainCountAllLines} queued train(s) kept); trains already dispatched continue normally."
         : "Automatic Mode: queued schedules are dispatched when System Time reaches each train's departure time.";
 
@@ -431,6 +510,7 @@ public class MainWindowViewModel : ViewModelBase
     // confirmation; Close and Reopen are both disabled then, so no contradictory request is sent.
     private bool CanCloseSelectedBlock() =>
         IsMaintenanceMode
+        && AreOperationsAvailable
         && SelectedBlock is not null
         && SelectedBlock.MaintenanceState == MaintenanceState.Open
         && SelectedBlock.RequestedMaintenanceState != MaintenanceState.Closed;
@@ -467,6 +547,7 @@ public class MainWindowViewModel : ViewModelBase
 
     private bool CanReopenSelectedBlock() =>
         IsMaintenanceMode
+        && AreOperationsAvailable
         && SelectedBlock is not null
         && SelectedBlock.MaintenanceState == MaintenanceState.Closed
         && SelectedBlock.RequestedMaintenanceState != MaintenanceState.Open;
@@ -505,6 +586,7 @@ public class MainWindowViewModel : ViewModelBase
     // Unknown means CTC has no reported position to toggle from, so nothing is requested.
     private bool CanToggleSelectedBlockSwitch() =>
         IsMaintenanceMode
+        && AreOperationsAvailable
         && SelectedBlock is not null
         && SelectedBlock.HasSwitch
         && SelectedBlock.SwitchPosition != SwitchPosition.Unknown;
@@ -540,6 +622,7 @@ public class MainWindowViewModel : ViewModelBase
     // than a silently disabled button.
     private bool CanApplyTrainPlan() =>
         SelectedDispatchedTrain is not null
+        && AreOperationsAvailable
         && !string.IsNullOrWhiteSpace(EditedDestinationBlockId);
 
     private async Task ApplyTrainPlanAsync()
@@ -767,6 +850,16 @@ public class MainWindowViewModel : ViewModelBase
 
             case CtcStateChangeKind.TrainLocationAmbiguous:
                 CommunicationStatus = $"Warning: {e.Message}";
+                break;
+
+            case CtcStateChangeKind.SystemReset:
+                ApplySystemReset(e.Message);
+                RefreshResetAvailability();
+                break;
+
+            case CtcStateChangeKind.SystemResetStatus:
+                RefreshResetAvailability();
+                CommunicationStatus = e.Message ?? CommunicationStatus;
                 break;
         }
 

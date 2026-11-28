@@ -71,15 +71,31 @@ public class ClockStateMessage
 /// runtime state and buffered messages, then replies <see cref="ResetDoneMessage"/>.
 /// The host restarts from tick 1 only after every participant has replied.
 /// </summary>
+/// <remarks>
+/// <see cref="ResetId"/> is unique and increases with every reset. A participant handles a repeated
+/// delivery of the same ID once (it only confirms again) and ignores an ID older than one it already
+/// handled, so a delayed reset can never wipe out a newer simulation run.
+/// </remarks>
 public class ResetMessage
 {
     public long ResetId { get; set; }
 }
 
-/// <summary>Direction: participant → clock host.</summary>
+/// <summary>
+/// Direction: participant → clock host. Sent only once the participant's reset has actually
+/// COMPLETED (state cleared, outbound queues of the previous run drained or discarded), never on
+/// mere receipt of the <see cref="ResetMessage"/>.
+/// </summary>
 public class ResetDoneMessage
 {
     public long ResetId { get; set; }
 
+    /// <summary>The participant's inbound pipe name (e.g. "TrainControl.TrackModel").</summary>
     public string Participant { get; set; } = string.Empty;
+
+    /// <summary>False when the participant could not complete its reset (see <see cref="Detail"/>).</summary>
+    public bool Succeeded { get; set; } = true;
+
+    /// <summary>Readable detail, e.g. which Raspberry Pi territory did not come back.</summary>
+    public string Detail { get; set; } = string.Empty;
 }

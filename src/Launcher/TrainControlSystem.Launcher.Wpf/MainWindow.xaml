@@ -50,6 +50,7 @@
                 <RowDefinition Height="Auto" />
                 <RowDefinition Height="Auto" />
                 <RowDefinition Height="Auto" />
+                <RowDefinition Height="Auto" />
             </Grid.RowDefinitions>
 
             <TextBlock Grid.Row="0" Grid.Column="0" Text="System Time:" Margin="0,0,0,6" />
@@ -63,6 +64,9 @@
 
             <TextBlock Grid.Row="3" Grid.Column="0" Text="Delivered to:" Margin="0,0,0,6" />
             <TextBlock Grid.Row="3" Grid.Column="1" Text="{Binding ClockDelivery}" TextWrapping="Wrap" Margin="0,0,0,6" />
+
+            <TextBlock Grid.Row="4" Grid.Column="0" Text="Start Time:" Margin="0,0,0,6" />
+            <TextBlock Grid.Row="4" Grid.Column="1" Text="{Binding StartTimeDisplay}" Margin="0,0,0,6" />
         </Grid>
 
         <TextBlock Text="{Binding ClockNotice}" Margin="0,4,0,0" TextWrapping="Wrap" Foreground="Gray" />

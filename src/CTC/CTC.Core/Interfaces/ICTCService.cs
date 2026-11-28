@@ -11,11 +11,32 @@ namespace CTC.Core.Interfaces;
 public interface ICTCService
 {
     /// <summary>
-    /// Whole-system reset: back to the startup state. Removes every dispatched train, the dispatch
-    /// queue and the loaded schedule, and pending maintenance/switch requests; keeps the track layout
-    /// (live block status is refreshed by the Track Controller).
+    /// Whole-system reset, local part: back to the startup operating state. Removes every dispatched
+    /// train (on the track or awaiting placement), the dispatch queue and the loaded schedule, every
+    /// movement and dispatch request, pending maintenance/switch requests and ticket sales; returns to
+    /// Automatic Mode; marks every block Unknown until fresh Track Controller feedback arrives; keeps the
+    /// track layout. Operations still running from before the reset are cancelled and can no longer
+    /// change CTC's state. Raises <see cref="CtcStateChangeKind.SystemReset"/> once.
     /// </summary>
     void ResetOperations() { } // default: no-op, so test doubles need not implement it
+
+    /// <summary>
+    /// <see cref="ResetOperations"/>, then waits (bounded) until every operation started before the reset
+    /// has stopped, so nothing it sends can reach another module after this returns.
+    /// </summary>
+    /// <param name="resetId">The coordinated reset this belongs to (its ResetMessage), if any.</param>
+    Task ResetOperationsAsync(long? resetId = null, CancellationToken cancellationToken = default)
+    {
+        ResetOperations();
+        return Task.CompletedTask;
+    }
+
+    /// <summary>
+    /// Applies the shared clock's report of the coordinated whole-system reset (carried on every clock
+    /// update; repeated reports change nothing). While it is in progress, or after it failed, operations
+    /// are refused; once it completed they are allowed again.
+    /// </summary>
+    void ApplySystemResetStatus(SystemResetStatus status) { } // default: no-op, so test doubles need not implement it
 
     CtcSystemState State { get; }
 
@@ -104,7 +125,7 @@ public interface ICTCService
 
     /// <summary>
     /// How trains are started (<see cref="CtcSystemState.OperatingMode"/>). <see cref="CtcOperatingMode.Automatic"/>
-    /// at start-up; a whole-system reset (<see cref="ResetOperations"/>) keeps the dispatcher's choice.
+    /// at start-up, and again after a whole-system reset (<see cref="ResetOperations"/>).
     /// </summary>
     CtcOperatingMode OperatingMode { get; }
 

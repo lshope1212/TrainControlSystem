@@ -73,6 +73,10 @@ public sealed class CtcLinkSupervisor
                         _ctc.RefreshBlockStatusFreshness();
                         await _ctc.SynchronizeMovementRequestsAsync(cancellationToken);
                     }
+                    catch (OperationCanceledException) when (!cancellationToken.IsCancellationRequested)
+                    {
+                        // A system reset cancelled this pass's sends; the next tick runs in the new run.
+                    }
                     catch (Exception ex) when (ex is not OperationCanceledException)
                     {
                         StatusReported?.Invoke(this, $"Link housekeeping failed: {ex.Message}");

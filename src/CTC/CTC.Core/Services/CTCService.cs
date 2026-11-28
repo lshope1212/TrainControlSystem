@@ -62,11 +62,20 @@ public class CTCService : ICTCService
     private readonly MovementRequestCoordinator _movements;
     private readonly TrainDispatchCoordinator _dispatches;
 
-    // Trains whose next movement is being started right now (see AdvanceMovementPlansAsync).
-    private readonly HashSet<string> _movementsInFlight = new HashSet<string>();
+    // Trains whose next movement is being started right now (see AdvanceMovementPlansAsync). Replaced, not
+    // cleared, by a system reset: an operation from before the reset removes its entry from the set it
+    // added it to, so it can never release a reservation held by a new train that reuses the train ID.
+    private HashSet<string> _movementsInFlight = new HashSet<string>();
 
-    // Train IDs of manual dispatches being made right now (see DispatchTrainManuallyAsync).
-    private readonly HashSet<string> _manualDispatchesInFlight = new HashSet<string>(StringComparer.Ordinal);
+    // Train IDs of manual dispatches being made right now (see DispatchTrainManuallyAsync); replaced by a reset as above.
+    private HashSet<string> _manualDispatchesInFlight = new HashSet<string>(StringComparer.Ordinal);
+
+    // The current simulation run. Every asynchronous operation runs under it (see BeginOperation); a system
+    // reset cancels it and starts a new one, so nothing begun before the reset can change the new run.
+    private OperationRun _run = new OperationRun();
+
+    /// <summary>How long a reset waits for operations begun before it to stop.</summary>
+    public static readonly TimeSpan ResetDrainTimeout = TimeSpan.FromSeconds(5);
 
     public CTCService(IMessageSender messageSender)
         : this(messageSender, null)
@@ -90,28 +99,198 @@ public class CTCService : ICTCService
     public CtcSystemState State { get; } = new CtcSystemState();
 
     /// <inheritdoc />
-    public void ResetOperations()
+    public void ResetOperations() => ResetCore(resetId: null);
+
+    /// <inheritdoc />
+    public async Task ResetOperationsAsync(long? resetId = null, CancellationToken cancellationToken = default)
     {
+        var previous = ResetCore(resetId);
+        try
+        {
+            // Operations begun before the reset were cancelled; wait until each one has unwound, so none
+            // of their sends can reach the Track Controller after CTC confirms its reset.
+            await previous.Drained.WaitAsync(ResetDrainTimeout, cancellationToken);
+        }
+        catch (TimeoutException)
+        {
+            // They are cancelled and isolated from the new run anyway; only their unwinding is late.
+            OnStateChanged(CtcStateChangeKind.SystemResetStatus, message: "System reset: an operation from before the reset is still unwinding; it was cancelled and can no longer change CTC's state.");
+        }
+    }
+
+    /// <summary>
+    /// The local reset. Returns the run it ended, whose <see cref="OperationRun.Drained"/> completes once
+    /// every operation begun in it has stopped.
+    /// </summary>
+    private OperationRun ResetCore(long? resetId)
+    {
+        var previous = EndRun();
+        int trains = State.DispatchedTrains.Count;
+        int queued = State.DispatchQueue.Count;
+
+        // The trains (on the track and awaiting placement) take their movement requests, prepared
+        // successors, pending cancellations, dispatch and route update requests and location history with them.
         State.DispatchedTrains.Clear();
         State.DispatchQueue.Clear();
         State.ScheduledTrains.Clear();
-        _movementsInFlight.Clear();
+        State.OperatingMode = CtcOperatingMode.Automatic;
+
         foreach (var line in State.Lines)
         {
             line.TicketSalesPerHour = 0;
             line.StationTicketSalesPerHour.Clear();
             foreach (var block in line.Blocks)
             {
-                block.PendingMaintenanceRequestId = string.Empty;
-                block.PendingSwitchRequestId = string.Empty;
-                block.RequestedMaintenanceState = block.ConfirmedMaintenanceState;
+                ResetLiveStatus(block);
             }
         }
 
-        OnStateChanged(CtcStateChangeKind.Schedule, message: "System reset: schedule cleared.");
-        OnStateChanged(CtcStateChangeKind.DispatchQueue, message: "System reset: dispatch queue cleared.");
-        OnStateChanged(CtcStateChangeKind.TicketSales);
-        OnStateChanged(CtcStateChangeKind.BlockStatus, message: "System reset: all trains removed.");
+        // Every block stays Unknown, hence unsafe for a dispatch, until the Track Controller reports the reset track.
+        State.SystemReset.IsAwaitingFreshTrackFeedback = true;
+        if (resetId is { } id)
+        {
+            State.SystemReset.LocalResetId = id;
+        }
+
+        OnStateChanged(
+            CtcStateChangeKind.SystemReset,
+            message: $"System reset: CTC removed {trains} dispatched train(s) and {queued} queued train(s), the schedule and every pending request; Automatic Mode. Waiting for fresh track feedback.");
+        return previous;
+    }
+
+    /// <summary>
+    /// Ends the current run and starts a new one. The new run and new in-flight sets are installed FIRST and
+    /// the old run cancelled after: any code of an old operation that runs from here on (even synchronously,
+    /// inside Cancel) only sees its own, cancelled run.
+    /// </summary>
+    private OperationRun EndRun()
+    {
+        var previous = _run;
+        _run = new OperationRun();
+        _movementsInFlight = new HashSet<string>();
+        _manualDispatchesInFlight = new HashSet<string>(StringComparer.Ordinal);
+        previous.Cancel();
+        return previous;
+    }
+
+    /// <summary>
+    /// Back to "nothing known": the block's live wayside status, its occupancy history and CTC's pending
+    /// requests for it. Not "clear": CTC never assumes the track is empty just because it was reset.
+    /// </summary>
+    private static void ResetLiveStatus(CtcBlockState block)
+    {
+        block.Occupancy = OccupancyState.Unknown;
+        block.LastDefiniteOccupancy = null;
+        block.Signal = SignalState.Unknown;
+        block.Switch = SwitchPosition.Unknown;
+        block.Crossing = CrossingState.Unknown;
+        block.StatusReportedAtUtc = null;
+        block.LiveStatusReceivedAtUtc = null;
+        block.IsStatusStale = false;
+
+        // The Track Controller restarts every territory with no maintenance closure.
+        block.ConfirmedMaintenanceState = MaintenanceState.Open;
+        block.RequestedMaintenanceState = MaintenanceState.Open;
+        block.PendingMaintenanceRequestId = string.Empty;
+        block.PendingSwitchRequestId = string.Empty;
+    }
+
+    /// <inheritdoc />
+    public void ApplySystemResetStatus(SystemResetStatus status)
+    {
+        ArgumentNullException.ThrowIfNull(status);
+        var reset = State.SystemReset;
+
+        // Every clock update repeats the latest report; an older reset's report never applies.
+        if (reset.ResetId is { } known && status.ResetId < known)
+        {
+            return;
+        }
+
+        bool sameReset = reset.ResetId == status.ResetId;
+        switch (status.Stage)
+        {
+            case SystemResetStage.InProgress:
+                if (sameReset && reset.Phase == CtcSystemResetPhase.InProgress)
+                {
+                    // Progress within the same reset: only the module being waited for changes.
+                    if (reset.Participant != status.Participant || reset.Detail != status.Detail)
+                    {
+                        reset.Participant = status.Participant;
+                        reset.Detail = status.Detail;
+                        OnStateChanged(CtcStateChangeKind.SystemResetStatus, message: $"System reset in progress: {status.Detail}");
+                    }
+
+                    return;
+                }
+
+                if (sameReset)
+                {
+                    return; // CTC already saw this reset finish; a late "in progress" changes nothing
+                }
+
+                reset.ResetId = status.ResetId;
+                reset.Phase = CtcSystemResetPhase.InProgress;
+                reset.Participant = status.Participant;
+                reset.Detail = status.Detail;
+
+                // Operations stop now: whatever is in flight is cancelled and can no longer change CTC's
+                // state; the state itself is cleared when CTC's own ResetMessage arrives.
+                EndRun();
+                OnStateChanged(CtcStateChangeKind.SystemResetStatus, message: $"System reset in progress: {status.Detail} Dispatching is suspended.");
+                return;
+
+            case SystemResetStage.Completed:
+                if (sameReset && reset.Phase == CtcSystemResetPhase.None)
+                {
+                    return; // a repeated report of a completion already applied
+                }
+
+                // CTC started after that reset had already finished: there is nothing to resume.
+                bool wasTracking = sameReset || reset.Phase != CtcSystemResetPhase.None;
+                reset.ResetId = status.ResetId;
+                reset.Phase = CtcSystemResetPhase.None;
+                reset.Participant = string.Empty;
+                reset.Detail = status.Detail;
+                if (wasTracking)
+                {
+                    OnStateChanged(
+                        CtcStateChangeKind.SystemResetStatus,
+                        message: reset.IsAwaitingFreshTrackFeedback
+                            ? "System reset complete. Waiting for fresh track feedback from the Track Controller before any block is available."
+                            : "System reset complete.");
+                }
+
+                return;
+
+            case SystemResetStage.Failed:
+                if (sameReset && reset.Phase == CtcSystemResetPhase.Failed)
+                {
+                    return;
+                }
+
+                reset.ResetId = status.ResetId;
+                reset.Phase = CtcSystemResetPhase.Failed;
+                reset.Participant = status.Participant;
+                reset.Detail = status.Detail;
+                OnStateChanged(CtcStateChangeKind.SystemResetStatus, message: $"System reset FAILED: {status.Detail} Dispatching stays suspended; press Reset System to retry.");
+                return;
+        }
+    }
+
+    /// <summary>
+    /// Starts an asynchronous operation in the current run: its token is cancelled by a system reset, and
+    /// <see cref="OperationScope.IsStale"/> tells it, after any await, that a reset happened meanwhile.
+    /// </summary>
+    private OperationScope BeginOperation(CancellationToken cancellationToken) => _run.Enter(cancellationToken);
+
+    /// <exception cref="InvalidOperationException">A system reset is in progress or the last one failed.</exception>
+    private void ThrowIfResetBlocksOperations()
+    {
+        if (State.SystemReset.BlockingReason is { } reason)
+        {
+            throw new InvalidOperationException(reason);
+        }
     }
 
     public event EventHandler<CtcStateChangedEventArgs>? StateChanged;
@@ -166,10 +345,23 @@ public class CTCService : ICTCService
 
         CtcBlockState block = GetBlock(message.BlockId);
 
+        // While the modules are being reset every report describes a track that is about to be (or was
+        // just) reset: none is applied, so the blocks stay Unknown until the reset track is reported.
+        if (State.SystemReset.Phase == CtcSystemResetPhase.InProgress)
+        {
+            return;
+        }
+
         bool isLive = message.ReportedAtUtc is not null;
         if (isLive && block.StatusReportedAtUtc is { } applied && message.ReportedAtUtc < applied)
         {
             return;
+        }
+
+        if (State.SystemReset.IsAwaitingFreshTrackFeedback)
+        {
+            State.SystemReset.IsAwaitingFreshTrackFeedback = false;
+            OnStateChanged(CtcStateChangeKind.SystemResetStatus, message: "Fresh track feedback received from the Track Controller; the territory shows the actual track again.");
         }
 
         // Captured first: only a change INTO Occupied can move a train, never a repeated snapshot. A block
@@ -364,9 +556,15 @@ public class CTCService : ICTCService
     /// </summary>
     public async Task SynchronizeMovementRequestsAsync(CancellationToken cancellationToken = default)
     {
-        await _dispatches.SynchronizeAsync(State, cancellationToken);
-        await ContinueIntoNextSegmentsAsync(cancellationToken);
-        await _movements.SynchronizeAsync(State, cancellationToken);
+        if (State.SystemReset.Phase == CtcSystemResetPhase.InProgress)
+        {
+            return; // nothing is renewed or sent while the modules are being reset
+        }
+
+        using var operation = BeginOperation(cancellationToken);
+        await _dispatches.SynchronizeAsync(State, operation.Token);
+        await ContinueIntoNextSegmentsAsync(operation);
+        await _movements.SynchronizeAsync(State, operation.Token);
     }
 
     /// <summary>
@@ -390,15 +588,18 @@ public class CTCService : ICTCService
     /// current segment in place and is retried on the next pass.
     /// </para>
     /// </remarks>
-    private async Task ContinueIntoNextSegmentsAsync(CancellationToken cancellationToken)
+    private async Task ContinueIntoNextSegmentsAsync(OperationScope operation)
     {
+        var cancellationToken = operation.Token;
+        var movementsInFlight = _movementsInFlight;
         foreach (var train in State.DispatchedTrains.ToList())
         {
+            cancellationToken.ThrowIfCancellationRequested();
             if (train.AuthorityLimitRouteIndex >= train.MovementEndRouteIndex
                 || train.Phase != TrainMovementPhase.EnRoute
                 || !MovementRequestPlanner.IsEligible(train, train.Phase)
                 || State.FindLine(train.LineId) is not { } line
-                || _movementsInFlight.Contains(train.TrainId))
+                || movementsInFlight.Contains(train.TrainId))
             {
                 continue;
             }
@@ -442,7 +643,7 @@ public class CTCService : ICTCService
                 continue;
             }
 
-            _movementsInFlight.Add(train.TrainId);
+            movementsInFlight.Add(train.TrainId);
             try
             {
                 // Committed first so a pass that runs while this one awaits plans the same request; rolled back
@@ -457,6 +658,8 @@ public class CTCService : ICTCService
                     train.AuthorityLimitRouteIndex = limit;
                     throw;
                 }
+
+                operation.ThrowIfStale();
 
                 train.NextSegmentWaitReason = string.Empty;
                 train.SuggestedAuthorityMeters = request.AuthorityMeters;
@@ -476,7 +679,7 @@ public class CTCService : ICTCService
             }
             finally
             {
-                _movementsInFlight.Remove(train.TrainId);
+                movementsInFlight.Remove(train.TrainId);
             }
         }
     }
@@ -557,6 +760,15 @@ public class CTCService : ICTCService
         State.SystemTimeReceivedAtUtc = _clock.GetUtcNow();
         OnStateChanged(CtcStateChangeKind.SystemTime);
 
+        // During a system reset (or after a failed one) no train is released and no movement starts.
+        if (State.SystemReset.BlocksOperations)
+        {
+            return;
+        }
+
+        using var operation = BeginOperation(cancellationToken);
+        cancellationToken = operation.Token;
+
         // Claim every due entry up front so a dispatch pass started while this one is
         // awaiting a send (another time update, re-entrant on the UI thread) cannot release them again.
         // Manual Mode suspends scheduled releases: the queue is kept as it is, and entries that become
@@ -593,7 +805,7 @@ public class CTCService : ICTCService
         // Released trains' physical dispatches go out now; failures are recorded and retried, never thrown.
         await _dispatches.SynchronizeAsync(State, cancellationToken);
 
-        await AdvanceMovementPlansAsync(cancellationToken);
+        await AdvanceMovementPlansAsync(operation);
     }
 
     /// <summary>
@@ -603,12 +815,16 @@ public class CTCService : ICTCService
     /// the unchanged active route). A failed send leaves the train ready and is retried on the next
     /// SystemTime update; other trains are still processed.
     /// </summary>
-    private async Task AdvanceMovementPlansAsync(CancellationToken cancellationToken)
+    private async Task AdvanceMovementPlansAsync(OperationScope operation)
     {
+        var cancellationToken = operation.Token;
+        var movementsInFlight = _movementsInFlight;
         foreach (var train in State.DispatchedTrains.ToList())
         {
+            cancellationToken.ThrowIfCancellationRequested();
+
             // A send for this train is already awaiting (re-entrant time update); never send twice.
-            if (!_movementsInFlight.Add(train.TrainId))
+            if (!movementsInFlight.Add(train.TrainId))
             {
                 continue;
             }
@@ -622,6 +838,7 @@ public class CTCService : ICTCService
                 if (ready)
                 {
                     string message = await StartNextMovementAsync(train, cancellationToken);
+                    operation.ThrowIfStale();
                     OnStateChanged(CtcStateChangeKind.TrainMovementPhaseChanged, train.CurrentBlockId, train.TrainId, message);
                 }
                 else if (dwellEnded)
@@ -638,7 +855,7 @@ public class CTCService : ICTCService
             }
             finally
             {
-                _movementsInFlight.Remove(train.TrainId);
+                movementsInFlight.Remove(train.TrainId);
             }
         }
     }
@@ -878,6 +1095,12 @@ public class CTCService : ICTCService
             return;
         }
 
+        // A reset returns CTC to Automatic Mode itself; switching meanwhile would only be undone.
+        if (State.SystemReset.Phase == CtcSystemResetPhase.InProgress)
+        {
+            throw new InvalidOperationException(State.SystemReset.BlockingReason);
+        }
+
         State.OperatingMode = mode;
         int queued = State.DispatchQueue.Count;
         string message = mode == CtcOperatingMode.Manual
@@ -922,30 +1145,34 @@ public class CTCService : ICTCService
         ArgumentNullException.ThrowIfNull(request);
 
         // One manual dispatch at a time: a repeated click or an overlapping request cannot start a second one.
-        if (_manualDispatchesInFlight.Count > 0)
+        var manualDispatchesInFlight = _manualDispatchesInFlight;
+        if (manualDispatchesInFlight.Count > 0)
         {
             throw new DispatchException("Another manual dispatch is still being sent; wait for it to finish.");
         }
 
+        // The planner also refuses while a system reset is in progress or the last one failed.
         var plan = ManualDispatchPlanner.Plan(State, request, _clock.GetUtcNow());
         if (!plan.CanDispatch || plan.Train is not { } train || plan.Line is not { } line || plan.Route is not { } route)
         {
             throw new DispatchException(plan.Problem ?? "The manual dispatch is incomplete.");
         }
 
-        _manualDispatchesInFlight.Add(train.TrainId);
+        using var operation = BeginOperation(cancellationToken);
+        manualDispatchesInFlight.Add(train.TrainId);
         try
         {
             ReleaseScheduledTrain(train, line, route, entry: null);
             OnStateChanged(CtcStateChangeKind.TrainDispatched, train.StartBlockId, train.TrainId, plan.TimingWarning);
 
             // The physical dispatch goes out now, as for a released scheduled train; failures are recorded and retried.
-            await _dispatches.SynchronizeAsync(State, cancellationToken);
+            await _dispatches.SynchronizeAsync(State, operation.Token);
+            operation.ThrowIfStale();
             return plan.TimingWarning;
         }
         finally
         {
-            _manualDispatchesInFlight.Remove(train.TrainId);
+            manualDispatchesInFlight.Remove(train.TrainId);
         }
     }
 
@@ -1013,6 +1240,14 @@ public class CTCService : ICTCService
     {
         Guard.NotNullOrWhiteSpace(trainId, nameof(trainId));
         Guard.NotNullOrWhiteSpace(destinationBlockId, nameof(destinationBlockId));
+
+        if (State.SystemReset.BlockingReason is { } resetReason)
+        {
+            throw new DispatchException(resetReason);
+        }
+
+        using var operation = BeginOperation(cancellationToken);
+        cancellationToken = operation.Token;
 
         string trainName = TrainIds.DisplayName(trainId);
         var train = State.FindDispatchedTrain(trainId)
@@ -1143,6 +1378,9 @@ public class CTCService : ICTCService
             // If sending throws, the exception propagates and the train's plan is deliberately
             // left untouched: CTC must not claim a movement it never requested.
             await _movements.ReplaceAsync(train, request, cancellationToken);
+
+            // A system reset meanwhile removed the train: nothing of this edit may reach the new run.
+            operation.ThrowIfStale();
         }
 
         train.SuggestedSpeedMetersPerSecond = suggestedSpeed;
@@ -1215,6 +1453,12 @@ public class CTCService : ICTCService
     public void QueueSchedule(IEnumerable<ScheduledTrain> scheduledTrains)
     {
         ArgumentNullException.ThrowIfNull(scheduledTrains);
+
+        // Dispatcher-readable, so no parameter name.
+        if (State.SystemReset.BlockingReason is { } resetReason)
+        {
+            throw new ArgumentException(resetReason);
+        }
 
         var trains = scheduledTrains.ToList();
         var trainIds = new HashSet<string>();
@@ -1406,11 +1650,16 @@ public class CTCService : ICTCService
     public async Task CloseBlockAsync(string blockId, CancellationToken cancellationToken = default)
     {
         var block = GetBlock(blockId);
+        ThrowIfResetBlocksOperations();
         var request = CreateMaintenanceRequest(blockId, MaintenanceState.Closed);
+        using var operation = BeginOperation(cancellationToken);
 
         // If sending throws, the exception propagates and the block's requested state
         // is deliberately left untouched: CTC must not claim a request it never issued.
-        await _messageSender.SendAsync(request, cancellationToken);
+        await _messageSender.SendAsync(request, operation.Token);
+
+        // A system reset meanwhile cleared every pending request; this one must not reappear.
+        operation.ThrowIfStale();
 
         // RequestedMaintenanceState == Closed means "CTC successfully issued a Close
         // request". It does NOT mean the Track Controller confirmed the block is closed;
@@ -1429,10 +1678,13 @@ public class CTCService : ICTCService
     public async Task ReopenBlockAsync(string blockId, CancellationToken cancellationToken = default)
     {
         var block = GetBlock(blockId);
+        ThrowIfResetBlocksOperations();
         var request = CreateMaintenanceRequest(blockId, MaintenanceState.Open);
+        using var operation = BeginOperation(cancellationToken);
 
         // As with CloseBlockAsync, a failed send leaves the requested state untouched.
-        await _messageSender.SendAsync(request, cancellationToken);
+        await _messageSender.SendAsync(request, operation.Token);
+        operation.ThrowIfStale();
 
         // The block stays confirmed Closed (and unsafe for authority) until the Track
         // Controller reports it Open via ApplyBlockStatus.
@@ -1450,11 +1702,14 @@ public class CTCService : ICTCService
     public async Task SetSwitchPositionAsync(string blockId, SwitchPosition requestedPosition, CancellationToken cancellationToken = default)
     {
         var request = CreateSwitchPositionRequest(blockId, requestedPosition);
+        ThrowIfResetBlocksOperations();
+        using var operation = BeginOperation(cancellationToken);
 
         // The block's Switch is deliberately left untouched, even on success: it is the
         // wayside-reported position, which changes only through ApplyBlockStatus once the
         // Track Controller has actually moved the switch.
-        await _messageSender.SendAsync(request, cancellationToken);
+        await _messageSender.SendAsync(request, operation.Token);
+        operation.ThrowIfStale();
 
         GetBlock(blockId).PendingSwitchRequestId = request.RequestId;
     }
@@ -1491,5 +1746,86 @@ public class CTCService : ICTCService
         Guard.NotNullOrWhiteSpace(blockId, nameof(blockId));
 
         return State.FindBlock(blockId) ?? throw new ArgumentException($"Unknown block '{blockId}'.", nameof(blockId));
+    }
+
+    /// <summary>
+    /// One simulation run of CTC (between system resets). Its token cancels every operation begun in it;
+    /// <see cref="Drained"/> completes once it was cancelled and every such operation has stopped.
+    /// </summary>
+    private sealed class OperationRun
+    {
+        private readonly CancellationTokenSource _cancellation = new CancellationTokenSource();
+        private readonly TaskCompletionSource _drained = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        private int _active;
+
+        public CancellationToken Token => _cancellation.Token;
+
+        public bool IsCancelled => _cancellation.IsCancellationRequested;
+
+        public Task Drained => _drained.Task;
+
+        public OperationScope Enter(CancellationToken outer)
+        {
+            Interlocked.Increment(ref _active);
+            return new OperationScope(this, CancellationTokenSource.CreateLinkedTokenSource(outer, _cancellation.Token));
+        }
+
+        public void Exit()
+        {
+            if (Interlocked.Decrement(ref _active) == 0 && IsCancelled)
+            {
+                _drained.TrySetResult();
+            }
+        }
+
+        public void Cancel()
+        {
+            _cancellation.Cancel();
+            if (Volatile.Read(ref _active) == 0)
+            {
+                _drained.TrySetResult();
+            }
+        }
+    }
+
+    /// <summary>One asynchronous operation of a run; dispose it when the operation ends.</summary>
+    private sealed class OperationScope : IDisposable
+    {
+        private readonly OperationRun _run;
+        private readonly CancellationTokenSource _linked;
+        private bool _disposed;
+
+        public OperationScope(OperationRun run, CancellationTokenSource linked)
+        {
+            _run = run;
+            _linked = linked;
+        }
+
+        /// <summary>Cancelled by the caller's token or by a system reset.</summary>
+        public CancellationToken Token => _linked.Token;
+
+        /// <summary>A system reset ended this operation's run: it must not change CTC's state any more.</summary>
+        public bool IsStale => _run.IsCancelled;
+
+        /// <exception cref="OperationCanceledException">A system reset ended this operation's run.</exception>
+        public void ThrowIfStale()
+        {
+            if (IsStale)
+            {
+                throw new OperationCanceledException("A system reset ended this operation.", _run.Token);
+            }
+        }
+
+        public void Dispose()
+        {
+            if (_disposed)
+            {
+                return;
+            }
+
+            _disposed = true;
+            _linked.Dispose();
+            _run.Exit();
+        }
     }
 }

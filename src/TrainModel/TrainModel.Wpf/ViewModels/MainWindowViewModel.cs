@@ -41,7 +41,13 @@ public sealed class MainWindowViewModel : ViewModelBase
     private static readonly TimeSpan SystemClockTimeout = TimeSpan.FromSeconds(2);
     private static readonly TimeSpan RefreshInterval = TimeSpan.FromMilliseconds(100);
     private readonly SystemTimeStepper _stepper = new();
+    private readonly TrainControl.SystemClock.SystemTimeMessageFilter _clockFilter = new();
+    private (string ClockId, long Version)? _timeline;
     private long _stepCount;
+
+    // Step count at the last whole-system reset: a controller command answers the status of one step
+    // (its TickId), so a command with a TickId at or below this belongs to the previous run.
+    private long _resetStepBarrier;
     private DateTime _lastSystemTimeUtc = DateTime.MinValue;
     private double _systemSpeed = 1.0;
     private bool _systemPaused;
@@ -233,9 +239,34 @@ public sealed class MainWindowViewModel : ViewModelBase
             _dispatchRequestByTrain.TryGetValue(plant.Train.Id, out var dispatch) ? dispatch : string.Empty);
 
     /// <summary>Shared system clock update (Launcher/CTC or the TestUI test clock).</summary>
+    /// <remarks>
+    /// A delayed (older) state of the shared clock, or a TestUI clock while the shared clock runs, is
+    /// ignored. A deliberate discontinuity (the clock was set, its start time configured, or it was reset:
+    /// a new <see cref="SystemTimeMessage.TimelineVersion"/>) re-baselines the stepper, so the jump is never
+    /// simulated as running time, however small it is.
+    /// </remarks>
     public void ApplySystemTime(SystemTimeMessage message)
     {
         ArgumentNullException.ThrowIfNull(message);
+        if (!_clockFilter.TryAccept(message, DateTimeOffset.UtcNow, out _))
+        {
+            return;
+        }
+
+        if (!string.IsNullOrEmpty(message.ClockId)
+            && (_timeline is not { } timeline || timeline.ClockId != message.ClockId || timeline.Version != message.TimelineVersion))
+        {
+            if (_timeline is not null)
+            {
+                _stepper.Rebaseline();
+                _pendingSystemSteps = 0;
+                _paceCarry = 0;
+                Log("INFO", "Clock", "System time was set or reset: counting fresh from the new time (the jump is not simulated).");
+            }
+
+            _timeline = (message.ClockId, message.TimelineVersion);
+        }
+
         bool connected = UsesSystemClock;
         _lastSystemTimeUtc = DateTime.UtcNow;
         _systemSpeed = Math.Clamp(message.SpeedMultiplier, 1.0, 10.0);
@@ -360,6 +391,19 @@ public sealed class MainWindowViewModel : ViewModelBase
     // received contract message into the target train's input vector, creating
     // (dispatching) the train if it is not yet on the railway. Routing is by TrainId.
 
+    /// <summary>
+    /// The inputs of the train an input message names. After a whole-system reset a train comes back only
+    /// through a physical dispatch (<see cref="ApplyTrainActivation"/>): an input for a train this model no
+    /// longer has (e.g. the Track Model's late "train departed" clean-up, or a delayed failure injection) belongs
+    /// to the previous run and is ignored (null) instead of re-creating the train. Before any reset, inputs keep
+    /// creating trains on first message as before (standalone TestUI use).
+    /// </summary>
+    private TrainInputs? InputsFor(string trainId)
+    {
+        if (string.IsNullOrWhiteSpace(trainId)) trainId = "001";
+        return _resetStepBarrier > 0 && !_inputsByTrain.ContainsKey(trainId) ? null : EnsureTrain(trainId);
+    }
+
     private TrainInputs EnsureTrain(string trainId, string lineName = "Red Line")
     {
         if (string.IsNullOrWhiteSpace(trainId)) trainId = "001";
@@ -396,7 +440,13 @@ public sealed class MainWindowViewModel : ViewModelBase
         bool emergencyBrake, bool leftDoor, bool rightDoor, bool lights, double cabinCelsius,
         string announcement)
     {
-        var inp = EnsureTrain(trainId);
+        // A delayed command of the previous run (e.g. for Train 001) never reaches a train of the new run.
+        if (_resetStepBarrier > 0 && tickId <= _resetStepBarrier)
+        {
+            return;
+        }
+
+        if (InputsFor(trainId) is not { } inp) return;
 
         // Detect a change in the emergency-brake command so we can log apply/release once.
         bool wasEmergency = inp.EmergencyBrakeApplied;
@@ -472,10 +522,15 @@ public sealed class MainWindowViewModel : ViewModelBase
     /// </remarks>
     /// <summary>
     /// Whole-system reset (ResetMessage from the Launcher): every train is retired and removed, all
-    /// inputs and dispatch state are cleared. The step count keeps increasing (TickIds stay unique).
+    /// inputs (commands, failures, passenger requests, controller feedback), dispatch and beacon state are
+    /// cleared, pending physics steps are dropped and the clock stepper forgets its baseline, so the first
+    /// clock update after the reset only establishes a new one. The step count keeps increasing (TickIds
+    /// stay unique), and commands answering a step of the previous run are ignored from now on.
+    /// Train specifications are kept.
     /// </summary>
     public void ResetSystem()
     {
+        _resetStepBarrier = _stepCount;
         foreach (var trainId in _activeTrains.ToList())
         {
             if (_fleet.GetTrain(trainId) is { } plant)
@@ -487,6 +542,7 @@ public sealed class MainWindowViewModel : ViewModelBase
         foreach (var trainId in _inputsByTrain.Keys.ToList())
         {
             _fleet.RemoveTrain(trainId);
+            _trackCircuit.Forget(trainId);
         }
 
         _activeTrains.Clear();
@@ -496,10 +552,23 @@ public sealed class MainWindowViewModel : ViewModelBase
         _beaconSequence.Clear();
         _lastBeaconRead.Clear();
         _pendingSystemSteps = 0;
+        _paceCarry = 0;
+        _stepper.Rebaseline();
         Roster.Clear();
         Log("INFO", "Console", "System reset: all trains removed.");
         RefreshNow();
     }
+
+    /// <summary>Physics steps the shared clock made due that have not been run yet (diagnostics and tests).</summary>
+    public int PendingPhysicsSteps => _pendingSystemSteps;
+
+    /// <summary>
+    /// Waits (bounded) until everything this model queued for its neighbours has been sent: after a reset,
+    /// the retirement of every removed train has reached the Train Controller and no position or passenger
+    /// exchange of the previous run is still on its way to the Track Model.
+    /// </summary>
+    public Task<bool> FlushOutputsAsync(TimeSpan timeout, CancellationToken cancellationToken = default) =>
+        _publisher.FlushAsync(timeout, cancellationToken);
 
     public void ApplyTrainActivation(TrainActivationMessage message)
     {
@@ -581,13 +650,13 @@ public sealed class MainWindowViewModel : ViewModelBase
 
     public void ApplyCommandedSpeed(string trainId, double metersPerSecond)
     {
-        EnsureTrain(trainId).CommandedSpeedMetersPerSecond = metersPerSecond;
+        if (InputsFor(trainId) is { } inputs) inputs.CommandedSpeedMetersPerSecond = metersPerSecond;
         RefreshAll();
     }
 
     public void ApplyCommandedAuthority(string trainId, double meters)
     {
-        EnsureTrain(trainId).CommandedAuthorityMeters = meters;
+        if (InputsFor(trainId) is { } inputs) inputs.CommandedAuthorityMeters = meters;
         RefreshAll();
     }
 
@@ -620,14 +689,14 @@ public sealed class MainWindowViewModel : ViewModelBase
 
     public void ApplyTrackCondition(string trainId, double gradePercent)
     {
-        var inp = EnsureTrain(trainId);
+        if (InputsFor(trainId) is not { } inp) return;
         inp.GradePercent = gradePercent;
         RefreshAll();
     }
 
     public void ApplyBeacon(string trainId, string station, double distanceMeters, string side, string announcement, long readSequence = 0)
     {
-        var inp = EnsureTrain(trainId);
+        if (InputsFor(trainId) is not { } inp) return;
         // A new beacon READ (new pass, or a changed beacon without a read id) bumps the sequence the
         // Train Controller uses to recalibrate its station distance; resends of one read do not.
         if (!string.IsNullOrEmpty(station))
@@ -665,13 +734,13 @@ public sealed class MainWindowViewModel : ViewModelBase
 
     public void ApplyPassengerDemand(string trainId, int waiting)
     {
-        EnsureTrain(trainId).PassengerDemand = waiting;
+        if (InputsFor(trainId) is { } inputs) inputs.PassengerDemand = waiting;
         RefreshAll();
     }
 
     public void ApplyFailures(string trainId, bool engine, bool brake, bool signal)
     {
-        var inp = EnsureTrain(trainId);
+        if (InputsFor(trainId) is not { } inp) return;
         inp.EngineFailure = engine;
         inp.BrakeFailure = brake;
         inp.SignalPickupFailure = signal;
@@ -682,7 +751,7 @@ public sealed class MainWindowViewModel : ViewModelBase
 
     public void ApplyPassengerEmergencyBrake(string trainId, bool requested)
     {
-        var inp = EnsureTrain(trainId);
+        if (InputsFor(trainId) is not { } inp) return;
         // The passenger raises a REQUEST only. There is no local approval: the request is
         // reported to the Train Controller (in the status message) and the controller decides
         // whether to command the emergency brake. The Train Model never engages it from here.

@@ -116,7 +116,9 @@ CTC --------------------------------------------------------->
 ```
 
 1. **CTC is the sole simulation-time authority from the user's perspective.** The CTC
-   Office header has *Run*, *Pause*, speed *1x/2x/5x/10x*, *Set Time* and *Reset*.
+   Office header has *Run*, *Pause*, speed *1x/2x/5x/10x*, *Set Time*, *Reset Clock* and
+   *Reset System*. *Set Time* moves the clock to the entered time AND makes it the configured
+   start time for the session (12:00:00 at launch); *Reset Clock* and *Reset System* return to it.
 2. **The shared clock is the single source of truth.** `SimulationClockService`
    (`TrainControl.Common/Timing`) owns `SystemTime`, `SpeedMultiplier` (1..10) and
    `IsPaused`. Exactly one instance runs, inside the Launcher
@@ -124,23 +126,27 @@ CTC --------------------------------------------------------->
    over named pipes, not as a DI singleton. A named mutex stops a second Launcher from
    running a second clock.
 3. **CTC sends clock CONTROL requests**, `SimulationTimeControlMessage { Command = Run |
-   Pause | SetSpeed | SetTime | Reset, SpeedMultiplier?, SystemTime? }`, to the
+   Pause | SetSpeed | SetTime | ConfigureStartTime | Reset | ResetSystem, SpeedMultiplier?,
+   SystemTime? }`, to the
    `TrainControl.SimulationClock` pipe. A request is not an acknowledgement. CTC shows
    only the state the clock reports back, never the state it asked for. Invalid
    requests (e.g. 50x) are rejected and leave the clock unchanged.
 4. **The shared clock sends `SystemTimeMessage { SystemTime, SpeedMultiplier, IsPaused,
-   Sequence }`** to each subscribed module pipe, once per module, every 100 ms (and
+   Sequence, ClockId, StartTime, TimelineVersion, SystemReset }`** to each subscribed module pipe, once per module, every 100 ms (and
    right after each control request). Each tick advances by the *measured* real time
    (Stopwatch) times the speed, so a late timer causes no drift. At 1x a tick is about
    +0.1 s of simulated time, at 5x about +0.5 s, at 10x about +1.0 s. A module that is not
    running only misses updates. The clock keeps advancing and the other modules keep
    receiving. Each module has at most one send in flight, so a stalled module never
-   blocks the clock.
+   blocks the clock. Receivers drop a state whose `Sequence` is lower than one already
+   applied from the same `ClockId` (`TrainControl.SystemClock/SystemTimeMessageFilter`).
+   `TimelineVersion` changes on every deliberate jump (set, configure, reset), so the Train
+   Model re-baselines instead of simulating the jump.
 5. **Real modules consume time but never change it.** Each module applies the messages
    one at a time, in arrival order (CTC on its UI thread, Train Model on its UI thread).
 6. **TestUIs may simulate time for isolated module testing** (CTC.TestUI's 1x clock,
-   TrainModel.TestUI's test clock). They are test clock sources only. Do not run them
-   alongside the Launcher, or a module would receive two clocks.
+   TrainModel.TestUI's test clock). They are test clock sources only. While the Launcher's
+   clock is publishing, CTC and the Train Model ignore TestUI clock states (no `ClockId`).
 7. **The Train Model always keeps a fixed 0.1 s physics timestep** whatever the speed.
    It runs `newSystemTime - previousSystemTime` as N fixed steps (0.5 s elapsed is
    5 x `Step(0.1 s)`, at any speed) and carries any remainder to the next update
@@ -156,6 +162,18 @@ Behaviour at the edges:
 | Time set backwards / Reset | Allowed | Never un-dispatches a train; pending trains wait | Rebases. No negative or reversed physics |
 | Time set far forward (> 10 s jump) | Allowed | Releases every train it passed, in order | Rebases without simulating the gap |
 | End of day | Stops at 23:59:59 and pauses (no rollover) | - | - |
+
+**Whole-system reset (Reset System).** The Launcher's clock host coordinates it
+(`TrainControl.SystemClock/SystemResetCoordinator`): the clock pauses, clock requests other than
+Pause are refused, and each module receives a uniquely numbered `ResetMessage` in turn, upstream
+first (CTC, Track Controller, Track Model, Train Model, Train Controller). Each module confirms with
+a `ResetDoneMessage` carrying the same ID only once its reset is complete and the previous run's
+outputs are drained (`SystemResetParticipant`: repeated IDs are confirmed without resetting twice,
+older IDs ignored). Only when all five confirmed does the clock return to the start time, paused at
+1x, reported as `SystemReset.Stage = Completed`. A module that is unreachable, times out or reports a
+failure fails the reset (named in CTC); the clock stays paused, CTC refuses dispatches, and the
+dispatcher can retry. After a completed reset CTC shows every block Unknown until fresh Track
+Controller feedback arrives.
 
 **Running it:** start the Launcher, then launch CTC Office and Train Model from it (or
 run them from Visual Studio while the Launcher is open). The Launcher window shows the
