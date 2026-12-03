@@ -26,9 +26,42 @@ public partial class TrackService : ITrackService
     public event EventHandler? StateChanged;
     public TrackBlock? FindBlock(string blockId) => Layout.Blocks.FirstOrDefault(b => b.Id == blockId);
 
+    // Environmental values the current layout was loaded with (by block), restored by a whole-system reset.
+    private Dictionary<string, double> _initialTemperatures = new(StringComparer.Ordinal);
+
+    /// <summary>
+    /// Whole-system reset: the loaded layout returns to its startup state, exactly as when it was loaded. No
+    /// trains, footprints, pending placements or routes; switches Normal, signals Red, crossings Open; no
+    /// wayside codes, authority leases, closures or failures; initial passengers and no exchange or ticket
+    /// history; and the block temperatures the layout was loaded with. The layout itself is kept.
+    /// </summary>
+    public void ResetToStartupState()
+    {
+        foreach (var block in Layout.Blocks)
+        {
+            if (_initialTemperatures.TryGetValue(block.Id, out double temperature))
+            {
+                block.TemperatureCelsius = temperature;
+            }
+        }
+
+        _passengerStops.Clear();
+        LoadLayout(Layout);
+    }
+
     public void LoadLayout(TrackLayout layout)
     {
         TrackLayoutValidator.Validate(layout); // Validate before replacing live state.
+        if (!ReferenceEquals(layout, Layout))
+        {
+            // A new layout: its environmental values are its startup values.
+            _initialTemperatures = new Dictionary<string, double>(StringComparer.Ordinal);
+            foreach (var block in layout.Blocks)
+            {
+                _initialTemperatures.TryAdd(block.Id, block.TemperatureCelsius);
+            }
+        }
+
         // Tracked trains' routes and footprints refer to the old layout: they leave the track with it.
         ForgetTrackedTrains("the track layout was replaced");
         foreach (var b in layout.Blocks)

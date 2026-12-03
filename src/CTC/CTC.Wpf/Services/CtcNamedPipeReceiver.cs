@@ -3,6 +3,7 @@ using System.Windows.Threading;
 using CTC.Core.Interfaces;
 using TrainControl.Common.Communication;
 using TrainControl.Contracts.Messages;
+using TrainControl.SystemClock;
 
 namespace CTC.Wpf.Services;
 
@@ -28,12 +29,31 @@ public sealed class CtcNamedPipeReceiver
 
     private readonly string _pipeName;
 
+    // UI thread only: drops delayed clock states and, while the shared clock runs, TestUI clocks.
+    private readonly SystemTimeMessageFilter _clockFilter = new SystemTimeMessageFilter();
+    private string? _lastClockRejection;
+
+    // Runs CTC's part of a coordinated system reset once per reset ID and confirms it to the clock host.
+    private readonly SystemResetParticipant _reset;
+
     /// <param name="pipeName">Inbound pipe; <see cref="NamedPipeNames.Ctc"/> unless a test isolates it.</param>
-    public CtcNamedPipeReceiver(ICTCService ctc, Dispatcher dispatcher, string? pipeName = null)
+    /// <param name="clockPipe">Where reset confirmations go: the shared clock's pipe (<see cref="NamedPipeNames.SimulationClock"/>) unless a test isolates it.</param>
+    public CtcNamedPipeReceiver(ICTCService ctc, Dispatcher dispatcher, string? pipeName = null, string? clockPipe = null)
     {
         _ctc = ctc ?? throw new ArgumentNullException(nameof(ctc));
         _dispatcher = dispatcher ?? throw new ArgumentNullException(nameof(dispatcher));
         _pipeName = string.IsNullOrWhiteSpace(pipeName) ? NamedPipeNames.Ctc : pipeName;
+
+        // Called on the UI thread (see HandleAsync), where CTC state lives.
+        _reset = new SystemResetParticipant(
+            _pipeName,
+            async (resetId, cancellationToken) =>
+            {
+                await _ctc.ResetOperationsAsync(resetId, cancellationToken);
+                return SystemResetOutcome.Success("CTC cleared every train, the schedule, the queue and every pending request.");
+            },
+            clockPipe);
+        _reset.StatusReported += text => Debug.WriteLine($"[CTC inbound] {text}");
     }
 
     /// <summary>
@@ -73,8 +93,8 @@ public sealed class CtcNamedPipeReceiver
             nameof(TrainDispatchStatusMessage) => Route<TrainDispatchStatusMessage>(envelope, (ctc, m) => ctc.ApplyTrainDispatchStatus(m)),
             nameof(TicketSalesMessage) => Route<TicketSalesMessage>(envelope, (ctc, m) => ctc.ApplyTicketSales(m)),
             nameof(SystemTimeMessage) => RouteAsync<SystemTimeMessage>(envelope, (ctc, m) => ApplySystemTimeAsync(ctc, m, cancellationToken)),
-            // Whole-system reset (from the Launcher): back to the startup state.
-            nameof(ResetMessage) => Route<ResetMessage>(envelope, (ctc, _) => ctc.ResetOperations()),
+            // Whole-system reset (from the Launcher): back to the startup state, confirmed once complete.
+            nameof(ResetMessage) => RouteAsync<ResetMessage>(envelope, (_, m) => _reset.HandleAsync(m, cancellationToken)),
             _ => null,
         };
 
@@ -109,6 +129,11 @@ public sealed class CtcNamedPipeReceiver
             }
             catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
             {
+                return;
+            }
+            catch (OperationCanceledException)
+            {
+                // A system reset cancelled the sends this message started; the message itself was applied.
                 return;
             }
             catch (Exception ex)
@@ -160,7 +185,28 @@ public sealed class CtcNamedPipeReceiver
 
     private Task ApplySystemTimeAsync(ICTCService ctc, SystemTimeMessage message, CancellationToken cancellationToken)
     {
+        // A delayed (older) state of the shared clock, or a TestUI clock while the shared clock runs,
+        // must never overwrite the newer authoritative state: it is dropped (and reported once).
+        if (!_clockFilter.TryAccept(message, DateTimeOffset.UtcNow, out string? rejection))
+        {
+            if (rejection != _lastClockRejection)
+            {
+                _lastClockRejection = rejection;
+                Report(rejection!);
+            }
+
+            return Task.CompletedTask;
+        }
+
+        _lastClockRejection = null;
         SystemTimeReceived?.Invoke(this, message);
+
+        // The reset status first: the update that completes a reset also carries the start time, and the
+        // time must be applied with operations already allowed again (or still blocked).
+        if (message.SystemReset is { } reset)
+        {
+            ctc.ApplySystemResetStatus(reset);
+        }
 
         // CTC acts on the authoritative time only; speed and paused state are display concerns.
         return ctc.SetSystemTimeAsync(message.SystemTime, cancellationToken);

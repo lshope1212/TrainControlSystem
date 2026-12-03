@@ -38,4 +38,8 @@
     <None Include="..\..\src\TrackController\TrackController.Wpf\Samples\**\*" Link="WaysideSamples\%(RecursiveDir)%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
 
+  <ItemGroup>
+    <ProjectReference Include="..\..\src\Launcher\TrainControlSystem.Launcher.Wpf\TrainControlSystem.Launcher.Wpf.csproj" />
+  </ItemGroup>
+
 </Project>

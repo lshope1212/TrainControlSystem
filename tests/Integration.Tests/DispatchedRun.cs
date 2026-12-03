@@ -40,8 +40,14 @@ internal sealed class DispatchedRun : IAsyncDisposable
     /// train); <paramref name="route"/>[0] is then only the start block it is expected at.
     /// </param>
     /// <param name="clockMultiplier">The shared clock's speed (the Train Model accepts 1 to 10).</param>
+    /// <param name="manualDispatch">
+    /// Starts CTC in Manual Mode and, once the shared clock runs and CTC follows it, dispatches Train 001 through this
+    /// call on CTC's thread (given CTC's current simulation time) instead of from a schedule; <paramref name="route"/>[0]
+    /// is then only the start block it is expected at. A <paramref name="schedule"/> is still queued (and held by Manual Mode).
+    /// </param>
     public static async Task<DispatchedRun> StartAsync(string lineId, string[] route, Action<TrackService>? prepareTrack = null, double travelSeconds = 120, Func<LiveSystem, Task>? beforeResume = null,
-        Func<CTC.Core.Services.CTCService, IReadOnlyList<ScheduledTrain>>? schedule = null, double clockMultiplier = 5)
+        Func<CTC.Core.Services.CTCService, IReadOnlyList<ScheduledTrain>>? schedule = null, double clockMultiplier = 5,
+        Func<CTC.Core.Services.CTCService, TimeSpan, Task>? manualDispatch = null)
     {
         var system = new LiveSystem();
         try
@@ -65,9 +71,19 @@ internal sealed class DispatchedRun : IAsyncDisposable
             $"CTC sees {lineId} block {route[0]} clear.");
         await system.OnCtc(ctc =>
         {
+            if (manualDispatch is not null)
+            {
+                ctc.SetOperatingMode(CtcOperatingMode.Manual);
+            }
+
             if (schedule is not null)
             {
                 ctc.QueueSchedule(schedule(ctc));
+                return 0;
+            }
+
+            if (manualDispatch is not null)
+            {
                 return 0;
             }
 
@@ -99,6 +115,14 @@ internal sealed class DispatchedRun : IAsyncDisposable
         await system.ResumeTrackControllerAsync();
         var clock = new ClockPump(Departure - TimeSpan.FromSeconds(1), clockMultiplier, system.CtcPipe, system.TrainModelPipe);
         var run = new DispatchedRun { System = system, TrainModel = trainModel, TrainController = trainController, Clock = clock, LineId = lineId, InitialSwitches = initial, Switches = watch };
+        if (manualDispatch is not null)
+        {
+            // The departure is the shared clock's time, so CTC must be following the running clock first.
+            await LiveSystem.UntilAsync(() => system.OnCtc(ctc => ctc.State.SystemTimeReceivedAtUtc is not null && ctc.State.SystemTime >= Departure - TimeSpan.FromSeconds(1)),
+                "CTC follows the shared clock.");
+            await system.OnCtcAsync(ctc => manualDispatch(ctc, ctc.State.SystemTime));
+        }
+
         await LiveSystem.UntilAsync(async () => (await run.Train())?.ReleaseStatus == TrainReleaseStatus.DetectedOnTrack,
             $"CTC dispatches Train 001 and detects it in block {route[0]}.", TimeSpan.FromSeconds(20));
         Assert.AreEqual(route[0], (await run.Train())!.CurrentBlockId);

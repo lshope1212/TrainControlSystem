@@ -22,6 +22,9 @@ public interface ITrackService
     bool RetireTrain(string trainId, string reason);
     TrackBlock? FindBlock(string blockId);
     void LoadLayout(TrackLayout layout);
+
+    /// <summary>Whole-system reset: the loaded layout back to its startup state (see <see cref="Services.TrackService.ResetToStartupState"/>).</summary>
+    void ResetToStartupState() => LoadLayout(Layout);
     void ApplyCommand(TrackModelCommandMessage message);
     IReadOnlyList<string> ApplyCommands(IEnumerable<TrackModelCommandMessage> messages);
     IReadOnlyList<string> ApplyCommandBatch(TrackModelCommandBatchMessage batch, DateTimeOffset receivedAtUtc);

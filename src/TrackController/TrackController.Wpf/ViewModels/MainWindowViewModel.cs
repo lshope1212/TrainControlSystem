@@ -17,6 +17,7 @@ using TrackController.Wpf.Services;
 using TrainControl.Common.Communication;
 using TrainControl.Contracts.Enums;
 using TrainControl.Contracts.Messages;
+using TrainControl.SystemClock;
 
 namespace TrackController.Wpf.ViewModels;
 
@@ -27,6 +28,9 @@ public sealed partial class MainWindowViewModel : ViewModelBase, IAsyncDisposabl
     private WaysidePipeHost _host;
     private readonly string[] _pipeNames;
     private readonly SemaphoreSlim _operations = new(1, 1);
+
+    // Runs the Track Controller's part of a whole-system reset once per reset ID and confirms it.
+    private readonly SystemResetParticipant _systemReset;
     private readonly CancellationTokenSource _lifetime = new();
     private static readonly JsonSerializerOptions ConfigurationJson = new(JsonSerializerDefaults.Web)
     {
@@ -52,12 +56,14 @@ public sealed partial class MainWindowViewModel : ViewModelBase, IAsyncDisposabl
     private int _tabIndex;
 
     /// <summary>Creates the operator view model around the single running controller.</summary>
-    public MainWindowViewModel(TrackControllerService controller, string[]? pipeNames = null)
+    /// <param name="resetAcknowledgementPipe">Where whole-system reset confirmations go: the shared clock's pipe unless a test isolates it.</param>
+    public MainWindowViewModel(TrackControllerService controller, string[]? pipeNames = null, string? resetAcknowledgementPipe = null)
     {
         _controller = controller ?? throw new ArgumentNullException(nameof(controller));
         _controller.EnableAutomaticOperation();
         _dispatcher = Dispatcher.CurrentDispatcher;
         _pipeNames = pipeNames is null ? WaysidePipeHost.CreatePipeNames() : [.. pipeNames];
+        _systemReset = new SystemResetParticipant(_pipeNames[(int)WaysidePipeHost.Pipe.Input], ResetForSystemAsync, resetAcknowledgementPipe);
         _host = new WaysidePipeHost(_controller, _pipeNames);
         ObserveHost();
 

@@ -11,7 +11,7 @@ namespace TrainController.Integration.Configuration;
 public sealed record ClockSettings(bool Host, IReadOnlyList<string> Participants, string HostPipe, int TickTimeoutMilliseconds)
 {
     public static ClockSettings Default { get; } =
-        new ClockSettings(true, new[] { NamedPipeNames.TrainModel }, NamedPipeNames.Ctc, 2000);
+        new ClockSettings(true, new[] { NamedPipeNames.TrainModel }, NamedPipeNames.SimulationClock, 2000);
 
     public static ClockSettings Load(string path)
     {

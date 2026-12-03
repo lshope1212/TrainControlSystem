@@ -153,7 +153,9 @@ public class SimulationClockServiceTests
 
         clock.Reset();
 
-        Assert.AreEqual(new SimulationClockState(At(12, 0, 0), 1.0, true, clock.Current.Sequence), clock.Current);
+        // SetTime moved only the current time: the configured start time is still the default.
+        var state = clock.Current;
+        Assert.AreEqual(new SimulationClockState(At(12, 0, 0), 1.0, true, state.Sequence, At(12, 0, 0), state.TimelineVersion), state);
         Assert.AreEqual(TimeSpan.Zero, clock.Elapsed);
     }
 
@@ -199,5 +201,99 @@ public class SimulationClockServiceTests
 
         Assert.IsGreaterThan(start, afterRun);
         Assert.AreEqual(afterRun + 2, clock.Current.Sequence);
+    }
+
+    // ---- Configured start time (the operator's Set Time) ----
+
+    [TestMethod]
+    public void DefaultStartTime_IsNoon()
+    {
+        var clock = new SimulationClockService();
+
+        Assert.AreEqual(At(12, 0, 0), clock.StartTime);
+        Assert.AreEqual(At(12, 0, 0), clock.Current.StartTime);
+    }
+
+    [TestMethod]
+    public void ConfigureStartTime_MovesTheClock_AndBecomesTheStartTime_KeepingSpeedAndPause()
+    {
+        var clock = new SimulationClockService();
+        clock.SetSpeed(5.0);
+
+        clock.ConfigureStartTime(At(8, 0, 0));
+
+        Assert.AreEqual(At(8, 0, 0), clock.Current.SystemTime);
+        Assert.AreEqual(At(8, 0, 0), clock.StartTime);
+        Assert.AreEqual(5.0, clock.Current.SpeedMultiplier);
+        Assert.IsTrue(clock.Current.IsPaused, "Setting the time does not run a paused clock.");
+    }
+
+    [TestMethod]
+    public void AfterConfiguringTheStartTime_RunAdvancesFromIt_PauseResumeKeepsTime_AndResetReturnsToIt()
+    {
+        var clock = new SimulationClockService();
+        clock.ConfigureStartTime(At(8, 0, 0));
+
+        clock.Run();
+        TickTimes(clock, 10);
+        Assert.AreEqual(At(8, 0, 1), clock.Current.SystemTime);
+
+        clock.Pause();
+        TickTimes(clock, 10);
+        clock.Run();
+        Assert.AreEqual(At(8, 0, 1), clock.Current.SystemTime, "Pausing and resuming keeps the current time.");
+
+        clock.SetSpeed(10.0);
+        TickTimes(clock, 10);
+        clock.Reset();
+
+        Assert.AreEqual(new SimulationClockState(At(8, 0, 0), 1.0, true, clock.Current.Sequence, At(8, 0, 0), clock.Current.TimelineVersion), clock.Current,
+            "Reset returns to the configured start time, not to 12:00:00.");
+    }
+
+    [TestMethod]
+    public void SetTime_MovesOnlyTheCurrentTime()
+    {
+        var clock = new SimulationClockService();
+        clock.ConfigureStartTime(At(8, 0, 0));
+
+        clock.SetTime(At(9, 30, 0));
+        clock.Reset();
+
+        Assert.AreEqual(At(8, 0, 0), clock.Current.SystemTime);
+    }
+
+    [TestMethod]
+    public void InvalidStartTime_ChangesNeitherTime()
+    {
+        var clock = new SimulationClockService();
+        clock.ConfigureStartTime(At(8, 0, 0));
+        var before = clock.Current;
+
+        Assert.ThrowsExactly<ArgumentOutOfRangeException>(() => clock.ConfigureStartTime(TimeSpan.FromHours(25)));
+        Assert.ThrowsExactly<ArgumentOutOfRangeException>(() => clock.ConfigureStartTime(TimeSpan.FromSeconds(-1)));
+
+        Assert.AreEqual(before, clock.Current);
+        Assert.AreEqual(At(8, 0, 0), clock.StartTime);
+    }
+
+    [TestMethod]
+    public void TimelineVersion_ChangesOnDeliberateJumps_NeverOnTicksOrControls()
+    {
+        var clock = RunningClock();
+        long start = clock.TimelineVersion;
+
+        TickTimes(clock, 20);
+        clock.Pause();
+        clock.SetSpeed(2.0);
+        clock.Run();
+        Assert.AreEqual(start, clock.TimelineVersion, "Running, pausing and speed changes are continuous time.");
+
+        clock.SetTime(At(13, 0, 0));
+        Assert.AreEqual(start + 1, clock.TimelineVersion);
+        clock.ConfigureStartTime(At(8, 0, 0));
+        Assert.AreEqual(start + 2, clock.TimelineVersion);
+        clock.Reset();
+        Assert.AreEqual(start + 3, clock.Current.TimelineVersion);
     }
 }

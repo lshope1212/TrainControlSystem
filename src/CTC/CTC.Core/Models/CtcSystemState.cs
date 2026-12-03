@@ -21,6 +21,27 @@ public class CtcSystemState
     /// </summary>
     public TimeSpan SystemTime { get; set; }
 
+    /// <summary>
+    /// Wall time CTC last received <see cref="SystemTime"/> from the shared simulation clock; null
+    /// until the first update. The clock publishes about ten times a second, paused or not, so an old
+    /// value means the clock is unavailable and <see cref="SystemTime"/> is not a trustworthy "now".
+    /// </summary>
+    public DateTimeOffset? SystemTimeReceivedAtUtc { get; set; }
+
+    /// <summary>
+    /// How trains are started: <see cref="CtcOperatingMode.Automatic"/> (the start-up default) releases
+    /// queued schedules at their departure times; <see cref="CtcOperatingMode.Manual"/> suspends those
+    /// releases and lets the dispatcher start individual trains immediately. Changed only through
+    /// <see cref="Services.CTCService.SetOperatingMode"/>.
+    /// </summary>
+    public CtcOperatingMode OperatingMode { get; set; } = CtcOperatingMode.Automatic;
+
+    /// <summary>
+    /// The coordinated whole-system reset as CTC knows it: while one is in progress (or the last one
+    /// failed) operations are refused; after one, blocks stay Unknown until fresh track feedback arrives.
+    /// </summary>
+    public CtcSystemResetState SystemReset { get; } = new CtcSystemResetState();
+
     public CtcLineState? FindLine(string lineId) => Lines.FirstOrDefault(line => line.LineId == lineId);
 
     /// <summary>

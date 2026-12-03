@@ -23,13 +23,14 @@ public class ScheduleBuilderViewModel : ViewModelBase
     private ScheduleTemplate? _template;
     private string _numberOfTrainsText = "3";
     private string _statusMessage = "Enter the number of trains and generate a schedule template.";
+    private bool _isSuspendedByReset;
 
     public ScheduleBuilderViewModel(ICTCService ctc)
     {
         _ctc = ctc ?? throw new ArgumentNullException(nameof(ctc));
 
         GenerateTemplateCommand = new RelayCommand(_ => GenerateTemplate(), _ => Line is not null);
-        QueueScheduleCommand = new RelayCommand(_ => QueueSchedule(), _ => _template is not null);
+        QueueScheduleCommand = new RelayCommand(_ => QueueSchedule(), _ => _template is not null && !IsSuspendedByReset);
         UploadScheduleCommand = new RelayCommand(_ => UploadSchedule(), _ => Line is not null);
         ClearTemplateCommand = new RelayCommand(_ => ClearTemplateAndReport(), _ => _template is not null);
     }
@@ -114,6 +115,36 @@ public class ScheduleBuilderViewModel : ViewModelBase
     public ICommand UploadScheduleCommand { get; }
 
     public ICommand ClearTemplateCommand { get; }
+
+    /// <summary>
+    /// True while a system reset is requested or in progress (or the last one failed): a schedule cannot
+    /// be queued then. Set by <see cref="MainWindowViewModel"/>.
+    /// </summary>
+    public bool IsSuspendedByReset
+    {
+        get => _isSuspendedByReset;
+        set
+        {
+            if (SetProperty(ref _isSuspendedByReset, value))
+            {
+                CommandManager.InvalidateRequerySuggested();
+            }
+        }
+    }
+
+    /// <summary>
+    /// Whole-system reset: the template being edited (generated or imported), its train columns and
+    /// start-block choices are discarded and the inputs return to their defaults. The line is kept.
+    /// </summary>
+    public void Reset()
+    {
+        ClearTemplate();
+        NumberOfTrainsText = "3";
+        StatusMessage = "System reset: the schedule template and any imported schedule were cleared. Enter the number of trains and generate a new template.";
+        OnPropertyChanged(nameof(YardEntryNotice));
+        OnPropertyChanged(nameof(HasNoYardEntries));
+        CommandManager.InvalidateRequerySuggested();
+    }
 
     private void GenerateTemplate()
     {

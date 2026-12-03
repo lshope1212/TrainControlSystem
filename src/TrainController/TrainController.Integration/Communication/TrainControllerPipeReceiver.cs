@@ -42,15 +42,29 @@ public sealed class TrainControllerPipeReceiver
     private CancellationTokenSource? _cts;
     private Task? _loop;
 
+    // Runs the whole-system reset once per reset ID and confirms it to the clock host (participant mode).
+    private readonly SystemResetParticipant _reset;
+
     /// <param name="participantHostPipe">Set when ANOTHER module hosts the clock: its pipe, for TickDone / ResetDone.</param>
+    /// <param name="participantName">This controller's inbound pipe as the clock host knows it (<see cref="NamedPipeNames.TrainController"/> unless a test isolates it).</param>
     public TrainControllerPipeReceiver(
         TrainControllerSubsystem subsystem,
         string? participantHostPipe = null,
-        Func<string, object, CancellationToken, Task>? send = null)
+        Func<string, object, CancellationToken, Task>? send = null,
+        string? participantName = null)
     {
         _subsystem = subsystem ?? throw new ArgumentNullException(nameof(subsystem));
         _participantHostPipe = participantHostPipe;
         _send = send ?? ((pipe, message, ct) => NamedPipeTransport.SendAsync(pipe, message, ct, 500));
+        _reset = new SystemResetParticipant(
+            string.IsNullOrWhiteSpace(participantName) ? NamedPipeNames.TrainController : participantName,
+            async (_, ct) =>
+            {
+                await ResetLocalAsync(ct).ConfigureAwait(false);
+                _subsystem.Log.Log(TrainControllerLogLevel.Info, "TrainModelLink", null, "System reset: every train's controller runtime cleared (software and hardware).");
+                return SystemResetOutcome.Success("Every train's controller runtime cleared (software and hardware backends).");
+            },
+            acknowledge: (done, ct) => _participantHostPipe is null ? Task.CompletedTask : _send(_participantHostPipe, done, ct));
     }
 
     public void Start()
@@ -100,15 +114,9 @@ public sealed class TrainControllerPipeReceiver
                 await _send(_participantHostPipe, new TickDoneMessage { TickId = tick.TickId, Participant = NamedPipeNames.TrainController }, cancellationToken).ConfigureAwait(false);
                 break;
             case nameof(ResetMessage):
-                // From the clock host (participant mode) or from the Train Model (its reset).
-                var reset = MessageSerializer.DeserializePayload<ResetMessage>(envelope);
-                await ResetLocalAsync(cancellationToken).ConfigureAwait(false);
-                _subsystem.Log.Log(TrainControllerLogLevel.Info, "TrainModelLink", null, "Reset received: all trains' controller state cleared.");
-                if (_participantHostPipe is not null)
-                {
-                    await _send(_participantHostPipe, new ResetDoneMessage { ResetId = reset.ResetId, Participant = NamedPipeNames.TrainController }, cancellationToken).ConfigureAwait(false);
-                }
-
+                // From the clock host: reset once per reset ID, then confirm (participant mode) only once
+                // complete. A repeated delivery is confirmed again without a second reset.
+                await _reset.HandleAsync(MessageSerializer.DeserializePayload<ResetMessage>(envelope), cancellationToken).ConfigureAwait(false);
                 break;
             case nameof(ClockStateMessage):
                 break; // display only; the hosted clock reports its own state
@@ -273,9 +281,21 @@ public sealed class TrainControllerPipeReceiver
         await _subsystem.Engine.ExecuteTrainAsync(status.TrainId, status.TickId, dt, cancellationToken).ConfigureAwait(false);
     }
 
-    /// <summary>Global reset: clears every train's controller runtime and the event inference.</summary>
+    /// <summary>
+    /// Global reset: clears every train's controller runtime (PI integrators, authority and station tracking,
+    /// failure latches, brake state, pending one-shot events and previous outputs, on the software and
+    /// hardware backends), the event inference, the traffic lights and any train state still waiting to be
+    /// computed, so a fresh activation of a previously used train ID starts clean. Engineer settings and
+    /// hardware configuration are kept.
+    /// </summary>
     public async Task ResetLocalAsync(CancellationToken cancellationToken)
     {
+        lock (_mailbox)
+        {
+            // A state of the previous run not yet computed must not recreate its train's runtime.
+            _mailbox.Clear();
+        }
+
         lock (_seen)
         {
             _seen.Clear();

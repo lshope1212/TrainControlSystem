@@ -17,6 +17,12 @@ namespace TrainControl.Common.Timing;
 /// before the dispatcher has loaded the track and schedule.
 /// </para>
 /// <para>
+/// Current time and configured start time are separate: <see cref="SetTime"/> moves only the current
+/// time, <see cref="ConfigureStartTime"/> (the dispatcher's Set Time) makes a time the start time AND
+/// moves the clock to it, and <see cref="Reset"/> returns to the configured start time. The start time
+/// lives as long as this instance (one Launcher run); it is not persisted.
+/// </para>
+/// <para>
 /// One simulated day only: time never passes <see cref="EndOfDay"/> (23:59:59). Reaching it
 /// pauses the clock rather than rolling over to 00:00:00, which would look to every module
 /// like time moving backwards.
@@ -41,6 +47,7 @@ public sealed class SimulationClockService : ISimulationClockSource, ISimulation
     private double _speedMultiplier = MinSpeedMultiplier;
     private bool _isPaused = true;
     private long _sequence;
+    private long _timelineVersion;
 
     public SimulationClockService()
         : this(DefaultStartTime)
@@ -55,10 +62,17 @@ public sealed class SimulationClockService : ISimulationClockSource, ISimulation
         _systemTime = startTime;
     }
 
-    /// <summary>Time the clock starts at, and returns to on <see cref="Reset"/>.</summary>
-    public TimeSpan StartTime { get; }
+    /// <summary>Configured start time: where the clock starts, and returns to on <see cref="Reset"/>.</summary>
+    public TimeSpan StartTime { get; private set; }
 
-    public SimulationClockState Current => new SimulationClockState(_systemTime, _speedMultiplier, _isPaused, _sequence);
+    /// <summary>
+    /// Increases on every deliberate discontinuity of the current time (<see cref="SetTime"/>,
+    /// <see cref="ConfigureStartTime"/>, <see cref="Reset"/>), never on a tick, so modules integrating
+    /// elapsed time can tell a jump from running.
+    /// </summary>
+    public long TimelineVersion => _timelineVersion;
+
+    public SimulationClockState Current => new SimulationClockState(_systemTime, _speedMultiplier, _isPaused, _sequence, StartTime, _timelineVersion);
 
     public TimeSpan Elapsed { get; private set; }
 
@@ -138,11 +152,27 @@ public sealed class SimulationClockService : ISimulationClockSource, ISimulation
             _isPaused = true;
         }
 
+        _timelineVersion++;
         _sequence++;
+    }
+
+    /// <summary>
+    /// The operator's Set Time: <paramref name="startTime"/> becomes the configured start time (what
+    /// <see cref="Reset"/> returns to from now on) and the current time moves to it. Speed and the
+    /// paused/running state are kept, exactly as for <see cref="SetTime"/>.
+    /// </summary>
+    /// <exception cref="ArgumentOutOfRangeException">Not a time within the simulated day; nothing changes.</exception>
+    public void ConfigureStartTime(TimeSpan startTime)
+    {
+        ValidateTime(startTime, nameof(startTime));
+
+        StartTime = startTime;
+        SetTime(startTime);
     }
 
     public void Reset()
     {
+        _timelineVersion++;
         _systemTime = StartTime;
         _speedMultiplier = MinSpeedMultiplier;
         _isPaused = true;

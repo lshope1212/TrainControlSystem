@@ -34,6 +34,15 @@ public sealed partial class TerritoryRuntimeRouter : IWaysideRuntime
         return "PLC status unavailable.";
     }
 
+    /// <summary>
+    /// Territories assigned to a Raspberry Pi that has no session right now (names, e.g. for a reset
+    /// that must report which Pi did not come back); local territories are always available.
+    /// </summary>
+    public IReadOnlyList<string> GetUnavailableTerritories() => _entries
+        .Where(entry => entry.Runtime is PiWaysideRuntime { IsConnected: false })
+        .Select(entry => $"{entry.Name ?? entry.Configuration.WaysideId} (Pi)")
+        .ToList();
+
     /// <summary>Validates unique ownership and connects each territory to its assigned runtime.</summary>
     public TerritoryRuntimeRouter(string name, IEnumerable<(WaysideConfigurationMessage Configuration, string Execution, IWaysideRuntime Runtime, string? Name)> entries)
     {

@@ -64,8 +64,14 @@ public sealed class WaysidePipeHost : IAsyncDisposable
 
     public event Action<WaysideAcknowledgementMessage>? AcknowledgementReceived;
 
-    /// <summary>Whole-system reset requested (ResetMessage from the Launcher).</summary>
-    public event Action? SystemResetRequested;
+    /// <summary>
+    /// Whole-system reset requested (ResetMessage from the Launcher). Raised on the receive thread; the
+    /// handler must not wait for its reset here, because the reset replaces (disposes) this host.
+    /// </summary>
+    public event Action<TrainControl.Contracts.Messages.ResetMessage>? SystemResetRequested;
+
+    /// <summary>Territories that are not running right now (a Raspberry Pi without a session); empty when all are.</summary>
+    public IReadOnlyList<string> GetUnavailableTerritories() => _runtime is TerritoryRuntimeRouter router ? router.GetUnavailableTerritories() : [];
 
     /// <summary>Connects a runtime to the production named-pipe receiver and output publishers.</summary>
     public WaysidePipeHost(TrackControllerService controller, string[]? pipeNames = null) : this(new LocalWaysideRuntime(controller), pipeNames)
@@ -130,10 +136,11 @@ public sealed class WaysidePipeHost : IAsyncDisposable
 
     private async Task HandleAsync(MessageEnvelope envelope)
     {
-        // Whole-system reset: the view model reloads the current deployment (fresh controllers).
+        // Whole-system reset: the view model reloads the current deployment (fresh controllers) and
+        // confirms the reset only once the new deployment runs.
         if (envelope.MessageType == nameof(TrainControl.Contracts.Messages.ResetMessage))
         {
-            SystemResetRequested?.Invoke();
+            SystemResetRequested?.Invoke(MessageSerializer.DeserializePayload<TrainControl.Contracts.Messages.ResetMessage>(envelope));
             return;
         }
 

@@ -94,6 +94,10 @@ public sealed class TrainModelOutputPublisher
         });
     }
 
+    /// <summary>Waits until every output queued so far was sent (true) or <paramref name="timeout"/> passed (false).</summary>
+    public Task<bool> FlushAsync(TimeSpan timeout, CancellationToken cancellationToken = default) =>
+        _sender.FlushAsync(timeout, cancellationToken);
+
     /// <summary>Tells the Train Controller that this model was reset, so it clears its state too.</summary>
     public void PublishReset(long resetId) =>
         _sender.Enqueue(_trainControllerPipe, new ResetMessage { ResetId = resetId });

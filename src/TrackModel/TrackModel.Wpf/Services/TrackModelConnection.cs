@@ -16,6 +16,10 @@ public sealed record TrackModelEndpoints(string Inbound, string TrackController,
     public string TrainController { get; init; } = Inbound == NamedPipeNames.TrackModel
         ? NamedPipeNames.TrainController : Inbound + ".TrainController";
 
+    /// <summary>The shared clock's pipe, where whole-system reset confirmations go.</summary>
+    public string Clock { get; init; } = Inbound == NamedPipeNames.TrackModel
+        ? NamedPipeNames.SimulationClock : Inbound + ".Clock";
+
     public static TrackModelEndpoints Production { get; } = new(
         NamedPipeNames.TrackModel, NamedPipeNames.TrackController, NamedPipeNames.TrainModel, NamedPipeNames.Ctc, NamedPipeNames.TrackModelTestUi);
 }
@@ -102,8 +106,20 @@ public sealed class TrackModelConnection
     private readonly Channel<TrainInputsSnapshot> _trainPassengerPending = Channel.CreateBounded<TrainInputsSnapshot>(
         new BoundedChannelOptions(1) { FullMode = BoundedChannelFullMode.DropOldest, SingleReader = true });
 
-    // Activation commands for the Train Model: few, ordered, never dropped.
+    // Activation commands for the Train Model: few, ordered, never dropped (except by a system reset).
     private readonly Channel<TrainActivationMessage> _activations = Channel.CreateUnbounded<TrainActivationMessage>(new UnboundedChannelOptions { SingleReader = true });
+
+    // Held while one activation is being sent, so a system reset can wait until none of the previous run is in flight.
+    private readonly SemaphoreSlim _activationSend = new(1, 1);
+
+    // Completed when the Track Controller queue next becomes empty (a system reset waits for its fresh observation).
+    private TaskCompletionSource? _controllerDrained;
+
+    /// <summary>How long a whole-system reset waits for its fresh observation to reach the Track Controller.</summary>
+    public static readonly TimeSpan ResetFeedbackTimeout = TimeSpan.FromSeconds(5);
+
+    // Runs this module's part of a whole-system reset once per reset ID and confirms it.
+    private readonly TrainControl.SystemClock.SystemResetParticipant _systemReset;
 
     // The single ordered Track Controller sender's queue (see EnqueueController).
     private readonly object _controllerGate = new();
@@ -160,6 +176,62 @@ public sealed class TrackModelConnection
         _track.TrainTrackingChanged += (_, e) => OnTrainTrackingChanged(e);
         _authorityLease = new DispatcherTimer(DispatcherPriority.Normal, dispatcher) { Interval = AuthorityLeaseCheckInterval };
         _authorityLease.Tick += (_, _) => ApplyThenPublishIfTrainCodesChanged(() => { _track.ExpireCommands(DateTimeOffset.UtcNow); });
+        _systemReset = new TrainControl.SystemClock.SystemResetParticipant(_endpoints.Inbound, ResetForSystemAsync, _endpoints.Clock);
+        _systemReset.StatusReported += text => Trace.WriteLine($"[Track Model] {text}");
+    }
+
+    /// <summary>
+    /// The Track Model's part of a whole-system reset. On the UI thread: the track returns to its startup
+    /// state (<see cref="ITrackService.ResetToStartupState"/>), every output still queued from the previous
+    /// run (Track Controller observations and occupancy steps, activations, train environments, passenger
+    /// inputs) is discarded, and one fresh full observation of the reset track is queued. Then, off the UI
+    /// thread, it waits until no activation of the previous run is still being sent and (bounded) until the
+    /// fresh observation reached the Track Controller, so the wayside works from the reset track.
+    /// </summary>
+    private async Task<TrainControl.SystemClock.SystemResetOutcome> ResetForSystemAsync(long resetId, CancellationToken cancellationToken)
+    {
+        Task feedbackDelivered = Task.CompletedTask;
+        await _dispatcher.InvokeAsync(() =>
+        {
+            _debounce.Stop();
+            _track.ResetToStartupState();
+            _deliveredActivations.Clear();
+            _lastTelemetryRejection.Clear();
+            while (_activations.Reader.TryRead(out _)) { }
+            while (_trainModelPending.Reader.TryRead(out _)) { }
+            while (_trainPassengerPending.Reader.TryRead(out _)) { }
+            lock (_controllerGate)
+            {
+                _controllerQueue.Clear();
+                _controllerResyncNeeded = false;
+            }
+
+            // The reset track, at once (no debounce): blocks, environments and ticket sales. The wait starts
+            // only after it was queued, so it can only end once the reset track was delivered.
+            PublishNow();
+            lock (_controllerGate)
+            {
+                _controllerDrained = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+                feedbackDelivered = _controllerDrained.Task;
+            }
+
+            Log("System reset: track returned to its startup state (no trains, switches Normal, signals Red, crossings Open, no closures or failures, initial passengers); queued outputs of the previous run discarded.");
+        }, DispatcherPriority.Normal, cancellationToken);
+
+        // An activation taken from the queue before the reset is still being sent: let it finish first.
+        await _activationSend.WaitAsync(cancellationToken);
+        _activationSend.Release();
+
+        try
+        {
+            await feedbackDelivered.WaitAsync(ResetFeedbackTimeout, cancellationToken);
+            return TrainControl.SystemClock.SystemResetOutcome.Success("Track returned to its startup state; fresh track feedback delivered to the Track Controller.");
+        }
+        catch (TimeoutException)
+        {
+            // The reset itself is complete; the heartbeat keeps offering the fresh observation.
+            return TrainControl.SystemClock.SystemResetOutcome.Success("Track returned to its startup state; the Track Controller has not accepted fresh feedback yet (the heartbeat keeps sending it).");
+        }
     }
 
     /// <summary>Call on the UI thread. Publishes the initial snapshot (including the layout) and runs until cancelled.</summary>
@@ -261,11 +333,25 @@ public sealed class TrackModelConnection
     {
         try
         {
-            await foreach (var activation in _activations.Reader.ReadAllAsync(token))
+            while (await _activations.Reader.WaitToReadAsync(token))
             {
-                // A longer connect window than the environments: the activation may queue behind a snapshot.
-                bool delivered = await TrySendAsync(_endpoints.TrainModel, activation, token, connectTimeoutMilliseconds: 1000);
-                await _dispatcher.InvokeAsync(() => OnActivationSent(activation, delivered), DispatcherPriority.Normal, token);
+                await _activationSend.WaitAsync(token);
+                try
+                {
+                    // Taken under the gate, so a system reset either discards it first or waits for its send.
+                    if (!_activations.Reader.TryRead(out var activation))
+                    {
+                        continue;
+                    }
+
+                    // A longer connect window than the environments: the activation may queue behind a snapshot.
+                    bool delivered = await TrySendAsync(_endpoints.TrainModel, activation, token, connectTimeoutMilliseconds: 1000);
+                    await _dispatcher.InvokeAsync(() => OnActivationSent(activation, delivered), DispatcherPriority.Normal, token);
+                }
+                finally
+                {
+                    _activationSend.Release();
+                }
             }
         }
         catch (OperationCanceledException) when (token.IsCancellationRequested) { }
@@ -310,6 +396,14 @@ public sealed class TrackModelConnection
 
     private async Task HandleAsync(MessageEnvelope envelope)
     {
+        // Whole-system reset: same layout, startup state, previous run's outputs discarded; confirmed
+        // to the shared clock once complete. Inputs behind it wait in the pipe until then.
+        if (envelope.MessageType == nameof(ResetMessage))
+        {
+            await _systemReset.HandleAsync(MessageSerializer.DeserializePayload<ResetMessage>(envelope));
+            return;
+        }
+
         // Position telemetry is a 10 Hz stream, not an operator input: it is not echoed to the TestUI.
         bool telemetry = envelope.MessageType == nameof(TrainStateMessage);
         var result = new TrackModelInputResultMessage { MessageType = envelope.MessageType };
@@ -357,12 +451,6 @@ public sealed class TrackModelConnection
                         _track.SetMaintenance(maintenance.BlockId, maintenance.RequestedState); break;
                     case nameof(TrackModelSnapshotRequestMessage):
                         RequestSnapshot(); break;
-                    case nameof(ResetMessage):
-                        // Whole-system reset: same layout, startup state (no trains, switches normal,
-                        // signals red, crossings open, no failures, initial passengers).
-                        _track.LoadLayout(_track.Layout);
-                        Log("System reset: track returned to its startup state; all trains removed.");
-                        PublishNow(); break;
                     default: throw new ArgumentException("Unsupported message type: " + envelope.MessageType);
                 }
                 StatusReported?.Invoke(this, "Input accepted");
@@ -740,7 +828,14 @@ public sealed class TrackModelConnection
             ControllerEntry entry;
             lock (_controllerGate)
             {
-                if (_controllerQueue.Count == 0) return true;
+                if (_controllerQueue.Count == 0)
+                {
+                    // Everything queued (e.g. a system reset's fresh observation) has been delivered.
+                    _controllerDrained?.TrySetResult();
+                    _controllerDrained = null;
+                    return true;
+                }
+
                 entry = _controllerQueue[0];
             }
 

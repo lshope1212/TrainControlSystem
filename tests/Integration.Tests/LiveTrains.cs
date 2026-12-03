@@ -23,12 +23,12 @@ internal sealed class LiveTrainModel : IAsyncDisposable
     private readonly CancellationTokenSource _stop = new();
     private readonly Task _run;
 
-    private LiveTrainModel(DispatcherThread thread, TrainFleetService fleet, MainWindowViewModel viewModel, string inboundPipe)
+    private LiveTrainModel(DispatcherThread thread, TrainFleetService fleet, MainWindowViewModel viewModel, string inboundPipe, string? clockPipe)
     {
         _thread = thread;
         Fleet = fleet;
         ViewModel = viewModel;
-        var receiver = new TrainModelNamedPipeReceiver(viewModel, thread.Dispatcher, inboundPipe);
+        var receiver = new TrainModelNamedPipeReceiver(viewModel, thread.Dispatcher, inboundPipe, clockPipe);
         var token = _stop.Token;
         _run = thread.StartAsync(() => receiver.RunAsync(token));
     }
@@ -38,12 +38,13 @@ internal sealed class LiveTrainModel : IAsyncDisposable
     public MainWindowViewModel ViewModel { get; }
 
     /// <summary>Starts it as TrainModel.Wpf's App does (view model plus receiver), minus the window.</summary>
-    public static async Task<LiveTrainModel> StartAsync(LiveSystem system)
+    /// <param name="clockPipe">The shared clock's pipe for reset confirmations (only for tests with a clock host).</param>
+    public static async Task<LiveTrainModel> StartAsync(LiveSystem system, string? clockPipe = null)
     {
         var thread = new DispatcherThread("Train Model UI");
         var fleet = new TrainFleetService();
         var viewModel = await thread.GetAsync(() => new MainWindowViewModel(fleet, new TrainModelOutputPublisher(system.TrackModelPipe, system.TrainControllerPipe)));
-        return new LiveTrainModel(thread, fleet, viewModel, system.TrainModelPipe);
+        return new LiveTrainModel(thread, fleet, viewModel, system.TrainModelPipe, clockPipe);
     }
 
     /// <summary>The train's state as the Train Model holds it, read on its own thread; null when it has no such train.</summary>
@@ -81,11 +82,12 @@ internal sealed class LiveTrainController : IAsyncDisposable
     private readonly CancellationTokenSource _stop = new();
     private readonly Task _listen;
 
-    public LiveTrainController(LiveSystem system)
+    /// <param name="clockPipe">The shared clock's pipe: set, the controller confirms resets there as a clock participant.</param>
+    public LiveTrainController(LiveSystem system, string? clockPipe = null)
     {
         Sink = new PipeCommandSink(system.TrainModelPipe);
         Subsystem = TrainControllerSubsystem.Create(trainModelSink: Sink);
-        Receiver = new TrainControllerPipeReceiver(Subsystem);
+        Receiver = new TrainControllerPipeReceiver(Subsystem, clockPipe, participantName: system.TrainControllerPipe);
         var token = _stop.Token;
         _listen = NamedPipeTransport.ListenAsync(system.TrainControllerPipe, envelope => Receiver.HandleAsync(envelope, token), _ => { }, token);
     }

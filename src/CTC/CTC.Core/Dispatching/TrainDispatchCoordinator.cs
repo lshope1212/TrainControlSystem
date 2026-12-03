@@ -81,6 +81,8 @@ public sealed class TrainDispatchCoordinator
         {
             foreach (var train in state.DispatchedTrains.ToList())
             {
+                // A system reset cancels the pass: no train of the previous run is sent after it.
+                cancellationToken.ThrowIfCancellationRequested();
                 var request = CurrentRequest(train);
                 if (request is not null && IsDue(request))
                 {
@@ -247,6 +249,7 @@ public sealed class TrainDispatchCoordinator
 
     private async Task SendAsync(DispatchedTrainState train, TrainDispatchRequestState request, CancellationToken cancellationToken)
     {
+        cancellationToken.ThrowIfCancellationRequested();
         bool initial = request.Delivery == MovementRequestDelivery.NotSent;
         request.LastAttemptAtUtc = _clock.GetUtcNow();
         try

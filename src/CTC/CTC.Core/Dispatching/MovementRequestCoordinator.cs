@@ -88,6 +88,8 @@ public sealed class MovementRequestCoordinator
         {
             foreach (var train in state.DispatchedTrains.ToList())
             {
+                // A system reset cancels the pass: no train of the previous run is sent after it.
+                cancellationToken.ThrowIfCancellationRequested();
                 var line = state.FindLine(train.LineId);
                 var desired = line is null ? null : MovementRequestPlanner.Plan(line, train);
                 try
@@ -410,6 +412,7 @@ public sealed class MovementRequestCoordinator
     {
         foreach (var retired in train.UncancelledRequests.ToList())
         {
+            cancellationToken.ThrowIfCancellationRequested();
             try
             {
                 await _sender.SendAsync(retired.Plan.ToCancellation(retired.RequestId), cancellationToken);
@@ -432,6 +435,7 @@ public sealed class MovementRequestCoordinator
 
     private async Task SendAsync(DispatchedTrainState train, MovementRequestState request, CancellationToken cancellationToken)
     {
+        cancellationToken.ThrowIfCancellationRequested();
         bool initial = request.Delivery != MovementRequestDelivery.Delivered;
         request.HasBeenAttempted = true;
         request.LastAttemptAtUtc = _clock.GetUtcNow();
