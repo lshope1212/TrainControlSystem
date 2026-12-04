@@ -1,3 +1,5 @@
+using CTC.Core.Tracking;
+
 namespace CTC.Core.Models;
 
 /// <summary>
@@ -61,6 +63,14 @@ public class DispatchedTrainState
     /// not reset it, so the old block may clear before the next one is reported occupied.
     /// </summary>
     public bool CurrentBlockOccupancyObserved { get; set; }
+
+    /// <summary>
+    /// How well CTC's evidence supports <see cref="CurrentBlockId"/> (tracking, uncertain, lost), the observation
+    /// it could not resolve yet, and the bounded movement evidence behind it (see <see cref="TrainLocationTracker"/>).
+    /// Separate from <see cref="Phase"/>, <see cref="DispatchRequest"/> and <see cref="MovementRequest"/>.
+    /// While it is uncertain or lost, <see cref="CurrentBlockId"/> is the last SUPPORTED block, not a confirmed position.
+    /// </summary>
+    public TrainLocationTracking LocationTracking { get; } = new TrainLocationTracking();
 
     /// <summary>
     /// The Active Movement Plan: the stops the train has not yet left, in travel order. At

@@ -60,6 +60,7 @@ public sealed class GreenLineFullRouteIntegrationTests
         var ctcBlocks = new List<string> { train.CurrentBlockId };
         var segmentEnds = new List<int> { train.AuthorityLimitRouteIndex };
         var waits = new List<string>();
+        var trackingIssues = new List<string>();
         var stops = new List<string>();
         bool stopped = false;
         double maxPosition = 0;
@@ -76,6 +77,8 @@ public sealed class GreenLineFullRouteIntegrationTests
 
                 if (segmentEnds[^1] != ctc.AuthorityLimitRouteIndex) segmentEnds.Add(ctc.AuthorityLimitRouteIndex);
                 if (ctc.NextSegmentWaitReason.Length > 0 && (waits.Count == 0 || waits[^1] != ctc.NextSegmentWaitReason)) waits.Add(ctc.NextSegmentWaitReason);
+                string trackingIssue = $"#{index} {ctc.LocationTracking.State}: {ctc.LocationTracking.Explanation}";
+                if (ctc.LocationTracking.State != CTC.Core.Tracking.TrainTrackingState.Tracking && (trackingIssues.Count == 0 || trackingIssues[^1] != trackingIssue)) trackingIssues.Add(trackingIssue);
 
                 var state = await run.TrainModel.StateAsync("001");
                 var tracked = await system.OnTrackModel(track => track.FindTrackedTrain("001"));
@@ -127,6 +130,7 @@ public sealed class GreenLineFullRouteIntegrationTests
         // CTC followed every route occurrence, never confusing the two visits of N.
         CollectionAssert.AreEqual(Enumerable.Range(0, Route.Length).ToArray(), ctcIndices.ToArray(), "CTC advanced one route occurrence at a time.");
         CollectionAssert.AreEqual(Route, ctcBlocks.ToArray());
+        Assert.IsEmpty(trackingIssues, "Normal operation at 10x never makes CTC's tracking uncertain: " + string.Join(" | ", trackingIssues));
         Assert.AreEqual("GREEN-9", final.CurrentBlockId);
         Assert.AreNotEqual(TrainMovementPhase.EnRoute, final.Phase, "CTC registers the arrival at Edgebrook.");
         CollectionAssert.AreEqual(new[] { 36, 116 }, segmentEnds.ToArray(), "Two authority segments: to GREEN-99, then on to Edgebrook.");

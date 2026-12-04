@@ -287,6 +287,21 @@ public sealed class MovementRequestCoordinator
             staged = null;
         }
 
+        // CTC corrected the train's location back to a block whose request the wayside had already ended (it
+        // acted on the same occupancy CTC has now taken back, promoting the successor for a block the train is not
+        // in). No handoff can follow: that successor is withdrawn and the request reissued under a new ID from the
+        // corrected block, as an ordinary request the Track Controller evaluates from scratch.
+        if (current is not null && desired is not null && current.Plan.Matches(desired) && current.IsRetired
+            && train.LocationTracking.RequiresFreshMovementRequest)
+        {
+            train.LocationTracking.RequiresFreshMovementRequest = false;
+            train.MovementRequest = null;
+            QueueCleanup(train, current);
+            await WithdrawSuccessorAsync(train, cancellationToken);
+            await RetryCleanupAsync(train, cancellationToken);
+            current = null;
+        }
+
         if (current is not null && desired is not null && current.Plan.Matches(desired))
         {
             if (current.Acknowledgement == RequestAcknowledgementOutcome.Rejected)
@@ -340,6 +355,7 @@ public sealed class MovementRequestCoordinator
 
         var request = new MovementRequestState(Guid.NewGuid().ToString("N"), desired);
         train.MovementRequest = request;
+        train.LocationTracking.RequiresFreshMovementRequest = false; // this is the fresh request
         try
         {
             await SendAsync(train, request, cancellationToken);
@@ -474,6 +490,13 @@ public sealed class MovementRequestCoordinator
         request.AuthorizedSpeedMetersPerSecond = speed;
         request.AuthorizedAuthorityMeters = authority;
         request.AuthorizationReason = reason;
+    }
+
+    /// <summary>The train and request (active or prepared successor) CTC holds with <paramref name="requestId"/>; both null when none.</summary>
+    public static (DispatchedTrainState? Train, MovementRequestState? Request) FindRequest(CtcSystemState state, string? requestId)
+    {
+        ArgumentNullException.ThrowIfNull(state);
+        return FindByRequestId(state, requestId);
     }
 
     /// <summary>The train and request (active or prepared successor) with <paramref name="requestId"/>.</summary>

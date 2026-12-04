@@ -1,3 +1,5 @@
+using CTC.Core.Tracking;
+
 namespace CTC.Core.Models;
 
 /// <summary>
@@ -27,6 +29,12 @@ public class CtcSystemState
     /// value means the clock is unavailable and <see cref="SystemTime"/> is not a trustworthy "now".
     /// </summary>
     public DateTimeOffset? SystemTimeReceivedAtUtc { get; set; }
+
+    /// <summary>
+    /// <see cref="SystemTime"/> as train tracking uses it: its discontinuities (clock changes, resets) and how fast
+    /// it runs against wall time (see <see cref="Tracking.TrackingClock"/>).
+    /// </summary>
+    public TrackingClock TrackingClock { get; } = new TrackingClock();
 
     /// <summary>
     /// How trains are started: <see cref="CtcOperatingMode.Automatic"/> (the start-up default) releases

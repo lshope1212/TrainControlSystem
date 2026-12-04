@@ -135,6 +135,9 @@ public class CTCService : ICTCService
         State.ScheduledTrains.Clear();
         State.OperatingMode = CtcOperatingMode.Automatic;
 
+        // Tracking history lives on the trains (gone now); the clock epoch changes so no elapsed time spans the reset.
+        State.TrackingClock.Reset();
+
         foreach (var line in State.Lines)
         {
             line.TicketSalesPerHour = 0;
@@ -332,6 +335,7 @@ public class CTCService : ICTCService
     /// Records the Track Controller's latest report for a block, then lets
     /// <see cref="TrainLocationTracker"/> infer whether a dispatched train moved into it.
     /// The report never identifies a train; occupancy that no single train explains stays anonymous.
+    /// Equivalent to a one-status <see cref="ApplyBlockStatuses"/>, except that a status that cannot be applied throws.
     /// </summary>
     /// <remarks>
     /// A live report (one with <see cref="BlockStatusMessage.ReportedAtUtc"/>) older than the one
@@ -339,23 +343,98 @@ public class CTCService : ICTCService
     /// reports change nothing and raise no event. A report's movement decision is applied to the
     /// request it names; decisions for any other request ID are ignored.
     /// </remarks>
+    /// <exception cref="ArgumentException">The block is unknown.</exception>
     public void ApplyBlockStatus(BlockStatusMessage message)
     {
         ArgumentNullException.ThrowIfNull(message);
+        GetBlock(message.BlockId);
+        ApplyBlockStatuses([message]);
+    }
 
-        CtcBlockState block = GetBlock(message.BlockId);
+    /// <summary>
+    /// Applies one wayside report: every status (occupancy, equipment, maintenance) and every movement decision it
+    /// carries first, then one train tracking evaluation over all of its occupancy changes, so the tracking sees
+    /// the whole report (for example a block's occupancy together with the successor the Track Controller promoted
+    /// for it) and never depends on the order of blocks inside it. Statuses keep their order otherwise; one that
+    /// cannot be applied (an unknown block) is skipped and reported, and does not stop the others.
+    /// </summary>
+    /// <returns>A dispatcher-readable reason for every status that was not applied; empty when all were.</returns>
+    public IReadOnlyList<string> ApplyBlockStatuses(IReadOnlyList<BlockStatusMessage> messages)
+    {
+        ArgumentNullException.ThrowIfNull(messages);
+
+        var rejected = new List<string>();
 
         // While the modules are being reset every report describes a track that is about to be (or was
         // just) reset: none is applied, so the blocks stay Unknown until the reset track is reported.
         if (State.SystemReset.Phase == CtcSystemResetPhase.InProgress)
         {
-            return;
+            return rejected;
         }
 
+        var now = _clock.GetUtcNow();
+        State.TrackingClock.BeginReport(now);
+        var observations = new List<OccupancyObservation>();
+        var authorized = new List<(string BlockId, DispatchedTrainState Train)>();
+        foreach (var message in OrderChronologically(messages))
+        {
+            if (message is null || string.IsNullOrWhiteSpace(message.BlockId) || State.FindBlock(message.BlockId) is not { } block)
+            {
+                rejected.Add($"Unknown block '{message?.BlockId}'.");
+                continue;
+            }
+
+            if (ApplyStatus(block, message, now) is { } observation)
+            {
+                observations.Add(observation);
+            }
+
+            // Movement decisions are recorded before tracking runs: a successor the Track Controller promoted
+            // for a block arrives on that block's own status, as evidence for the transition into it.
+            if (message.Movement is { } report && MovementRequestCoordinator.FindRequest(State, report.RequestId) is { Train: { } owner, Request: { } request }
+                && request.Plan.TargetBlockId == block.BlockId && !request.IsRetired)
+            {
+                TrainLocationTracker.RecordAuthorization(State, owner, request, report, now, message.ReportedAtUtc);
+            }
+
+            if (_movements.ApplyAuthorization(State, block.BlockId, message.Movement, message.ReportedAtUtc is not null) is { } train)
+            {
+                authorized.Add((block.BlockId, train));
+            }
+        }
+
+        RaiseTrackingEvents(TrainLocationTracker.Evaluate(State, observations, now));
+
+        foreach (var (blockId, train) in authorized)
+        {
+            OnStateChanged(CtcStateChangeKind.MovementRequestUpdated, blockId, train.TrainId, MovementRequestCoordinator.Describe(train));
+        }
+
+        return rejected;
+    }
+
+    /// <summary>
+    /// A report's statuses in the order they were observed: by wayside evaluation time where the sender gives one
+    /// (stable, so statuses of one evaluation keep their order), otherwise as received.
+    /// </summary>
+    private static IEnumerable<BlockStatusMessage> OrderChronologically(IReadOnlyList<BlockStatusMessage> messages) =>
+        messages.Count < 2 || messages.All(message => message?.ReportedAtUtc is null)
+            ? messages
+            : messages.Select((message, index) => (message, index))
+                .OrderBy(entry => entry.message?.ReportedAtUtc ?? DateTimeOffset.MinValue)
+                .ThenBy(entry => entry.index)
+                .Select(entry => entry.message);
+
+    /// <summary>
+    /// Records one status on its block. Returns the block's occupancy change for train tracking (also for a block
+    /// whose stale status was refreshed), or null when the status was ignored or its occupancy did not change.
+    /// </summary>
+    private OccupancyObservation? ApplyStatus(CtcBlockState block, BlockStatusMessage message, DateTimeOffset now)
+    {
         bool isLive = message.ReportedAtUtc is not null;
         if (isLive && block.StatusReportedAtUtc is { } applied && message.ReportedAtUtc < applied)
         {
-            return;
+            return null;
         }
 
         if (State.SystemReset.IsAwaitingFreshTrackFeedback)
@@ -368,8 +447,10 @@ public class CTCService : ICTCService
         // whose last definite report was Occupied and that only went Unknown in between (stale reports,
         // a track circuit fault) shows no new entry: a long train still straddling it is not a new train.
         OccupancyState previousOccupancy = block.LastDefiniteOccupancy == OccupancyState.Occupied ? OccupancyState.Occupied : block.Occupancy;
-        bool changed = block.IsStatusStale
-            || block.Occupancy != message.Occupancy
+        bool wasStale = block.IsStatusStale;
+        bool occupancyChanged = block.Occupancy != message.Occupancy;
+        bool changed = wasStale
+            || occupancyChanged
             || block.Signal != message.Signal
             || block.Switch != message.Switch
             || block.Crossing != message.Crossing
@@ -390,7 +471,7 @@ public class CTCService : ICTCService
         block.ConfirmedMaintenanceState = message.Maintenance;
 
         block.StatusReportedAtUtc = message.ReportedAtUtc;
-        block.LiveStatusReceivedAtUtc = isLive ? _clock.GetUtcNow() : null;
+        block.LiveStatusReceivedAtUtc = isLive ? now : null;
         block.IsStatusStale = false;
 
         if (changed)
@@ -398,37 +479,51 @@ public class CTCService : ICTCService
             OnStateChanged(CtcStateChangeKind.BlockStatus, block.BlockId);
         }
 
-        var location = TrainLocationTracker.ApplyOccupancy(State, block, previousOccupancy);
-        if (location.DetectedTrain is { } detected)
-        {
-            OnStateChanged(
-                CtcStateChangeKind.TrainDetectedOnTrack,
-                block.BlockId,
-                detected.TrainId,
-                $"{TrainIds.DisplayName(detected.TrainId)} detected at its start block {block.BlockId} (inferred from occupancy{DispatchStageNote(detected)}). Its movement requests start now.");
-        }
-        else if (location.AdvancedTrain is { } advanced)
-        {
-            OnStateChanged(CtcStateChangeKind.TrainLocationUpdated, block.BlockId, advanced.TrainId);
+        return occupancyChanged || wasStale || (message.Occupancy == OccupancyState.Occupied && previousOccupancy != OccupancyState.Occupied)
+            ? new OccupancyObservation(block, previousOccupancy, block.Occupancy, message.ReportedAtUtc)
+            : null;
+    }
 
-            // Entering the current stop starts its dwell; the dwell ends on a later SystemTime update.
-            if (MovementPlanner.ApplyTrainAdvanced(advanced, State.SystemTime))
+    /// <summary>Reports every train tracking decision as a state change, and starts a dwell when an advance entered a stop.</summary>
+    private void RaiseTrackingEvents(IReadOnlyList<TrackingEvent> events)
+    {
+        foreach (var e in events)
+        {
+            switch (e.Kind)
             {
-                OnStateChanged(CtcStateChangeKind.TrainMovementPhaseChanged, block.BlockId, advanced.TrainId, DescribePhase(advanced));
-            }
-        }
-        else if (location.IsAmbiguous)
-        {
-            string trainNames = string.Join(" or ", location.AmbiguousTrains.Select(train => TrainIds.DisplayName(train.TrainId)));
-            OnStateChanged(
-                CtcStateChangeKind.TrainLocationAmbiguous,
-                block.BlockId,
-                message: $"Block {block.BlockId} became occupied, but it could be {trainNames}; no train location was changed.");
-        }
+                case TrackingEventKind.Detected when e.Train is { } detected:
+                    OnStateChanged(
+                        CtcStateChangeKind.TrainDetectedOnTrack,
+                        e.BlockId,
+                        detected.TrainId,
+                        $"{TrainIds.DisplayName(detected.TrainId)} detected at its start block {e.BlockId} (inferred from occupancy{DispatchStageNote(detected)}). Its movement requests start now.");
+                    break;
 
-        if (_movements.ApplyAuthorization(State, block.BlockId, message.Movement, isLive) is { } authorized)
-        {
-            OnStateChanged(CtcStateChangeKind.MovementRequestUpdated, block.BlockId, authorized.TrainId, MovementRequestCoordinator.Describe(authorized));
+                case TrackingEventKind.Advanced when e.Train is { } advanced:
+                    OnStateChanged(CtcStateChangeKind.TrainLocationUpdated, e.BlockId, advanced.TrainId);
+
+                    // Entering the current stop starts its dwell; the dwell ends on a later SystemTime update.
+                    // Only a committed advance does this: an unresolved occupancy never starts a dwell.
+                    if (MovementPlanner.ApplyTrainAdvanced(advanced, State.SystemTime))
+                    {
+                        OnStateChanged(CtcStateChangeKind.TrainMovementPhaseChanged, e.BlockId, advanced.TrainId, DescribePhase(advanced));
+                    }
+
+                    break;
+
+                case TrackingEventKind.Corrected when e.Train is { } corrected:
+                    OnStateChanged(CtcStateChangeKind.TrainLocationUpdated, e.BlockId, corrected.TrainId);
+                    OnStateChanged(CtcStateChangeKind.TrainTrackingStatusChanged, e.BlockId, corrected.TrainId, e.Message);
+                    break;
+
+                case TrackingEventKind.Ambiguous:
+                    OnStateChanged(CtcStateChangeKind.TrainLocationAmbiguous, e.BlockId, message: e.Message);
+                    break;
+
+                case TrackingEventKind.StatusChanged when e.Train is { } train:
+                    OnStateChanged(CtcStateChangeKind.TrainTrackingStatusChanged, e.BlockId, train.TrainId, e.Message);
+                    break;
+            }
         }
     }
 
@@ -502,6 +597,10 @@ public class CTCService : ICTCService
                 ? $"{TrainIds.DisplayName(train.TrainId)}: the Track Model reports {message.Stage}: {message.Detail}"
                 : TrainDispatchCoordinator.Describe(train);
             OnStateChanged(CtcStateChangeKind.TrainDispatchRequestUpdated, message.StartBlockId, train.TrainId, detail);
+
+            // Corroboration only: a refusal withdraws a placement CTC attributed, a confirmed placement resolves an
+            // unattributed start-block occupancy. The lifecycle never tracks the train beyond its start block.
+            RaiseTrackingEvents(TrainLocationTracker.ApplyDispatchStage(State, train, _clock.GetUtcNow()));
         }
     }
 
@@ -537,6 +636,8 @@ public class CTCService : ICTCService
                 OnStateChanged(CtcStateChangeKind.BlockStatus, block.BlockId);
             }
         }
+
+        RaiseTrackingEvents(TrainLocationTracker.RefreshFeedbackFreshness(State, now));
 
         if (stale.Count > 0)
         {
@@ -597,6 +698,7 @@ public class CTCService : ICTCService
             cancellationToken.ThrowIfCancellationRequested();
             if (train.AuthorityLimitRouteIndex >= train.MovementEndRouteIndex
                 || train.Phase != TrainMovementPhase.EnRoute
+                || !train.LocationTracking.SupportsMovementPlanning
                 || !MovementRequestPlanner.IsEligible(train, train.Phase)
                 || State.FindLine(train.LineId) is not { } line
                 || movementsInFlight.Contains(train.TrainId))
@@ -758,6 +860,7 @@ public class CTCService : ICTCService
     {
         State.SystemTime = systemTime;
         State.SystemTimeReceivedAtUtc = _clock.GetUtcNow();
+        State.TrackingClock.Observe(systemTime, State.SystemTimeReceivedAtUtc.Value);
         OnStateChanged(CtcStateChangeKind.SystemTime);
 
         // During a system reset (or after a failed one) no train is released and no movement starts.
@@ -835,7 +938,22 @@ public class CTCService : ICTCService
                 bool ready = train.Phase == TrainMovementPhase.Arrived
                     || (train.Phase == TrainMovementPhase.EnRoute && train.IsLegSuggestionPending);
 
-                if (ready)
+                if (ready && !train.LocationTracking.SupportsMovementPlanning)
+                {
+                    // A new movement is planned from the train's current block, which is not supported right now:
+                    // the movement waits (the request it holds is unchanged) until tracking recovers.
+                    string held = $"{TrainIds.DisplayName(train.TrainId)} is ready to proceed to {NextTargetBlockId(train)}, but its next movement is held: {DescribeTracking(train)}";
+                    if (held != train.LocationTracking.HeldMovementReason)
+                    {
+                        train.LocationTracking.HeldMovementReason = held;
+                        OnStateChanged(CtcStateChangeKind.TrainTrackingStatusChanged, train.CurrentBlockId, train.TrainId, held);
+                    }
+                    else if (dwellEnded)
+                    {
+                        OnStateChanged(CtcStateChangeKind.TrainMovementPhaseChanged, train.CurrentBlockId, train.TrainId, DescribePhase(train));
+                    }
+                }
+                else if (ready)
                 {
                     string message = await StartNextMovementAsync(train, cancellationToken);
                     operation.ThrowIfStale();
@@ -926,6 +1044,16 @@ public class CTCService : ICTCService
     /// <summary>Block the train's next movement goes to: the stop after the current one when it is at a stop.</summary>
     private static string NextTargetBlockId(DispatchedTrainState train) =>
         train.Phase != TrainMovementPhase.EnRoute && train.Stops.Count > 1 ? train.Stops[1].BlockId : train.TargetBlockId;
+
+    /// <summary>Why a train's location does not support new movement planning, for dispatcher messages.</summary>
+    private static string DescribeTracking(DispatchedTrainState train)
+    {
+        var tracking = train.LocationTracking;
+        string state = tracking.State == TrainTrackingState.Lost ? "its tracking is lost" : "its location is uncertain";
+        return tracking.Explanation.Length > 0
+            ? $"{state} ({tracking.Explanation})"
+            : $"{state}; {train.CurrentBlockId} is only its last supported block.";
+    }
 
     /// <summary>Dispatcher-readable description of a train's current phase.</summary>
     private static string DescribePhase(DispatchedTrainState train)
@@ -1030,6 +1158,7 @@ public class CTCService : ICTCService
         dispatched.PreviousBlockId = string.Empty;
         dispatched.ActiveRouteIndex = 0;
         dispatched.CurrentBlockOccupancyObserved = false;
+        dispatched.LocationTracking.Reset($"Released at {scheduledTrain.StartBlockId}; awaiting occupancy of its start block after the dispatch.");
         ReplaceActiveRoute(dispatched, scheduledTrain.Route.Select(routeBlock => routeBlock.BlockId));
 
         // The Active Movement Plan starts as the schedule's timed blocks (with their dwell
@@ -1262,6 +1391,12 @@ public class CTCService : ICTCService
             || train.ActiveRouteIndex >= train.ActiveRouteBlockIds.Count)
         {
             throw new DispatchException($"{trainName}'s current block is unknown, so no route can be planned from it.");
+        }
+
+        // A re-plan routes from the current block, so that block must be supported by the evidence.
+        if (train.CurrentBlockOccupancyObserved && !train.LocationTracking.SupportsMovementPlanning)
+        {
+            throw new DispatchException($"{trainName}'s movement plan cannot be changed now: {DescribeTracking(train)}");
         }
 
         if (stopIndex < 0 || (stopIndex >= train.Stops.Count && !(stopIndex == 0 && train.Stops.Count == 0)))

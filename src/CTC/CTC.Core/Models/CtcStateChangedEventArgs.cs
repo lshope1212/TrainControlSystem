@@ -124,6 +124,14 @@ public enum CtcStateChangeKind
     TrainLocationAmbiguous,
 
     /// <summary>
+    /// A train's location tracking state or its explanation changed (e.g. it became uncertain after an unexpected
+    /// occupancy, recovered, was corrected back to the block it came from, or was lost), without necessarily
+    /// moving it. <see cref="CtcStateChangedEventArgs.TrainId"/> names the train; <see cref="CtcStateChangedEventArgs.Message"/>
+    /// explains it. See <see cref="DispatchedTrainState.LocationTracking"/>.
+    /// </summary>
+    TrainTrackingStatusChanged,
+
+    /// <summary>
     /// The dispatcher switched between <see cref="CtcOperatingMode.Automatic"/> and
     /// <see cref="CtcOperatingMode.Manual"/> (<see cref="CtcSystemState.OperatingMode"/>). Nothing else
     /// changed: no train, request, schedule or queue entry was touched.

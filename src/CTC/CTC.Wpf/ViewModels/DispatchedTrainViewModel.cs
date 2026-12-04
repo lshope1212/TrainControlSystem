@@ -2,6 +2,7 @@ using System.Collections.ObjectModel;
 using CTC.Core.Dispatching;
 using CTC.Core.Models;
 using CTC.Core.Scheduling;
+using CTC.Core.Tracking;
 using TrainControl.Common.Utilities;
 using TrainControl.Contracts.Enums;
 
@@ -36,8 +37,57 @@ public class DispatchedTrainViewModel : ViewModelBase
     /// <summary>CTC's latest suggested authority, in feet.</summary>
     public double SuggestedAuthority => UnitConversion.MetersToFeet(_train.SuggestedAuthorityMeters);
 
-    /// <summary>Block CTC infers the train is in from sequential track occupancy (see <see cref="DispatchedTrainState.CurrentBlockId"/>).</summary>
-    public string CurrentBlock => string.IsNullOrEmpty(_train.CurrentBlockId) ? "Unknown" : _train.CurrentBlockId;
+    /// <summary>
+    /// Block CTC infers the train is in from sequential track occupancy (see <see cref="DispatchedTrainState.CurrentBlockId"/>).
+    /// While its tracking is uncertain or lost it is marked as the last known block, never shown as a confirmed position.
+    /// </summary>
+    public string CurrentBlock
+    {
+        get
+        {
+            if (string.IsNullOrEmpty(_train.CurrentBlockId))
+            {
+                return "Unknown";
+            }
+
+            return _train.LocationTracking.State switch
+            {
+                TrainTrackingState.Uncertain when _train.CurrentBlockOccupancyObserved => $"{_train.CurrentBlockId} (last supported)",
+                TrainTrackingState.Lost => $"{_train.CurrentBlockId} (last known)",
+                _ => _train.CurrentBlockId,
+            };
+        }
+    }
+
+    /// <summary>How well CTC's evidence supports the train's location; kept apart from its release and wayside status.</summary>
+    public TrainTrackingState TrackingState => _train.LocationTracking.State;
+
+    /// <summary>Dispatcher-facing tracking status, e.g. "Tracking", "Uncertain (A5 unresolved)", "Tracking lost".</summary>
+    public string TrackingStatus => _train.LocationTracking.State switch
+    {
+        TrainTrackingState.AwaitingPlacement => "Awaiting placement",
+        TrainTrackingState.Tracking => "Tracking",
+        TrainTrackingState.Uncertain when _train.LocationTracking.Pending is { } pending => $"Uncertain ({pending.BlockId} unresolved)",
+        TrainTrackingState.Uncertain => "Uncertain",
+        TrainTrackingState.Lost => "Tracking lost",
+        _ => _train.LocationTracking.State.ToString(),
+    };
+
+    /// <summary>Why the tracking status is what it is, e.g. "Normal sequential occupancy transition into A2 (...)".</summary>
+    public string TrackingExplanation => _train.LocationTracking.Explanation;
+
+    /// <summary>
+    /// Whether the dispatcher may change the movement plan now. A re-plan routes from the current block, so it is
+    /// refused while CTC cannot support that block (uncertain or lost tracking of a train on the track).
+    /// </summary>
+    public bool IsPlanEditable => !_train.CurrentBlockOccupancyObserved || _train.LocationTracking.SupportsMovementPlanning;
+
+    /// <summary>Why <see cref="IsPlanEditable"/> is false; empty when the plan may be edited.</summary>
+    public string PlanEditBlockedReason => IsPlanEditable
+        ? string.Empty
+        : _train.LocationTracking.State == TrainTrackingState.Lost
+            ? $"Plan editing is unavailable: tracking of {TrainDisplayName} is lost, so {_train.CurrentBlockId} is only its last known block and no safe route can be planned from it."
+            : $"Plan editing is unavailable: {TrainDisplayName}'s location is uncertain, so CTC cannot safely re-route it from {_train.CurrentBlockId} until tracking recovers.";
 
     /// <summary>Block the latest suggestion is planned to reach.</summary>
     public string TargetBlockId => _train.TargetBlockId;

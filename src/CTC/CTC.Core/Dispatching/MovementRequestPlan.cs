@@ -1,4 +1,5 @@
 using CTC.Core.Models;
+using CTC.Core.Tracking;
 using TrainControl.Contracts.Enums;
 using TrainControl.Contracts.Messages;
 
@@ -85,9 +86,14 @@ public sealed record MovementRequestPlan(
 /// </remarks>
 public static class MovementRequestPlanner
 {
-    /// <summary>Whether the train should hold an active movement request at all.</summary>
+    /// <summary>
+    /// Whether the train should hold an active movement request at all: it has been seen on the track, its plan
+    /// is not completed, and its tracking is not lost (a lost train gets no request, so the Track Controller's
+    /// watchdog withdraws its authority). An uncertain train keeps (and renews) the request it holds, which never
+    /// extends its authority.
+    /// </summary>
     public static bool IsEligible(DispatchedTrainState train, TrainMovementPhase phase) =>
-        train.CurrentBlockOccupancyObserved && phase != TrainMovementPhase.Completed;
+        train.CurrentBlockOccupancyObserved && phase != TrainMovementPhase.Completed && train.LocationTracking.State != TrainTrackingState.Lost;
 
     /// <summary>The request <paramref name="train"/> should hold now, or null.</summary>
     public static MovementRequestPlan? Plan(CtcLineState line, DispatchedTrainState train)
@@ -114,7 +120,10 @@ public static class MovementRequestPlanner
         ArgumentNullException.ThrowIfNull(current);
 
         const double tolerance = 1e-6;
-        if (!IsEligible(train, train.Phase) || current.Plan.PathBlockIds.Count == 0
+
+        // A successor is prepared only for a train whose location the evidence supports: never toward a block
+        // whose occupancy CTC could not attribute.
+        if (!IsEligible(train, train.Phase) || !train.LocationTracking.SupportsMovementPlanning || current.Plan.PathBlockIds.Count == 0
             || current.Acknowledgement is null or RequestAcknowledgementOutcome.Rejected || !current.IsMovementAuthorized)
         {
             return null;

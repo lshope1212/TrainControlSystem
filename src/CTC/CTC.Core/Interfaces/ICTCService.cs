@@ -71,6 +71,14 @@ public interface ICTCService
     void ApplyBlockStatus(BlockStatusMessage message);
 
     /// <summary>
+    /// Applies one wayside report (e.g. a <see cref="BlockStatusBatchMessage"/>): all statuses and movement
+    /// decisions first, then one train tracking evaluation over the report's occupancy changes, so tracking never
+    /// depends on the order of blocks inside it. A status that cannot be applied is skipped, not thrown.
+    /// </summary>
+    /// <returns>Why each skipped status was not applied; empty when all were.</returns>
+    IReadOnlyList<string> ApplyBlockStatuses(IReadOnlyList<BlockStatusMessage> messages);
+
+    /// <summary>
     /// Records the Track Controller's answer (accepted for evaluation or rejected) to a CTC
     /// movement, maintenance or switch request. Stale or repeated answers are ignored.
     /// </summary>

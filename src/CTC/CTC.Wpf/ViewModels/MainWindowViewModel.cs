@@ -622,6 +622,7 @@ public class MainWindowViewModel : ViewModelBase
     // than a silently disabled button.
     private bool CanApplyTrainPlan() =>
         SelectedDispatchedTrain is not null
+        && SelectedDispatchedTrain.IsPlanEditable
         && AreOperationsAvailable
         && !string.IsNullOrWhiteSpace(EditedDestinationBlockId);
 
@@ -849,7 +850,18 @@ public class MainWindowViewModel : ViewModelBase
                 break;
 
             case CtcStateChangeKind.TrainLocationAmbiguous:
+                // Each candidate train's own tracking change arrives as TrainTrackingStatusChanged.
                 CommunicationStatus = $"Warning: {e.Message}";
+                break;
+
+            case CtcStateChangeKind.TrainTrackingStatusChanged:
+                // Tracking confidence only; the dispatcher's unsaved edits are kept.
+                RefreshDispatchedTrain(e.TrainId, reloadEdits: false);
+                if (e.Message is not null)
+                {
+                    CommunicationStatus = e.Message;
+                }
+
                 break;
 
             case CtcStateChangeKind.SystemReset:

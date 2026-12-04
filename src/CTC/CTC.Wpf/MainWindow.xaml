@@ -1560,7 +1560,7 @@
                         </Grid.ColumnDefinitions>
 
                         <TextBlock Grid.ColumnSpan="3"
-                                   Text="Trains already released, from the queue (Automatic Mode) or by Manual Dispatch. No module confirms a physical release yet, so a released train is Awaiting Placement until its start block reports occupied; only then does CTC send it movement requests. Current Block is inferred from sequential track occupancy along the train's active route. Suggested Speed and Suggested Authority are the latest values CTC requested, toward the Destination at the Arrival Time; Track Controller shows what the wayside actually did with that request (accepted, rejected, authorized or withheld). Select a train, then a stop of its movement plan, to change its destination, arrival time or dwell time; CTC re-routes from the Current Block if the destination changes, recalculates the timing, and sends a new movement suggestion when the movement under way changes. A stop's departure is its arrival plus its dwell, so a longer dwell leaves less time for the next movement."
+                                   Text="Trains already released, from the queue (Automatic Mode) or by Manual Dispatch. No module confirms a physical release yet, so a released train is Awaiting Placement until its start block reports occupied; only then does CTC send it movement requests. Current Block is inferred from sequential track occupancy along the train's active route; Tracking says how well the evidence supports it (Uncertain or Tracking lost: Current Block is only the last supported or last known block, and the plan cannot be edited until tracking recovers). Suggested Speed and Suggested Authority are the latest values CTC requested, toward the Destination at the Arrival Time; Track Controller shows what the wayside actually did with that request (accepted, rejected, authorized or withheld). Select a train, then a stop of its movement plan, to change its destination, arrival time or dwell time; CTC re-routes from the Current Block if the destination changes, recalculates the timing, and sends a new movement suggestion when the movement under way changes. A stop's departure is its arrival plus its dwell, so a longer dwell leaves less time for the next movement."
                                    Foreground="#6B7280"
                                    FontSize="11"
                                    TextWrapping="Wrap"
@@ -1583,6 +1583,33 @@
                                 <DataGridTextColumn Header="Current Block"
                                                     Binding="{Binding CurrentBlock}"
                                                     Width="115"/>
+
+                                <!-- How well the evidence supports Current Block. Kept apart
+                                     from Release (physical dispatch) and Track Controller
+                                     (movement authorization). -->
+                                <DataGridTextColumn Header="Tracking"
+                                                    Binding="{Binding TrackingStatus}"
+                                                    Width="140">
+                                    <DataGridTextColumn.ElementStyle>
+                                        <Style TargetType="TextBlock">
+                                            <Setter Property="ToolTip" Value="{Binding TrackingExplanation}"/>
+                                            <Setter Property="Foreground" Value="#6B7280"/>
+                                            <Style.Triggers>
+                                                <DataTrigger Binding="{Binding TrackingState}" Value="Tracking">
+                                                    <Setter Property="Foreground" Value="#15803D"/>
+                                                </DataTrigger>
+                                                <DataTrigger Binding="{Binding TrackingState}" Value="Uncertain">
+                                                    <Setter Property="Foreground" Value="#B45309"/>
+                                                    <Setter Property="FontWeight" Value="SemiBold"/>
+                                                </DataTrigger>
+                                                <DataTrigger Binding="{Binding TrackingState}" Value="Lost">
+                                                    <Setter Property="Foreground" Value="#B91C1C"/>
+                                                    <Setter Property="FontWeight" Value="SemiBold"/>
+                                                </DataTrigger>
+                                            </Style.Triggers>
+                                        </Style>
+                                    </DataGridTextColumn.ElementStyle>
+                                </DataGridTextColumn>
 
                                 <DataGridTextColumn Header="Destination"
                                                     Binding="{Binding TargetBlockId}"
@@ -1701,6 +1728,7 @@
                                     <RowDefinition Height="Auto"/>
                                     <RowDefinition Height="Auto"/>
                                     <RowDefinition Height="Auto"/>
+                                    <RowDefinition Height="Auto"/>
                                     <RowDefinition Height="*"/>
                                 </Grid.RowDefinitions>
 
@@ -1736,31 +1764,56 @@
                                            Style="{StaticResource ValueStyle}"
                                            Margin="8,4,0,4"/>
 
-                                <TextBlock Grid.Row="3"
+                                <!-- Tracking explanation for the selected train, and why
+                                     plan editing is unavailable while its location is not
+                                     supported. -->
+                                <StackPanel Grid.Row="3"
+                                            Grid.ColumnSpan="2"
+                                            Margin="0,2,0,4">
+                                    <TextBlock Text="{Binding SelectedDispatchedTrain.TrackingStatus,
+                                                              StringFormat=Tracking: {0},
+                                                              FallbackValue=''}"
+                                               FontWeight="SemiBold"
+                                               FontSize="11"/>
+                                    <TextBlock Text="{Binding SelectedDispatchedTrain.TrackingExplanation,
+                                                              FallbackValue=''}"
+                                               Foreground="#6B7280"
+                                               FontSize="11"
+                                               TextWrapping="Wrap"/>
+                                    <TextBlock Text="{Binding SelectedDispatchedTrain.PlanEditBlockedReason,
+                                                              FallbackValue=''}"
+                                               Foreground="#B45309"
+                                               FontSize="11"
+                                               FontWeight="SemiBold"
+                                               TextWrapping="Wrap"
+                                               Margin="0,2,0,0"/>
+                                </StackPanel>
+
+                                <TextBlock Grid.Row="4"
                                            Text="Editing:"
                                            Style="{StaticResource FieldLabelStyle}"/>
 
-                                <TextBlock Grid.Row="3"
+                                <TextBlock Grid.Row="4"
                                            Grid.Column="1"
                                            Text="{Binding EditedStopLabel}"
                                            Style="{StaticResource ValueStyle}"
                                            Margin="8,4,0,4"/>
 
-                                <TextBlock Grid.Row="4"
+                                <TextBlock Grid.Row="5"
                                            Text="Destination:"
                                            Style="{StaticResource FieldLabelStyle}"/>
 
-                                <ComboBox Grid.Row="4"
+                                <ComboBox Grid.Row="5"
                                           Grid.Column="1"
                                           ItemsSource="{Binding DestinationBlockIds}"
                                           SelectedItem="{Binding EditedDestinationBlockId}"
                                           Margin="8,4,0,4"/>
 
-                                <TextBlock Grid.Row="5"
+                                <TextBlock Grid.Row="6"
                                            Text="Arrival Time:"
                                            Style="{StaticResource FieldLabelStyle}"/>
 
-                                <TextBox Grid.Row="5"
+                                <TextBox Grid.Row="6"
                                          Grid.Column="1"
                                          Text="{Binding EditedArrivalTime,
                                                         UpdateSourceTrigger=PropertyChanged}"
@@ -1771,11 +1824,11 @@
                                 <!-- Reset to the destination's default (45 s at a
                                      station, otherwise 0 s) when the destination
                                      changes; editable afterwards. -->
-                                <TextBlock Grid.Row="6"
+                                <TextBlock Grid.Row="7"
                                            Text="Dwell (sec):"
                                            Style="{StaticResource FieldLabelStyle}"/>
 
-                                <TextBox Grid.Row="6"
+                                <TextBox Grid.Row="7"
                                          Grid.Column="1"
                                          Text="{Binding EditedDwellTime,
                                                         UpdateSourceTrigger=PropertyChanged}"
@@ -1783,7 +1836,7 @@
                                          VerticalContentAlignment="Center"
                                          Margin="8,4,0,4"/>
 
-                                <Button Grid.Row="7"
+                                <Button Grid.Row="8"
                                         Grid.ColumnSpan="2"
                                         Content="Apply Changes"
                                         FontWeight="SemiBold"
