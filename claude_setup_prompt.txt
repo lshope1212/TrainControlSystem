@@ -1,867 +1,463 @@
-# CTC Office — Improved Occupancy-Based Train Location Inference
+# Task: Investigate, Test, and Implement Integrated System Failure Recovery
 
-## 1. Objective
+## Objective
 
-Improve the reliability and intelligence of the CTC Office's train location tracking algorithm in the TrainControlSystem repository.
+Investigate the current TrainControlSystem repository and determine whether a physically dispatched train can safely recover from a temporary failure or obstruction along its route and resume its original active movement plan after the failure is cleared.
 
-The CTC currently infers train locations from anonymous block occupancy transitions, using its knowledge of dispatched trains and their planned routes.
+The ultimate goal is to ensure that temporary failures interrupt train movement but do not permanently interrupt a train's journey.
 
-This architecture is intentional and must be preserved. However, the current algorithm can potentially infer incorrect train movements when unexpected occupancy occurs due to track failures, multiple trains operating nearby, communication delays, or other abnormal conditions.
+This task is being performed in preparation for the final WP3 system presentation. Prioritize reliable, integrated functionality over unnecessary architectural changes.
 
-Implement a more robust, conservative, evidence-based train tracking system that:
+Do not assume that recovery is broken or that it is fully implemented. Establish the current behavior through testing before making changes.
 
-- Reliably tracks trains during normal operation.
-- Reduces incorrect location advances.
-- Recognizes ambiguous occupancy transitions.
-- Maintains explicit tracking confidence.
-- Handles track failures conservatively.
-- Supports multiple simultaneous trains.
-- Recovers from tracking uncertainty when sufficient evidence becomes available.
-- Provides meaningful feedback to the dispatcher.
-- Preserves existing routing, movement authority, dispatch, and reset functionality.
+## 1. Existing System Context
 
-This change should primarily address WP3 rubric requirement 2.5 (monitoring train occupancy) and improve the reliability of requirement 2.1 (safe speed and authority).
+The system currently includes:
 
-## 2. Review the Existing Architecture
+- Integrated CTC, Track Controller, Track Model, Train Controller, and Train Model modules.
+- Fixed-block movement authority and speed suggestions.
+- Automatic and manual CTC operating modes.
+- Physical train dispatch and physics-based movement.
+- Scheduled routes with intermediate station stops and dwell times.
+- Automatic switch alignment.
+- Shared simulation clock with variable simulation speeds.
+- Coordinated system reset functionality.
+- Recently improved evidence-based CTC train tracking, including Tracking, Uncertain, and Lost states.
+- Authority continuity and prepared successor requests during block transitions.
+- Track and train failure injection controls.
 
-Review the latest repository state before implementing changes.
+Preserve these existing capabilities.
 
-The preliminary review was performed against the `Luke_CTC` branch at commit `edc0bcf`.
+Pay particular attention to the recently implemented train tracking algorithm. Do not replace or simplify this algorithm unnecessarily.
 
-Pay particular attention to:
+## 2. Investigate Existing Failure Recovery
 
-### CTC Core
+Review the relevant production code, communication contracts, documentation, and automated tests across all five modules.
 
-- `src/CTC/CTC.Core/Tracking/TrainLocationTracker.cs`
-- `src/CTC/CTC.Core/Services/CTCService.cs`
-- `src/CTC/CTC.Core/Models/DispatchedTrainState.cs`
-- `src/CTC/CTC.Core/Models/CtcBlockState.cs`
-- `src/CTC/CTC.Core/Models/CtcSystemState.cs`
-- `src/CTC/CTC.Core/Models/CtcStateChangedEventArgs.cs`
-- `src/CTC/CTC.Core/Dispatching/MovementRequestPlan.cs`
-- `src/CTC/CTC.Core/Dispatching/MovementRequestCoordinator.cs`
-- `src/CTC/CTC.Core/Dispatching/TrainDispatchCoordinator.cs`
-- Existing movement planning, routing, station dwell, and speed planning implementations.
+Start with, but do not limit your investigation to:
 
-### CTC WPF
+- `CTCService.cs`
+- `TrainLocationTracker.cs`
+- `MovementRequestCoordinator.cs`
+- `AuthorityManager.cs`
+- `MovementPlanner.cs`
+- `SpeedPlanner.cs`
+- `TrackControllerService` and its partial classes
+- `TrackService.cs`
+- `TrackService.PositionTracking.cs`
+- `BrakeController.cs`
+- `AuthorityProtection.cs`
+- `FailureMonitor.cs`
+- `TrainSimulationService.cs`
+- `TrackCircuitReceiver.cs`
+- `LIVE_INTEGRATION_GUIDE.md`
 
-- `MainWindowViewModel.cs`
-- `DispatchedTrainViewModel.cs`
-- `ManualDispatchViewModel.cs`
-- `CtcNamedPipeReceiver.cs`
-- `CtcLinkSupervisor.cs`
-- `MainWindow.xaml`
+Review the following existing integration test files:
 
-### Shared Contracts
-
-- `BlockStatusMessage`
-- `BlockStatusBatchMessage`
-- `MovementAuthorizationReport`
-- `MovementSuggestionMessage`
-- `RequestAcknowledgementMessage`
-- `TrainDispatchStatusMessage`
-- `SystemTimeMessage`
-
-### Related Subsystems
-
-Review the relevant Track Model and Track Controller implementations to understand how occupancy, movement authorization, track failures, and equipment states are reported to CTC.
-
-Do not assume the CTC has access to information simply because another subsystem possesses it.
-
-Verify the actual communication boundaries and message contracts.
-
-## 3. Establish a Regression Baseline
-
-Before making changes:
-
-1. Build the current solution.
-2. Run the CTC Core tests.
-3. Run the CTC WPF tests.
-4. Run the relevant integration tests.
-5. Record all existing failures.
-6. Identify failures directly related to train tracking.
-
-Pay particular attention to:
-
+- `TrainTrackingIntegrationTests.cs`
 - `AuthorityContinuityIntegrationTests.cs`
-- `PhysicalDispatchIntegrationTests.cs`
-- `GreenLineFullRouteIntegrationTests.cs`
+- `LivePhysicsEndToEndTests.cs`
+- `ManualDispatchIntegrationTests.cs`
 - `SystemResetIntegrationTests.cs`
-- Existing train location tracking tests.
-- Existing manual dispatch tests.
+- `LiveMovementIntegrationTests.cs`
+- `GreenLineFullRouteIntegrationTests.cs`
 
-Investigate the previously identified integration test:
+The recently added tracking tests include scenarios where a broken rail occurs ahead of a train, is subsequently repaired, and movement authority and tracking confidence recover.
 
-`FaultAheadDuringPreparation_WithdrawsTheGrantAtOnce_AndThePreparedSuccessorNeverOverridesIt`
+However, some of these tests manually advance trains between blocks through the integration harness. They do not necessarily prove that the production Train Controller releases the appropriate brakes, commands traction, and causes the real Train Model physics to resume movement.
 
-Do not assume the tracking algorithm is the root cause of this test's failure without reproducing and investigating it.
+Determine which recovery scenarios are already supported and which are not.
 
-The repository has historically contained unrelated integration failures involving signal configurations and track layout fixtures.
+Specifically investigate:
 
-Do not alter unrelated track configurations or weaken existing test assertions merely to make the suite pass.
+1. Whether the Track Controller automatically reevaluates existing movement requests when a failure is cleared.
+2. Whether the CTC can extend a previously restricted movement authority endpoint when an obstruction clears.
+3. Whether rejected or retired movement requests can prevent recovery.
+4. Whether prepared successor requests are correctly withdrawn, recreated, or adopted during recovery.
+5. Whether CTC tracking uncertainty prevents movement requests from being restored after tracking recovers.
+6. Whether authority-related braking is automatically released under the appropriate safe conditions.
+7. Whether the Train Controller and Train Model receive updated speed and authority after a failure clears.
+8. Whether an expired scheduled arrival time prevents a delayed train from continuing.
+9. Whether any module retains stale failure, braking, occupancy, reservation, or authorization state after a failure is cleared.
 
-## 4. Understand the Current Tracking Problem
+## 3. Establish a Testing Baseline
 
-The existing `TrainLocationTracker.ApplyOccupancy()` implementation primarily advances a train when:
+Before modifying production code:
 
-- A block transitions into Occupied.
-- The block is the next expected block on a train's active route.
-- The train's current block has previously been observed occupied.
-- No other dispatched train could explain the same occupancy transition.
+- Build the complete solution.
+- Run the existing unit tests.
+- Run the existing integration tests.
+- Record the results, including any preexisting failures.
+- Identify existing tests that already cover portions of the failure-recovery workflow.
 
-This works for many normal scenarios, but a transition into Occupied does not necessarily mean that a train physically entered the block.
+Do not treat the presence of a test method as proof that the behavior works. Execute the relevant tests.
 
-The Track Model currently defines reported occupancy conceptually as:
+Do not delete, weaken, skip, or alter existing test assertions merely to obtain passing results.
 
-```csharp
-public OccupancyState ReportedOccupancy =>
-    IsOccupied || HasFailure
-        ? OccupancyState.Occupied
-        : OccupancyState.Clear;
-```
+## 4. Create Comprehensive Failure-Recovery Integration Tests
 
-Therefore, track failures can produce the same occupancy indication as a physical train.
+Create a dedicated integration test class, such as:
 
-For example:
+`tests/Integration.Tests/FailureRecoveryIntegrationTests.cs`
 
-- Train 001 is physically located on GREEN-64.
-- Its planned next block is GREEN-65.
-- GREEN-65 experiences a broken rail.
-- GREEN-65 begins reporting Occupied.
-- The existing CTC algorithm may infer that Train 001 entered GREEN-65.
-- The train's actual physical position has not changed.
+Reuse the existing integration testing infrastructure wherever possible.
 
-This incorrect inference can propagate into movement planning, authority requests, station arrival detection, and subsequent tracking.
+Use `LivePhysicsEndToEndTests.cs` as a starting point for tests that involve actual train movement.
 
-The improved algorithm must reduce this risk without incorrectly claiming that every fault can be distinguished from physical occupancy.
+The primary recovery tests must use the production implementations of:
 
-## 5. Critical Architectural Constraints
+- CTC
+- Track Controller
+- Track Model
+- Train Controller
+- Train Model
 
-The CTC must continue to infer train locations from anonymous track occupancy.
+Use the existing production communication pathways and physics-based movement.
 
-Do not:
+Do not manually move the train between blocks to make a recovery test pass. Do not directly inject artificial positive authority, bypass the Train Controller, or directly modify train position or velocity to simulate recovery.
 
-- Add actual train IDs to block occupancy messages.
-- Send actual train positions directly from Track Model to CTC.
-- Send physical train speed or GPS-like position directly from Train Model to CTC.
-- Introduce a direct CTC-to-Train Model communication path.
-- Use internal Track Model state as an authoritative source of train location.
-- Give CTC privileged access to simulated physical state.
-- Change faulted blocks to report Clear.
-- Bypass Track Controller safety checks.
+The test harness may inspect internal module state to verify correctness, but production modules must retain their existing communication boundaries.
 
-Existing request IDs, CTC-assigned train labels, and dispatch lifecycle acknowledgments may be used for their legitimate purposes.
+### Scenario A: Broken Rail Ahead of a Moving Train
 
-However, a movement authorization report's TrainId is the CTC's own request label. It is not an independent measurement of the identity of a physical train occupying a block.
+1. Initialize the integrated system.
+2. Load a valid Green Line route from the yard to a destination station, preferably including intermediate station stops.
+3. Dispatch Train 001 through the CTC.
+4. Allow the train to begin moving under valid speed and authority.
+5. Introduce a broken rail on a block ahead of the train, allowing sufficient stopping distance for the scenario.
+6. Verify that the Track Model reports the failure.
+7. Verify that the wayside restricts or withdraws movement authority as appropriate.
+8. Verify that the train responds safely and stops before entering the failed block.
+9. Verify that the CTC does not incorrectly attribute the failed block's occupancy to the train.
+10. Clear the broken rail failure.
+11. Verify that valid authority is restored through the normal communication pathway.
+12. Verify that the appropriate braking restrictions are released.
+13. Verify that positive traction is commanded.
+14. Verify that the train physically resumes movement.
+15. Verify that the train continues through its original route and reaches its destination.
 
-Similarly, a dispatch acknowledgment can corroborate a placement operation but must not become a continuous train location sensor.
+The train must not need to be redispatched, have its destination manually edited, or require a system reset.
 
-A fundamental limitation of this system is that two physically different situations can produce identical occupancy readings.
+### Scenario B: Track Circuit Failure
 
-The correct response to insufficient information is tracking uncertainty, not fabricated certainty.
+Repeat the relevant portions of Scenario A using a track circuit failure.
 
-## 6. Introduce Explicit Tracking Confidence
+Pay particular attention to anonymous occupancy reporting and the distinction between actual train presence and occupancy caused by a failure.
 
-Introduce a strongly typed tracking confidence or tracking state model.
+Verify that the CTC does not permanently lose or incorrectly advance the train's location.
 
-A conceptual implementation might resemble:
+### Scenario C: Track Power Failure
 
-```csharp
-public enum TrainTrackingState
-{
-    AwaitingPlacement,
-    Tracking,
-    Uncertain,
-    Lost
-}
-```
+Introduce a track power failure ahead of a moving train.
 
-Choose final naming and organization consistent with the existing CTC architecture.
+Verify restrictive movement behavior while the failure is active and safe restoration of movement after power is restored and valid equipment feedback becomes available.
 
-### AwaitingPlacement
+### Scenario D: Maintenance Closure and Reopening
 
-The train has been released by CTC, but sufficient occupancy evidence has not yet established its presence at the starting block.
-
-### Tracking
-
-The available evidence supports the currently inferred train location.
-
-This does not imply that CTC possesses an independently measured physical location.
-
-### Uncertain
-
-An unexpected or ambiguous event has occurred, and multiple plausible explanations exist.
-
-CTC should preserve the last sufficiently supported location while maintaining any plausible candidate locations.
-
-### Lost
-
-The available evidence is no longer sufficient to maintain a reliable location inference.
-
-The dispatcher should be clearly informed that the displayed location is only the last known location.
-
-Consider recording additional state such as:
-
-- Last sufficiently supported block.
-- Last supported route index.
-- Candidate route positions.
-- Last supported transition time.
-- Last observed occupancy transition.
-- Tracking state explanation.
-- Relevant recent movement authorization history.
-- Pending ambiguous occupancy observations.
-
-Keep tracking state separate from the train's movement phase, dispatch lifecycle, and station dwell state.
-
-A train can be physically dispatched and have an active movement plan while its location is uncertain.
-
-Avoid assigning arbitrary numerical confidence percentages unless they have a meaningful, justified interpretation.
-
-## 7. Improve the Location Inference Algorithm
-
-Refactor or extend `TrainLocationTracker` to evaluate multiple sources of legitimate evidence.
-
-Prefer a deterministic, explainable algorithm rather than machine learning or an opaque scoring mechanism.
-
-### A. Route consistency
-
-Continue using the train's active route as a primary source of location information.
-
-Consider:
-
-- Current inferred block.
-- Previous inferred block.
-- Next expected block.
-- Route direction.
-- Track connectivity.
-- Switch positions.
-- Route changes.
-- Repeated visits to the same physical block.
-
-Track progress by route index, not merely block identifier, so that routes containing repeated block visits remain valid.
-
-Do not skip route blocks simply because a distant block becomes occupied.
-
-### B. Occupancy transition history
-
-Maintain sufficient recent occupancy history to distinguish:
-
-- A new Clear-to-Occupied transition.
-- Repeated Occupied reports.
-- Occupied-to-Clear transitions.
-- Unknown-to-Occupied transitions.
-- Temporary loss of feedback.
-- Persistent occupancy.
-- Delayed or out-of-order observations.
-
-Preserve the existing behavior that a block becoming Unknown and subsequently returning to Occupied is not necessarily a new train entry.
-
-Do not count repeated snapshots as repeated movement.
-
-Use existing observation timestamps where available.
-
-### C. Movement authorization evidence
-
-Incorporate the existing distinction between:
-
-- CTC-suggested authority.
-- Accepted movement requests.
-- Actual granted movement authority.
-- Withheld authority.
-- Withdrawn authority.
-- Prepared successor requests.
-- Promoted successor requests.
-
-Recent valid authorization reaching into the next block can support a movement inference.
-
-A newly occupied block beyond the train's recent authorized movement may require greater caution.
-
-However, do not make current positive authority an unconditional prerequisite for accepting a physical movement.
-
-A train may continue moving due to momentum after authority is withdrawn. Additionally, occupancy and authorization messages may arrive at slightly different times.
-
-Preserve a bounded history of relevant authorization decisions so that transient message ordering differences do not break normal tracking.
-
-Never treat a prepared successor as an actual grant.
-
-Never use a requested or previously granted authority as permission to extend the current movement authority.
-
-### D. Movement timing
-
-Use authoritative simulation time and available speed information to evaluate whether an observed transition is plausible.
-
-Consider:
-
-- Block lengths.
-- Civil speed limits.
-- Recently granted speed.
-- Elapsed simulation time.
-- Paused state.
-- Simulation time discontinuities.
-
-Do not use wall-clock time as a substitute for simulation movement time.
-
-Wall-clock timestamps may still be used for communication freshness and message ordering.
-
-Avoid overly restrictive minimum travel time checks. CTC does not know the exact distance of a train from a block boundary.
-
-The algorithm must remain compatible with 1x, 2x, 5x, and 10x simulation speeds.
-
-A deliberate clock change or reset must not create fictional train movement.
-
-### E. Occupancy footprints
-
-Improve handling of trains that span more than one track block.
-
-The following can be a legitimate occupancy sequence:
-
-```text
-Initial:
-Block A = Occupied
-Block B = Clear
-
-Train enters next block:
-Block A = Occupied
-Block B = Occupied
-
-Train's rear leaves previous block:
-Block A = Clear
-Block B = Occupied
-```
-
-The train should advance once when sufficient evidence supports its entry into Block B.
-
-Clearing Block A afterward must not advance the train again.
-
-Do not require the previous block to clear before every location advance. Doing so could break the existing movement authority handoff.
-
-However, subsequent trailing-block clearance may provide additional corroborating evidence when a transition is initially ambiguous.
-
-Do not require exact physical train length or position information that CTC does not legitimately possess.
-
-### F. Multiple-train ambiguity
-
-When a newly occupied block could plausibly belong to multiple trains:
-
-- Evaluate all candidate trains.
-- Consider each train's route and recent movement history.
-- Consider relevant switch positions.
-- Consider recent authorization context.
-- Avoid assigning the same unexplained transition independently to multiple trains.
-- Preserve ambiguity when there is insufficient evidence.
-- Record the reason for uncertainty.
-
-Do not select a train based solely on collection order, train ID, or which train happened to dispatch first.
-
-## 8. Handle Track Failures Conservatively
-
-Implement explicit handling of occupancy transitions that cannot confidently be attributed to a physical train.
-
-The CTC must not assume that it knows the cause of an anonymous Occupied indication.
-
-For unexpected occupancy:
-
-1. Keep the reported block occupancy as Occupied.
-2. Preserve its unsafe status for routing and authority purposes.
-3. Evaluate whether an existing train could plausibly explain it.
-4. If evidence is insufficient, retain the last sufficiently supported train location.
-5. Record plausible candidate locations.
-6. Mark the affected tracking state as uncertain when appropriate.
-7. Reevaluate the situation as additional legitimate observations arrive.
-8. Inform the dispatcher if uncertainty persists.
-
-Do not automatically label an ambiguous block as containing a broken rail unless that information is legitimately available to CTC through the existing architecture.
-
-The algorithm must handle:
-
-- Broken rail ahead of a train.
-- Track circuit failure ahead of a train.
-- Power failure ahead of a train.
-- Failure within a currently occupied block.
-- Failure on an unrelated line.
-- Failure while a successor movement request is prepared.
-- Failure that clears before the train moves.
-- A train approaching previously ambiguous occupancy.
-- Unexpected occupancy at a dispatch starting block.
-
-No ambiguous occupancy decision may cause unsafe authority to be granted through an occupied or faulted block.
-
-Where an actual physical movement and a fault are indistinguishable using the available evidence, explicitly represent that limitation.
-
-## 9. Integrate Tracking Confidence with Movement Planning
-
-Review how `CTCService.ApplyBlockStatus()` currently invokes the location tracker and processes an inferred movement.
-
-Currently, an inferred train advance can trigger:
-
-- A current block update.
-- Active route index advancement.
-- Movement request handoff.
-- Movement plan updates.
-- Station arrival detection.
-- Dwell timing.
-- Next-leg movement planning.
-
-Ensure that a tentative or ambiguous transition cannot prematurely trigger these actions as though a physical movement were confirmed.
-
-In particular:
-
-- Do not advance the active route index solely because an ambiguous block becomes occupied.
-- Do not mark a train as having arrived at a station based on unresolved occupancy.
-- Do not begin station dwell timing prematurely.
-- Do not reroute a train from an unsupported inferred position.
-- Do not promote a movement request solely because a possible location has been identified.
-- Do not extend authority based on uncertain train location.
-
-When tracking becomes uncertain, implement a conservative movement request policy appropriate to the evidence available.
-
-The system should preserve existing valid authority continuity when safe, but must not continue issuing or renewing authority based on a location that is no longer sufficiently supported.
-
-The Track Controller must remain the final movement authority decision-maker.
-
-Do not automatically cancel every valid authority simply because an observation is temporarily ambiguous. Evaluate the resulting braking, watchdog, and recovery behavior carefully.
-
-If tracking is genuinely lost, prevent unsupported new movement commands and ensure the existing fail-safe mechanisms remain effective.
-
-## 10. Preserve Authority Continuity
-
-This is particularly important.
-
-Previous development work resolved issues involving momentary zero-authority gaps during ordinary block transitions.
-
-The existing architecture stages successor movement requests before the train enters the next block and promotes them through the Track Controller.
-
-The improved location tracking algorithm must not reintroduce these problems.
-
-Preserve:
-
-- Active movement requests.
-- Prepared successor requests.
-- Predecessor-to-successor handoff.
-- Fixed authority endpoints.
-- Existing movement request correlation.
-- Request renewal behavior.
-- Track Controller watchdog behavior.
-- Fault-related authority withdrawal.
-
-Review the order in which occupancy and movement authorization information is processed.
-
-If necessary, make a targeted adjustment so the tracking algorithm can evaluate all relevant information from a block status report or batch before committing a location transition.
-
-Do not redesign the entire movement authorization protocol.
-
-Ordinary, unambiguous train movements should continue to be tracked promptly without requiring additional simulation ticks or arbitrary delays.
-
-## 11. Support Recovery from Tracking Uncertainty
-
-An uncertain tracking state should not necessarily be permanent.
-
-Reevaluate unresolved observations when new evidence becomes available, such as:
-
-- Additional occupancy transitions.
-- Previous block clearance.
-- Updated switch position.
-- A correlated movement authorization transition.
-- Restoration of fresh track feedback.
-- Clearance of unexpected occupancy.
-
-Maintain only a bounded amount of historical information and plausible location hypotheses.
-
-When the evidence sufficiently resolves uncertainty:
-
-- Commit the supported location.
-- Update the relevant route index.
-- Restore the normal tracking state.
-- Reconcile movement planning safely.
-- Notify the dispatcher that tracking has recovered.
-
-Do not blindly move a train forward because uncertainty has persisted for a certain amount of time.
-
-If reliable recovery is impossible using the existing information, keep the train in an explicitly uncertain or lost state.
-
-Do not add an unrestricted manual override allowing the dispatcher to arbitrarily assign a physical train to a block.
-
-Any future manual reconciliation functionality should be considered separately.
-
-## 12. Improve Block Status Batch Processing
-
-Review the current `CtcNamedPipeReceiver.ApplyBlockStatusesAsync()` implementation.
-
-Block status batches may contain multiple related occupancy and authorization changes.
-
-Evaluate whether processing each block independently in its received order could cause:
-
-- Temporary false ambiguity.
-- Incorrect train assignment.
-- Dependence on arbitrary block ordering.
-- Missed relationships between occupancy transitions.
-- Incorrect handling of multiple simultaneous train movements.
-
-Where appropriate, introduce a batch-aware tracking evaluation step.
-
-Preserve the chronological order of observations when timestamps provide meaningful ordering.
-
-Do not reorder distinct physical events simply to make a test pass.
-
-Maintain compatibility with:
-
-- Individual BlockStatusMessage updates.
-- BlockStatusBatchMessage updates.
-- Existing CTC TestUI behavior.
-- Existing integration test infrastructure.
-- Periodic wayside snapshots.
-
-Ensure tracking and movement request synchronization operate on a consistent state.
-
-## 13. Update the CTC User Interface
-
-Make modest changes to the existing Dispatched Trains interface.
-
-Do not substantially redesign the CTC.
-
-Add a visible Tracking Status column or enhance the existing tracking status presentation.
-
-Example:
-
-| Train ID | Current Block | Tracking Status |
-|---|---|---|
-| 001 | GREEN-64 | Tracking |
-| 003 | GREEN-82 | Uncertain |
-| 005 | GREEN-63 | Awaiting placement |
-| 007 | RED-19 | Tracking lost |
-
-Use styling consistent with the existing CTC interface.
-
-Suggested visual treatment:
-
-- Tracking: green or normal status styling.
-- Awaiting placement: neutral status styling.
-- Uncertain: yellow or amber.
-- Lost: red.
-
-When tracking is uncertain or lost, clearly distinguish the last inferred block from a confirmed physical position.
-
-For the selected train, provide a concise explanation where practical.
-
-Examples:
-
-- Normal sequential occupancy transition.
-- Unexpected occupancy on next route block.
-- Multiple trains could explain the same occupancy.
-- Movement evidence is insufficient to determine the current location.
-- Track feedback is stale.
-- Tracking recovered following additional occupancy observations.
-
-Preserve existing dispatch progress and wayside authorization status displays.
-
-Do not combine all three concepts into a single ambiguous status field:
-
-- Physical dispatch lifecycle.
-- Movement authorization.
-- Train location tracking confidence.
-
-Disable or restrict movement plan editing when the train's location is insufficiently supported for a safe replan.
-
-Clearly explain why the operation is unavailable.
-
-Keep existing occupancy colors in the territory overview tied to actual reported block status.
-
-Never change an occupied block's displayed occupancy merely because CTC cannot identify what caused it.
-
-## 14. Preserve Manual and Automatic Dispatch
-
-The recently implemented Manual and Automatic modes must remain fully functional.
-
-The improved tracker must support:
-
-- Manually dispatched trains.
-- Automatically scheduled trains.
-- Initial physical placement detection.
-- Multiple queued departures.
-- Active movement plan updates.
-- Operating mode changes while trains are moving.
-
-Both dispatch modes must use the same train tracking implementation.
-
-Review initial placement inference carefully so that a fault occurring at a starting block cannot automatically be mistaken for successful train placement.
-
-Use existing physical dispatch lifecycle information as corroborating evidence where appropriate.
-
-Preserve the existing requirement for fresh, clear, valid yard entry feedback before initiating a physical dispatch.
-
-## 15. Preserve Coordinated System Reset
-
-The most recent implementation introduced coordinated system-wide reset and configurable simulation starting time functionality.
-
-All newly introduced tracking state must participate in that reset lifecycle.
-
-Clear:
-
-- Tracking confidence state.
-- Pending occupancy observations.
-- Candidate location hypotheses.
-- Historical movement authorization evidence.
-- Previous transition timestamps.
-- Tracking warnings.
-- Recovery state.
-- Any additional train-specific tracking data.
-
-Ensure that old tracking information cannot affect a train that reuses the same ID after reset.
-
-Preserve the existing operation cancellation and reset synchronization architecture.
-
-Do not allow delayed pre-reset observations to repopulate the new simulation's tracking history.
-
-Verify that the system can repeatedly dispatch, track, reset, and redispatch the same train IDs.
-
-## 16. Architecture and Code Quality
-
-Maintain the existing C#/.NET WPF MVVM architecture.
-
-Keep inference logic within `CTC.Core`.
-
-Prefer a small number of focused classes, such as:
-
-- `TrainLocationTracker`
-- A tracking state model.
-- A bounded occupancy and movement evidence history.
-- A tracking inference result.
-
-These names are suggestions, not requirements.
-
-Keep the inference algorithm independently unit-testable.
-
-Avoid placing routing, inference, or safety decisions directly in WPF ViewModels.
-
-Do not introduce:
-
-- Machine learning models.
-- External dependencies.
-- An unrestricted probabilistic guesser.
-- Arbitrary sleeps.
-- Unbounded history collections.
-- Expensive full-network searches on every occupancy report.
-- A separate tracking implementation for each line.
-- Unnecessary shared contract changes.
-
-The algorithm must remain responsive with multiple trains operating at 10x simulation speed.
-
-Avoid reintroducing the application lag and simulation clock freezing previously encountered during integration.
-
-## 17. Automated Testing
-
-Add comprehensive regression coverage.
-
-### Normal train movement
+Close a block along a dispatched train's route using the normal CTC maintenance request functionality.
 
 Verify that:
 
-- Initial placement is detected correctly.
-- A train advances through consecutive route blocks.
-- Repeated occupancy reports do not advance it twice.
-- Clearing a trailing block does not advance the train.
-- Long trains spanning multiple blocks are handled correctly.
-- Repeated physical block visits are handled by route index.
-- Station arrivals and dwell times still work.
-- Active movement plan changes preserve tracking continuity.
+- The closure is confirmed through the Track Controller.
+- The train does not receive unsafe authority into the closed block.
+- The train waits safely if necessary.
+- Reopening the block allows movement to resume once conditions permit.
 
-### Fault-related occupancy
+### Scenario E: Failure Present Before Movement Authority Is Initially Calculated
 
-Verify that:
+This is particularly important because the current CTC architecture has historically used a fixed movement authority endpoint.
 
-- An unsupported occupancy transition on the next block does not automatically produce a definitive location advance.
-- Unexpected occupancy beyond supported movement remains anonymous or uncertain.
-- A faulted block remains unsafe regardless of tracking confidence.
-- Unrelated faults do not unnecessarily disrupt other trains.
-- A fault within an occupied block does not create a second fictional movement.
-- Clearing a fault does not cause a phantom train advance.
-- An indistinguishable fault-versus-movement scenario is represented honestly as ambiguous where the available evidence warrants it.
+Introduce an obstruction before the train's initial movement suggestion or before it departs an intermediate station.
 
-### Movement authorization
+Allow the train to receive authority limited by that obstruction.
 
-Verify that:
+After the obstruction clears, verify that the CTC can safely reassess the remaining route and request additional authority without requiring a dispatcher re-plan.
 
-- Ordinary authorized transitions remain prompt.
-- Prepared successors are not mistaken for grants.
-- Delayed authorization reports do not break valid tracking.
-- Authority withdrawal does not produce incorrect automatic location assumptions.
-- A physically plausible movement after authority withdrawal can still be evaluated.
-- No ambiguous inference causes an unsafe authority extension.
-- Existing authority continuity tests continue to pass.
+Test both:
 
-### Multiple trains
+- An obstruction that results in shortened positive authority.
+- An obstruction that results in no usable movement authority.
 
-Verify that:
+### Scenario F: Failure on the Train's Currently Occupied Block
 
-- Two trains moving on the same line are tracked independently.
-- Two trains moving on different lines are tracked independently.
-- Multiple plausible candidates produce explicit ambiguity.
-- Candidate selection does not depend on train collection order.
-- A single occupancy transition is not improperly assigned to multiple trains.
-- Legitimate subsequent evidence can resolve uncertainty.
+Introduce a relevant track failure on a block currently occupied by the train.
 
-### Communication and time
+Verify safe behavior, correct occupancy handling, and recovery after the failure is cleared.
 
-Verify that:
+Do not allow the train to disappear, duplicate, teleport, or receive unrestricted movement authority.
 
-- Duplicate observations are handled safely.
-- Stale observations do not advance trains.
-- Temporary Unknown occupancy does not produce false transitions.
-- Out-of-order observations do not corrupt tracking.
-- Relevant block status batch ordering is handled correctly.
-- Pausing and resuming preserves tracking state.
-- 10x simulation operation remains functional.
-- Deliberate clock changes do not create fictional movement.
+### Scenario G: Multiple Trains and Temporary Occupancy Restrictions
 
-### Reset
+Dispatch two trains along a shared route.
 
-Verify that:
+Verify that the following train's movement is appropriately restricted by the leading train.
 
-- System reset clears all tracking state.
-- Old observations cannot affect a new run.
-- Reusing the same train ID does not inherit old tracking history.
-- Existing reset integration tests remain successful.
+When the leading train clears the necessary blocks, verify that the following train can receive additional authority and continue automatically.
 
-### WPF
+Preserve safe train separation and account for the entire physical footprint of each train, not just its leading block.
 
-Verify that:
+### Scenario H: Delayed Schedule Recovery
 
-- Tracking status is correctly displayed.
-- Uncertain locations are clearly distinguished.
-- Tracking explanations update appropriately.
-- Unsafe movement plan edits are restricted.
-- Tracking warnings clear after successful recovery or reset.
-- The Dispatched Trains list remains synchronized with Core state.
+Introduce a failure that prevents a train from reaching its scheduled destination at the requested arrival time.
 
-## 18. Integration Test Scenarios
+Allow the simulation clock to advance beyond that arrival time.
 
-Add integration tests using the existing production message paths.
+Clear the failure and verify that:
 
-### Scenario 1 — Normal Green Line operation
+- The original destination and remaining movement plan are retained.
+- The train can continue at a safe, achievable speed.
+- The original scheduled arrival time is not silently overwritten.
+- Any timing warning or delay information remains accurate.
+- Intermediate station stops and dwell requirements are preserved.
+- An expired arrival time does not permanently prevent movement.
 
-Dispatch a train from a valid Green Line yard entry toward Edgebrook.
+### Scenario I: Train Model Failure Recovery
 
-Verify that:
+Investigate and test the following onboard failures individually:
 
-- Physical placement occurs normally.
-- CTC tracks each route transition.
-- Authority handoffs remain continuous.
-- Intermediate station behavior remains functional.
-- The train reaches its destination.
-- No unnecessary tracking uncertainty is introduced during normal operation.
+- Train engine failure.
+- Train signal pickup failure.
+- Train brake failure.
 
-### Scenario 2 — Failure ahead of a moving train
+Verify appropriate restrictive behavior while each failure is active.
 
-Dispatch a train and establish normal movement.
+After clearing the failure, verify recovery according to the existing safety requirements and intended operator reset procedures.
 
-Inject a broken rail on an upcoming route block.
+Unlike ordinary track obstructions, onboard failures may legitimately require a driver or engineer acknowledgement before movement resumes.
 
-Verify that:
+Do not bypass those requirements merely to make recovery automatic.
 
-- The Track Controller withdraws or restricts authority appropriately.
-- The faulted block remains unsafe.
-- CTC does not make an unsupported definitive location advance.
-- Any ambiguity is represented accurately.
-- No false station arrival occurs.
-- No unsafe movement request is issued.
+### Scenario J: Recovery at Different Simulation Speeds
 
-Clear the failure and verify that normal tracking and movement can recover when sufficient evidence becomes available.
+Repeat representative integrated recovery scenarios at:
 
-### Scenario 3 — Multiple trains on the same line
+- 1x simulation speed.
+- 5x simulation speed.
+- 10x simulation speed.
 
-Dispatch at least two trains onto the same line, using valid starting blocks and safe departure spacing.
+Verify that variable simulation speed does not cause:
 
-Verify correct independent tracking, safe authority handling, and appropriate uncertainty behavior.
+- Phantom occupancy transitions.
+- Missed failure notifications.
+- Stale authority being incorrectly accepted.
+- Incorrect emergency braking behavior.
+- Missed station stops.
+- Duplicate movement requests.
+- Permanent loss of train tracking.
+- Failure to resume movement after repair.
 
-### Scenario 4 — Simultaneous operation across lines
+## 5. Implement Missing Recovery Behavior
 
-Operate trains concurrently on the Blue, Red, and Green lines.
+After establishing the baseline and running the new tests, implement targeted fixes for confirmed deficiencies.
 
-Verify that a tracking disturbance on one line does not unnecessarily disrupt trains on another line.
+Avoid unnecessarily rewriting functionality that already works.
 
-### Scenario 5 — Reset during uncertain tracking
+### CTC Automatic Movement Reassessment
 
-Create an ambiguous occupancy scenario.
+Investigate whether the current fixed movement authority endpoint prevents a train from continuing after an obstruction is removed.
 
-Reset the system.
+If confirmed, implement a safe mechanism allowing the CTC to reassess an active movement plan when relevant track conditions improve.
 
-Verify that all tracking history and uncertainty state are cleared.
+Potential reevaluation triggers include:
 
-Redispatch the same train ID and verify normal operation.
+- A previously occupied block becoming clear.
+- A maintenance closure being removed.
+- Fresh feedback replacing stale or unknown occupancy.
+- Train tracking confidence recovering.
+- A previously withheld or restricted movement becoming eligible for reconsideration.
 
-### Test integrity
+The CTC should use the train's supported current location, remaining active route, existing destination, schedule, confirmed block status, and applicable operating constraints.
 
-The integration test harness may inspect actual physical train locations to verify inference correctness.
+The CTC may propose additional movement authority, but the Track Controller must remain the final authority on whether movement is permitted.
 
-Production CTC code must not use that privileged test information.
+Preserve existing authority segmentation, successor preparation, handoff, and reservation behavior.
 
-Where two physically different scenarios produce identical CTC-visible information, tests must not expect the tracker to magically distinguish them.
+Do not introduce a false zero-authority gap when updating a healthy movement request.
 
-Instead, verify safe and honest handling of the available evidence.
+Do not extend authority simply because a block reports clear if other relevant safety conditions are not satisfied.
 
-## 19. Scope Restrictions
+### Movement Request Recovery
 
-This task should focus on CTC train location inference and closely related movement planning integration.
+Investigate whether previously rejected, retired, or withdrawn movement requests prevent a train from resuming operation.
 
-Do not address unrelated features, including:
+Where appropriate, implement safe request recovery that:
 
-- Throughput metric redesign.
-- New schedule formats.
-- Major CTC layout redesign.
-- Track Model passenger generation changes.
-- PLC program redesign.
-- Train Model physics redesign.
-- Hardware controller redesign.
-- Changes to track geometry.
-- Multi-line territory display redesign.
+- Distinguishes temporary restrictions from permanent request validation failures.
+- Uses a fresh request ID when required.
+- Correctly handles predecessor and successor relationships.
+- Cleans up obsolete requests and reservations.
+- Prevents duplicate requests and conflicting grants.
+- Avoids continuously resending requests that cannot become valid.
+- Reassesses requests when relevant state changes rather than flooding the communication pipeline.
 
-Targeted changes outside CTC are acceptable only if necessary to preserve existing functionality or resolve a directly related integration issue.
+### Train Controller Recovery
 
-Document and justify any such changes.
+Verify that the Train Controller appropriately responds when valid authority and speed commands are restored.
 
-Do not change the anonymous occupancy architecture to simplify the implementation.
+Preserve the distinction between:
 
-## 20. Completion Criteria
+- Authority-related protective braking.
+- Driver-activated emergency braking.
+- Passenger-activated emergency braking.
+- Onboard equipment failures.
+- Hardware communication failures.
 
-The implementation is complete when:
+Do not automatically release manually latched emergency brakes or safety-critical failure states that legitimately require an operator reset.
 
-1. Normal train tracking remains reliable.
-2. Unexpected occupancy no longer automatically produces unsupported definitive train locations.
-3. Tracking uncertainty is explicitly represented.
-4. Multiple-train tracking is more robust.
-5. Uncertain observations do not cause unsafe movement planning decisions.
-6. Track failures remain fail-safe.
-7. Authority continuity is preserved.
-8. Station arrival and dwell behavior remains functional.
-9. Manual and Automatic dispatch remain functional.
-10. Coordinated system reset clears all new tracking state.
-11. Tracking remains responsive at 10x simulation speed.
-12. Relevant automated tests pass, with any preexisting failures clearly documented.
+### Schedule Recovery
 
-## 21. Completion Report
+If a train is delayed beyond its planned arrival time, ensure that it can still complete its existing movement plan safely.
 
-After implementing the actual changes, provide a detailed but concise report covering:
+Do not discard remaining stops, bypass dwell times, or command speeds above applicable limits in an attempt to catch up to the schedule.
 
-- Findings from the original tracking algorithm.
-- Baseline build and test results.
-- The new inference algorithm and its decision-making rules.
-- Tracking confidence state definitions.
-- Occupancy evidence used by the algorithm.
-- How authority history is incorporated.
-- How multiple-train ambiguity is handled.
-- How uncertain tracking can recover.
-- How track faults are handled.
-- Safety implications and remaining limitations.
-- CTC UI changes.
-- Files added and modified.
-- Any changes made outside the CTC.
-- New unit and integration tests.
-- Final build and test results.
-- Performance considerations.
-- Instructions for manually testing normal tracking, fault handling, multiple-train operation, and system reset.
+Use the existing timing warning infrastructure where possible.
 
-Explicitly identify situations where the CTC cannot distinguish a physical train from another source of occupancy using its available information.
+## 6. Architectural and Safety Constraints
 
-Implement the changes rather than only providing an implementation plan.
+The following constraints are mandatory:
 
-Prioritize correctness, safety, explainability, and compatibility with the existing integrated system over algorithmic complexity.
+- Preserve the existing fixed-block architecture.
+- Do not implement Moving Block Overlay functionality.
+- Do not introduce direct Train Model position or identity messages to the CTC.
+- Preserve occupancy-based train location inference.
+- Preserve the recently implemented tracking confidence algorithm.
+- Treat stale, unknown, ambiguous, and unsafe track conditions conservatively.
+- Keep the Track Controller responsible for final movement authorization.
+- Preserve switch protection zones, approach locking, and PLC interlocking.
+- Do not weaken safety checks to resolve operational deadlocks.
+- Do not allow multiple trains to receive conflicting authority.
+- Do not automatically clear a real failure or simulate a repair in production code.
+- Do not bypass required emergency brake resets.
+- Preserve communication boundaries between modules.
+- Preserve shared simulation clock and system reset behavior.
+- Preserve both manual and automatic CTC operating modes.
+- Avoid unrelated UI redesigns or broad refactoring.
+
+Because this is a multi-developer repository, minimize unnecessary changes to other teammates' modules.
+
+If a confirmed recovery problem originates in another module, implement only the targeted change required to resolve it and clearly document why it was necessary.
+
+## 7. Regression Testing
+
+After implementing the necessary changes, rebuild the solution and rerun the complete relevant test suites.
+
+Specifically verify that the changes do not regress:
+
+- Manual train dispatch.
+- Automatic scheduled dispatch.
+- Green, Red, and Blue Line routing.
+- Normal yard-to-station movement.
+- Intermediate station stops and dwell times.
+- Movement authority continuity across block boundaries.
+- Automatic switch alignment.
+- Cross-wayside authority handoffs.
+- Maintenance closure and reopening.
+- Multiple-train spacing.
+- Train tracking confidence and ambiguity handling.
+- Failure-related occupancy inference.
+- Ticket sales and passenger exchanges.
+- Shared simulation clock.
+- Pause and resume functionality.
+- Coordinated system reset.
+- Redispatching trains after a system reset.
+
+Investigate any new failures rather than modifying tests to conceal them.
+
+## 8. WP3 Manual Demonstration Procedure
+
+Create a concise Markdown document at:
+
+`docs/integration/FAILURE_RECOVERY_DEMO.md`
+
+The document should explain exactly how to demonstrate failure recovery using the production application.
+
+Include:
+
+- Required modules and startup order.
+- Required wayside deployment and PLC configuration.
+- Any required Train Controller gain settings.
+- Recommended track line and route.
+- Recommended sample schedule or manual dispatch configuration.
+- Where to introduce each failure.
+- When to introduce the failure relative to train movement.
+- Expected behavior in each subsystem.
+- How to clear the failure.
+- Any legitimate operator reset or acknowledgement requirements.
+- How to confirm that movement authority is restored.
+- How to confirm that the train physically resumes movement.
+- How to verify that the original destination is eventually reached.
+- Known limitations or unsupported scenarios.
+
+Where useful, provide a dedicated sample schedule CSV that is compatible with the existing CTC schedule importer and suitable for demonstrating failure recovery.
+
+The demonstration must not depend on manually editing internal state, injecting artificial movement, or restarting the entire application.
+
+## 9. Final Report
+
+After completing the investigation, implementation, and testing, provide a detailed report containing:
+
+### A. Original Behavior
+
+Explain which recovery scenarios worked before modifications and which did not.
+
+### B. Root Causes
+
+Explain the actual root cause of every confirmed failure, identifying the responsible module, class, and relevant method.
+
+Distinguish confirmed findings from hypotheses.
+
+### C. Changes Made
+
+List every modified production file and explain why it was changed.
+
+### D. Failure-Recovery Results
+
+Provide a table containing:
+
+- Failure scenario.
+- Original behavior.
+- Root cause, if applicable.
+- Changes made.
+- Final behavior.
+- Test result.
+- Whether operator intervention is legitimately required.
+
+### E. Automated Test Results
+
+Report:
+
+- Build results.
+- Unit tests executed, passed, failed, and skipped.
+- Integration tests executed, passed, failed, and skipped.
+- Newly added tests.
+- Preexisting failures.
+- Remaining failures or tests that could not be executed.
+
+Do not claim a test passed unless it was actually executed successfully.
+
+### F. Remaining Limitations
+
+Identify any recovery scenarios that remain unsupported, partially supported, or require manual verification.
+
+### G. WP3 Readiness
+
+Explain how these improvements relate to the final presentation rubric, particularly:
+
+- 2.1 — Safe speed and authority.
+- 2.5 — Monitor train occupancy.
+- 2.6 — Loading and running schedules.
+- 3.9 — Track failure modes.
+- 4.6 — Use speed and authority from track circuits.
+- 4.10 — Safety-critical architecture.
+- 5.95 — Train failure modes.
+- 6.9 — Safety-critical architecture.
+
+## Definition of Done
+
+The primary task is complete when automated integration tests demonstrate that a physically moving train can encounter a recoverable track failure, respond safely, receive valid authority after the failure is cleared, physically resume movement, and complete its original route without requiring redispatch, manual route editing, or a system reset.
+
+All existing safety mechanisms must remain intact.
+
+Begin by inspecting the current repository and establishing the testing baseline. Then create the new tests, implement only the necessary fixes, perform regression testing, and produce the requested documentation and final report.
+
+Do not stop after providing an implementation plan. Carry out the investigation, testing, and necessary implementation.

@@ -30,6 +30,12 @@ namespace CTC.Core.Dispatching;
 ///   When CTC then tracks the train into the block and the successor is exactly the plan it needs,
 ///   CTC adopts it as the active request: no cancel-then-request gap. The predecessor is cancelled
 ///   afterwards only as an idempotent clean-up.</item>
+///   <item>Extension or re-speed of a granted request (a block ahead became safe again, the movement's
+///   end was extended after an obstruction cleared, or the departure from a stop sets a new speed; same
+///   target and entry, the path unchanged or only continued):
+///   the replacement, under a new request ID, is sent while the current grant stays in force, and the
+///   Track Controller swaps it in for that target block in one evaluation, so recovery never puts a
+///   false zero in front of a moving train (<see cref="CanReplaceInPlace"/>).</item>
 ///   <item>Different plan (the route was re-planned, a block ahead became unsafe, or no valid
 ///   successor was prepared): the old request (and any prepared successor) is cancelled first,
 ///   then a new request ID is issued, so no conflicting old request stays active.</item>
@@ -326,6 +332,12 @@ public sealed class MovementRequestCoordinator
             return;
         }
 
+        if (current is not null && desired is not null && CanReplaceInPlace(current, desired, staged))
+        {
+            await ReplaceInPlaceAsync(train, line, current, desired, cancellationToken);
+            return;
+        }
+
         if (current is not null)
         {
             if (current.HasBeenAttempted)
@@ -368,6 +380,81 @@ public sealed class MovementRequestCoordinator
     }
 
     /// <summary>
+    /// Whether <paramref name="desired"/> may replace the granted <paramref name="current"/> request without a
+    /// cancellation first: same train, target and entry block, its path the current path or a continuation of it
+    /// (never shorter, never another route), with at least the current authority, and a different plan (more
+    /// blocks, e.g. a block ahead became safe again or the movement's end was extended after an obstruction cleared,
+    /// or a new speed, e.g. the departure from a stop). The current request must be delivered, accepted, not retired
+    /// and actually granted, and no prepared successor may have taken over from it. Shortening, re-routing or a new
+    /// target still cancel first.
+    /// </summary>
+    private static bool CanReplaceInPlace(MovementRequestState current, MovementRequestPlan desired, MovementRequestState? staged)
+    {
+        const double tolerance = 1e-9;
+        var plan = current.Plan;
+        return current.Delivery == MovementRequestDelivery.Delivered
+            && current.Acknowledgement is not (null or RequestAcknowledgementOutcome.Rejected)
+            && !current.IsRetired
+            && current.IsMovementAuthorized
+            && current.PredecessorRequestId is null
+            && desired.TrainId == plan.TrainId
+            && desired.TargetBlockId == plan.TargetBlockId
+            && desired.EntryBlockId == plan.EntryBlockId
+            && desired.PathBlockIds.Count >= plan.PathBlockIds.Count
+            && desired.PathBlockIds.Take(plan.PathBlockIds.Count).SequenceEqual(plan.PathBlockIds)
+            && desired.AuthorityMeters >= plan.AuthorityMeters - tolerance
+            && desired.SpeedMetersPerSecond > 0
+            && (desired.PathBlockIds.Count > plan.PathBlockIds.Count || Math.Abs(desired.SpeedMetersPerSecond - plan.SpeedMetersPerSecond) >= tolerance)
+            && (staged is null || (!staged.IsRetired && !staged.IsMovementAuthorized && staged.SupersededRequestId.Length == 0));
+    }
+
+    /// <summary>
+    /// Extends (or re-speeds) a granted movement without a zero-authority gap: the replacement (a NEW request ID, evaluated by the
+    /// Track Controller from scratch) is sent for the same target block while the current grant stays in force, and
+    /// the Track Controller swaps it in for that block's current request in one evaluation (it holds one request per
+    /// target block). Cancelling first, as an ordinary re-plan does, would withdraw the moving train's authority until
+    /// the replacement is granted. Only the prepared successor, which re-expressed the old end point, is withdrawn
+    /// first (by its own ID; that never touches the active grant), and a new one is prepared once the extension is
+    /// granted.
+    /// </summary>
+    /// <remarks>
+    /// If the replacement cannot be delivered, the current (shorter, still valid) request remains the train's request,
+    /// the send failure is thrown, and the extension is retried on a later pass. The replaced request is not cancelled afterwards: the Track
+    /// Controller no longer holds it under that ID, so a cancellation would only be refused.
+    /// </remarks>
+    private async Task ReplaceInPlaceAsync(DispatchedTrainState train, CtcLineState? line, MovementRequestState current, MovementRequestPlan desired, CancellationToken cancellationToken)
+    {
+        await WithdrawSuccessorAsync(train, cancellationToken);
+        var request = new MovementRequestState(Guid.NewGuid().ToString("N"), desired);
+        // Throws on failure (never delivered): the shorter grant is still the train's request, and callers that
+        // committed a longer plan for this request roll it back.
+        await SendAsync(train, request, cancellationToken);
+
+        train.MovementRequest = request;
+        train.LocationTracking.RequiresFreshMovementRequest = false;
+        string change = desired.PathBlockIds.Count > current.Plan.PathBlockIds.Count
+            ? $"was extended from {current.Plan.AuthorityMeters:0} m to {desired.AuthorityMeters:0} m (through {desired.PathBlockIds[^1]})"
+            : $"was re-planned at {desired.SpeedMetersPerSecond * 3.6:0.#} km/h over the same route";
+        Notify(train, $"{TrainIds.DisplayName(train.TrainId)}'s movement request at block {desired.TargetBlockId} {change}; the previous grant stays in force until the Track Controller evaluates the replacement.");
+
+        // Prepare the handoff at once (the Track Controller promotes it only if it grants the replacement into the next
+        // block): a train restarting just short of a boundary would otherwise cross it before CTC saw the grant.
+        if (line is not null && MovementRequestPlanner.PlanSuccessor(line, train, request, anticipateGrant: true) is { } successor)
+        {
+            var staged = new MovementRequestState(Guid.NewGuid().ToString("N"), successor, request.RequestId);
+            train.StagedMovementRequest = staged;
+            try
+            {
+                await SendAsync(train, staged, cancellationToken);
+            }
+            catch (Exception ex) when (ex is not OperationCanceledException)
+            {
+                // Recorded on the successor and retried (or re-planned) on the next pass; the replacement itself was sent.
+            }
+        }
+    }
+
+    /// <summary>
     /// Keeps the prepared successor in line with the active request: prepares it once the Track
     /// Controller grants authority reaching into the next block, renews it like any request, replaces
     /// it when the plan for the next block changes, and withdraws it when no valid successor exists
@@ -377,6 +464,15 @@ public sealed class MovementRequestCoordinator
     {
         var plan = MovementRequestPlanner.PlanSuccessor(line, train, current);
         var staged = train.StagedMovementRequest;
+
+        // A successor staged together with an in-place replacement waits for the replacement's first decision; the
+        // Track Controller cannot promote it before granting the replacement into the successor's block anyway.
+        if (plan is null && staged is not null && staged.PredecessorRequestId == current.RequestId && current.IsAwaitingFirstDecision
+            && MovementRequestPlanner.PlanSuccessor(line, train, current, anticipateGrant: true) is { } anticipated && staged.Plan.Matches(anticipated))
+        {
+            return;
+        }
+
         if (staged is not null && (plan is null || !staged.Plan.Matches(plan) || staged.PredecessorRequestId != current.RequestId))
         {
             await WithdrawSuccessorAsync(train, cancellationToken);

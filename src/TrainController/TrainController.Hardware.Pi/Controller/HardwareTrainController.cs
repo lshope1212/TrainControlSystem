@@ -114,7 +114,9 @@ public sealed class HardwareTrainController
         var authorityFresh = m.TrackSignalValid && (!_authorityKnown || m.AuthorityUpdateReceived);
         if (authorityFresh)
         {
-            _authorityLeft = Math.Max(0.0, m.RemainingAuthorityMeters);
+            // Same rule as the software controller's AuthorityTracker: the value is measured from the entry of
+            // the train's block, passed no later than the previous state, so this tick's travel counts against it.
+            _authorityLeft = Math.Max(0.0, m.RemainingAuthorityMeters - (_authorityKnown ? travelled : 0.0));
             _authorityKnown = true;
         }
         else

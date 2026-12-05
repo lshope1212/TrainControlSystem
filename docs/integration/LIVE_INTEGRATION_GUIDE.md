@@ -894,6 +894,40 @@ circuit failure on Green:
 three-line Track Model. Blue behaves exactly as before. The controller refuses the Red and Green
 feedback it does not own, so CTC shows those lines Unknown, never clear.
 
+## Failure recovery
+
+A temporary failure (broken rail, track circuit or power failure, maintenance closure, a train ahead) interrupts a
+dispatched train but does not end its journey. Demonstration procedure: [FAILURE_RECOVERY_DEMO.md](FAILURE_RECOVERY_DEMO.md);
+automated end-to-end coverage on real physics: `tests/Integration.Tests/FailureRecoveryIntegrationTests.cs`.
+
+- **CTC reassesses cut-short movements** (`CTCService.ReassessMovementEnds`, every movement pass). A movement's end
+  is still calculated when it starts. If a block ahead was unsafe then, so that the movement ended short of the
+  destination, CTC extends the end once the remaining route is safe again. It uses the same rules as the original
+  calculation (Clear, fresh, not closed or pending closure) and starts from the train's supported current block. It
+  never extends for an Uncertain or Lost train, nor while the train's request still targets the block it has just
+  left (the handoff is adopted first, so a successor that has taken over is never cancelled). It never changes
+  speed, stops or scheduled times. Beyond the
+  current segment the ordinary next-segment path applies (switch protection zones, segmentation). The Track
+  Controller evaluates every request from scratch.
+- **Extensions keep the grant in force** (`MovementRequestCoordinator.CanReplaceInPlace`). When a block ahead of a
+  granted request becomes safe again, or a departure from a stop re-plans the same route at a new speed, CTC sends
+  the replacement (new ID, same target and entry, the path unchanged or only continued) without cancelling the
+  current one first. The Track Controller holds one request per target block and swaps it in within
+  one evaluation, so a moving train (e.g. a follower closing up behind a leader) gets no false zero. The prepared
+  successor of the old end point is withdrawn first by its own ID. Shortening, re-routing and a new target still
+  cancel first, as before.
+- **Train Controller stopping point.** `ControllerPolicy.AuthorityBrakingMarginMeters` now defaults to a
+  provisional 5 m (was 0 m), and both controllers (software `AuthorityTracker`, Pi `HardwareTrainController`) count
+  the arrival tick's travel against an authority *update*. The value is measured from the entry of the block the
+  train already passed. With neither, the train's front stopped on, or up to 2 m beyond, the authority-end boundary,
+  i.e. inside the failed or closed block it had to stop before.
+- **Successor prepared with the replacement.** An in-place replacement is sent together with its handoff successor
+  (`MovementRequestPlanner.PlanSuccessor(..., anticipateGrant: true)`), so a train restarting a few metres short of a
+  boundary does not cross it before CTC has seen the grant. The Track Controller promotes a successor only from a
+  predecessor whose grant covers its block at the transition.
+- Onboard failures (engine, brake, signal pickup) still latch in the Train Controller until the driver's
+  **Reset failures**. Authority-violation emergency braking still releases itself once the train is stopped.
+
 ## Performance with 241 blocks
 
 | Path | Before | Now |

@@ -664,8 +664,80 @@ public class CTCService : ICTCService
 
         using var operation = BeginOperation(cancellationToken);
         await _dispatches.SynchronizeAsync(State, operation.Token);
+        ReassessMovementEnds();
         await ContinueIntoNextSegmentsAsync(operation);
         await _movements.SynchronizeAsync(State, operation.Token);
+    }
+
+    /// <summary>
+    /// Recovery after an obstruction: extends the end of every en-route movement that was cut short because a block
+    /// ahead was unsafe when the movement was planned (occupied, failed, of unknown or stale occupancy, or closed),
+    /// once the train's remaining route is safe beyond that end again.
+    /// </summary>
+    /// <remarks>
+    /// <para>
+    /// A movement's end (<see cref="DispatchedTrainState.MovementEndRouteIndex"/>) is calculated when the movement
+    /// starts, from the blocks that are safe at that moment. Without this, a train released, or departing a stop,
+    /// while something stood ahead could never be given authority past that point, even after the obstruction
+    /// cleared: it would wait forever for a dispatcher re-plan. Each pass therefore re-evaluates the remaining
+    /// route from the train's supported current block with exactly the rules of the original calculation
+    /// (<see cref="AuthorityManager.CountAuthorizedBlocks"/>) and only ever moves the end further along the route,
+    /// never back (shortening is the movement request's job, see <see cref="MovementRequestPlanner"/>).
+    /// </para>
+    /// <para>
+    /// Nothing is sent here: the extended end is requested through the ordinary paths. Within the current authority
+    /// segment the request simply covers more blocks; beyond it, <see cref="ContinueIntoNextSegmentsAsync"/> requests
+    /// the next segment with all of its existing checks (switch protection zones, segmentation, wait reasons). The
+    /// Track Controller still evaluates every request from scratch and remains the final authority.
+    /// </para>
+    /// <para>
+    /// Only a train whose location the evidence supports (<see cref="TrainLocationTracking.SupportsMovementPlanning"/>),
+    /// en route with its leg planned, is reassessed: a train at a stop gets its next movement planned at departure, and
+    /// an uncertain or lost train never gains authority. A train whose request still targets the block it just left
+    /// waits one pass, so the successor that took over there is adopted (not cancelled) before anything is extended.
+    /// Speed, destination, stops and scheduled times are untouched.
+    /// </para>
+    /// </remarks>
+    private void ReassessMovementEnds()
+    {
+        foreach (var train in State.DispatchedTrains)
+        {
+            int last = train.ActiveRouteBlockIds.Count - 1;
+            int current = train.ActiveRouteIndex;
+            if (train.MovementEndRouteIndex < 0
+                || train.MovementEndRouteIndex >= last
+                || train.Phase != TrainMovementPhase.EnRoute
+                || train.IsLegSuggestionPending
+                || !train.LocationTracking.SupportsMovementPlanning
+                || !MovementRequestPlanner.IsEligible(train, train.Phase)
+                || _movementsInFlight.Contains(train.TrainId)
+                // The request still targets the block the train just left (the handoff is adopted later in this pass):
+                // extending now would replace it the ordinary way and cancel the successor that just took over.
+                || (train.MovementRequest is { } request && request.Plan.TargetBlockId != train.CurrentBlockId)
+                || current < 0
+                || current > train.MovementEndRouteIndex
+                || train.ActiveRouteBlockIds[current] != train.CurrentBlockId
+                || State.FindLine(train.LineId) is not { } line
+                || MovementPlanner.ResolveRoute(train, line, current, last) is not { } remaining)
+            {
+                continue;
+            }
+
+            int end = current + AuthorityManager.CountAuthorizedBlocks(remaining, trainOccupiesStartBlock: true) - 1;
+            if (end <= train.MovementEndRouteIndex)
+            {
+                continue;
+            }
+
+            string previousEnd = train.ActiveRouteBlockIds[train.MovementEndRouteIndex];
+            train.MovementEndRouteIndex = end;
+            OnStateChanged(
+                CtcStateChangeKind.MovementRequestUpdated,
+                train.CurrentBlockId,
+                train.TrainId,
+                $"{TrainIds.DisplayName(train.TrainId)}'s route beyond {previousEnd} is safe again: its movement may now continue to {train.ActiveRouteBlockIds[end]} "
+                + $"(route block {end + 1} of {last + 1}), subject to the Track Controller's authorization.");
+        }
     }
 
     /// <summary>

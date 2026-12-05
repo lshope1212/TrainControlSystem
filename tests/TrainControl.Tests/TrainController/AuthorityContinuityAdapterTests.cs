@@ -70,10 +70,11 @@ public class AuthorityContinuityAdapterTests
         Assert.IsFalse((await link.StatusAsync(300)).EmergencyBrakeCommand);
         Assert.IsFalse((await link.StatusAsync(300)).EmergencyBrakeCommand);
 
-        // Entering the next block: the same end point from its entry (300 - 50).
+        // Entering the next block: the same end point from its entry (300 - 50), less this period's travel (10 m/s × 0.1 s):
+        // the train passed the entry no later than the previous status.
         var entered = await link.StatusAsync(250);
         Assert.IsTrue(link.Recalibrated);
-        Assert.AreEqual(250d, link.Remaining);
+        Assert.AreEqual(249d, link.Remaining, 1e-9);
         Assert.IsFalse(entered.EmergencyBrakeCommand);
         Assert.IsFalse(entered.ServiceBrakeCommand);
 

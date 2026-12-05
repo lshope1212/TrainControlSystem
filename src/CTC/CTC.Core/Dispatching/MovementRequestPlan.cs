@@ -76,7 +76,8 @@ public sealed record MovementRequestPlan(
 /// that is occupied, of unknown or stale occupancy, or closed (requested or confirmed). The
 /// authority is the length of the covered blocks, from the target block's entry, so as the train
 /// advances the same fixed end point is expressed from its new block: the original allowance is
-/// never restarted and never extended.
+/// never restarted, and it is extended only when CTC reassesses a movement that an unsafe block had
+/// cut short and finds the route beyond it safe again (<see cref="Services.CTCService"/>).
 /// </para>
 /// <para>
 /// A train holds no request while it is awaiting placement (CTC has not seen it on the track),
@@ -113,7 +114,14 @@ public static class MovementRequestPlanner
     /// <paramref name="current"/> with authority reaching into that next block (a prepared successor
     /// must never be a way around a withheld or shortened grant).
     /// </summary>
-    public static MovementRequestPlan? PlanSuccessor(CtcLineState line, DispatchedTrainState train, MovementRequestState current)
+    /// <param name="anticipateGrant">
+    /// Plan it for a request just sent in place of a granted one (<see cref="MovementRequestCoordinator"/>'s in-place
+    /// replacement), before the Track Controller has evaluated it: its requested authority stands in for the grant.
+    /// Safe because the Track Controller promotes a staged successor only from a predecessor whose grant covers the
+    /// successor's target at the moment of the transition; it saves the train, often standing just short of the next
+    /// block after a repair, from crossing it before CTC has seen the grant and prepared the successor.
+    /// </param>
+    public static MovementRequestPlan? PlanSuccessor(CtcLineState line, DispatchedTrainState train, MovementRequestState current, bool anticipateGrant = false)
     {
         ArgumentNullException.ThrowIfNull(line);
         ArgumentNullException.ThrowIfNull(train);
@@ -123,8 +131,10 @@ public static class MovementRequestPlanner
 
         // A successor is prepared only for a train whose location the evidence supports: never toward a block
         // whose occupancy CTC could not attribute.
-        if (!IsEligible(train, train.Phase) || !train.LocationTracking.SupportsMovementPlanning || current.Plan.PathBlockIds.Count == 0
-            || current.Acknowledgement is null or RequestAcknowledgementOutcome.Rejected || !current.IsMovementAuthorized)
+        bool granted = anticipateGrant
+            ? current.Acknowledgement is not RequestAcknowledgementOutcome.Rejected && current.IsAwaitingFirstDecision
+            : current.Acknowledgement is not (null or RequestAcknowledgementOutcome.Rejected) && current.IsMovementAuthorized;
+        if (!IsEligible(train, train.Phase) || !train.LocationTracking.SupportsMovementPlanning || current.Plan.PathBlockIds.Count == 0 || !granted)
         {
             return null;
         }
@@ -132,7 +142,8 @@ public static class MovementRequestPlanner
         var block = line.Blocks.FirstOrDefault(candidate => candidate.BlockId == current.Plan.TargetBlockId);
         var route = train.ActiveRouteBlockIds.ToList();
         int index = train.ActiveRouteIndex;
-        if (block is null || current.AuthorizedAuthorityMeters <= block.LengthMeters + tolerance
+        double reach = anticipateGrant ? current.Plan.AuthorityMeters : current.AuthorizedAuthorityMeters;
+        if (block is null || reach <= block.LengthMeters + tolerance
             || index < 0 || index + 1 >= route.Count || route[index] != current.Plan.TargetBlockId || route[index + 1] != current.Plan.PathBlockIds[0])
         {
             return null;

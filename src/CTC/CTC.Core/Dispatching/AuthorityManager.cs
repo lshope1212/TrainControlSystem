@@ -12,9 +12,12 @@ namespace CTC.Core.Dispatching;
 /// Calculated when a movement starts: at release (<see cref="CalculateInitialAuthorityMeters"/>),
 /// when a train departs a stop, and when the dispatcher re-plans a released train
 /// (<see cref="CalculateUpdatedAuthorityMeters"/>). That fixes where the movement's authority
-/// ends. It is never extended as the train moves; each movement request re-expresses the same end
-/// from the train's current block, covering less if a block ahead has since become unsafe (see
-/// <see cref="MovementRequestPlanner"/>).
+/// ends. It is not extended merely because the train moves; each movement request re-expresses the
+/// same end from the train's current block, covering less if a block ahead has since become unsafe
+/// (see <see cref="MovementRequestPlanner"/>). The one exception is recovery: a movement whose end
+/// was cut short because a block was unsafe when it was planned is extended, with these same rules,
+/// once the train's remaining route is safe again (<see cref="Services.CTCService"/>'s movement
+/// reassessment).
 /// </para>
 /// <para>
 /// Conservative by design: CTC never suggests movement into a block whose occupancy it does not

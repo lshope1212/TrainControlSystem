@@ -27,6 +27,10 @@ public class VehicleSpecificationTests
     public void ControllerPolicy_DoesNotInventBrakingMargins()
     {
         Assert.AreEqual(0.0, ControllerPolicy.Default.StationBrakingMarginMeters);
-        Assert.AreEqual(0.0, ControllerPolicy.Default.AuthorityBrakingMarginMeters);
+
+        // The one exception (decided for WP3 failure recovery): with 0 m the controller aimed the front at the exact
+        // authority-end boundary and integrated runs stopped trains up to 1 m inside a failed or closed block.
+        // The provisional authority margin keeps the front inside its last authorized block (see ControllerPolicy).
+        Assert.AreEqual(5.0, ControllerPolicy.Default.AuthorityBrakingMarginMeters);
     }
 }
