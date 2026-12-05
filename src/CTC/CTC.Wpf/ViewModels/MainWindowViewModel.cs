@@ -4,6 +4,7 @@ using CTC.Core.Interfaces;
 using CTC.Core.Models;
 using CTC.Core.Scheduling;
 using CTC.Wpf.Commands;
+using CTC.Wpf.Layout;
 using CTC.Wpf.Services;
 using TrainControl.Contracts.Enums;
 
@@ -35,6 +36,7 @@ public class MainWindowViewModel : ViewModelBase
     private bool _isRebuildingDispatchedTrains;
     private bool _isLoadingEditedPlan;
     private OperationsTab _selectedOperationsTab = OperationsTab.ScheduleBuilder;
+    private TerritoryDisplayMode _territoryDisplayMode = TerritoryDisplayMode.SelectedLine;
 
     public MainWindowViewModel(ICTCService ctc)
         : this(ctc, new SimulationClockViewModel(new NamedPipeSimulationClockControlSender()))
@@ -60,6 +62,7 @@ public class MainWindowViewModel : ViewModelBase
         RebuildTerritory();
         RebuildDispatchQueue();
         RebuildDispatchedTrains();
+        RefreshOverviewTrainMarkers();
         _ctc.StateChanged += OnCtcStateChanged;
 
         // Whether a current "now" exists changes what a manual dispatch may do; a reset the dispatcher
@@ -137,6 +140,7 @@ public class MainWindowViewModel : ViewModelBase
         }
 
         OnPropertyChanged(nameof(OccupiedBlockCount));
+        OnPropertyChanged(nameof(OverviewOccupiedBlockCount));
         IsMaintenanceMode = false;
         RefreshTicketSales();
         ScheduleBuilder.Reset();
@@ -426,6 +430,95 @@ public class MainWindowViewModel : ViewModelBase
     /// <summary>Occupied blocks on the selected line, i.e. on the displayed territory.</summary>
     public int OccupiedBlockCount => SelectedLineBlocks.Count(block => block.IsOccupied);
 
+    /// <summary>
+    /// What the Territory Overview panel draws. Purely presentational: changing it never changes the
+    /// operating line, the selected block or train, the schedule, the operating or maintenance mode, and
+    /// sends nothing to any other module. Starts as <see cref="TerritoryDisplayMode.SelectedLine"/>.
+    /// </summary>
+    public TerritoryDisplayMode TerritoryDisplayMode
+    {
+        get => _territoryDisplayMode;
+        set
+        {
+            if (SetProperty(ref _territoryDisplayMode, value))
+            {
+                OnPropertyChanged(nameof(IsSelectedLineTerritory));
+                OnPropertyChanged(nameof(IsRedGreenOverview));
+                OnPropertyChanged(nameof(TerritorySubtitle));
+            }
+        }
+    }
+
+    /// <summary>The Selected Line option of the territory display selector.</summary>
+    public bool IsSelectedLineTerritory
+    {
+        get => TerritoryDisplayMode == TerritoryDisplayMode.SelectedLine;
+        set
+        {
+            // A radio group also writes false to the option being deselected; only a selection acts.
+            if (value)
+            {
+                TerritoryDisplayMode = TerritoryDisplayMode.SelectedLine;
+            }
+        }
+    }
+
+    /// <summary>The Red + Green Overview option of the territory display selector.</summary>
+    public bool IsRedGreenOverview
+    {
+        get => TerritoryDisplayMode == TerritoryDisplayMode.RedGreenOverview;
+        set
+        {
+            if (value)
+            {
+                TerritoryDisplayMode = TerritoryDisplayMode.RedGreenOverview;
+            }
+        }
+    }
+
+    /// <summary>
+    /// Red and Green Line blocks for the read-only overview: the same adapters as in <see cref="Blocks"/>
+    /// (no copy of any track state), rebuilt only when the track layout changes, never when the operating
+    /// line changes. Blue Line blocks are never included.
+    /// </summary>
+    public ObservableCollection<BlockViewModel> OverviewBlocks { get; } = new ObservableCollection<BlockViewModel>();
+
+    /// <summary>
+    /// Presentation-only train labels for the overview: Red and Green Line trains CTC has dispatched and
+    /// tracks on the track (whatever the operating line), at the block CTC's tracker places them in.
+    /// </summary>
+    public ObservableCollection<TerritoryTrainMarker> OverviewTrainMarkers { get; } = new ObservableCollection<TerritoryTrainMarker>();
+
+    /// <summary>Second line of the territory header for the active display mode.</summary>
+    public string TerritorySubtitle => IsRedGreenOverview
+        ? "Red & Green Lines — Read-only Overview"
+        : SelectedLine is null ? "No line selected" : $"{LineName(SelectedLine)} Track Layout";
+
+    /// <summary>Which line the operational panels (inspector, schedule, queue, trains, ticket sales) act on.</summary>
+    public string OperationalLineText => $"Operational controls: {(SelectedLine is null ? "no line selected" : LineName(SelectedLine))}";
+
+    /// <summary>Whether the Red and Green Lines are loaded, for the overview's availability note.</summary>
+    public bool IsRedLineLoaded => _ctc.State.Lines.Any(line => CombinedTerritoryLayoutProvider.Find(line.LineId)?.LineId == CombinedTerritoryLayoutProvider.RedLineId && line.Blocks.Count > 0);
+
+    public bool IsGreenLineLoaded => _ctc.State.Lines.Any(line => CombinedTerritoryLayoutProvider.Find(line.LineId)?.LineId == CombinedTerritoryLayoutProvider.GreenLineId && line.Blocks.Count > 0);
+
+    /// <summary>Which of the overview's lines are unavailable; empty when both are loaded.</summary>
+    public string OverviewAvailabilityText => (IsRedLineLoaded, IsGreenLineLoaded) switch
+    {
+        (true, true) => string.Empty,
+        (true, false) => "Green Line not loaded: showing the Red Line only.",
+        (false, true) => "Red Line not loaded: showing the Green Line only.",
+        _ => "Neither the Red nor the Green Line is loaded.",
+    };
+
+    /// <summary>Shown by the overview map when it has nothing to draw.</summary>
+    public string OverviewEmptyMessage => "Neither the Red nor the Green Line is loaded, so there is no overview to show.";
+
+    /// <summary>Occupied blocks across the overview (Red and Green), whatever the operating line.</summary>
+    public int OverviewOccupiedBlockCount => OverviewBlocks.Count(block => block.IsOccupied);
+
+    private static string LineName(CtcLineState line) => string.IsNullOrWhiteSpace(line.Name) ? line.LineId : line.Name;
+
     /// <summary>Wall-clock time CTC state last changed.</summary>
     public string LastTerritoryUpdate
     {
@@ -479,6 +572,10 @@ public class MainWindowViewModel : ViewModelBase
                 RebuildDispatchedTrains();
                 RefreshTicketSales();
                 OnPropertyChanged(nameof(LineSummaryTitle));
+
+                // The overview's blocks and geometry are independent of the operating line; only its labels change.
+                OnPropertyChanged(nameof(TerritorySubtitle));
+                OnPropertyChanged(nameof(OperationalLineText));
             }
         }
     }
@@ -766,6 +863,7 @@ public class MainWindowViewModel : ViewModelBase
                 }
 
                 OnPropertyChanged(nameof(OccupiedBlockCount));
+                OnPropertyChanged(nameof(OverviewOccupiedBlockCount));
                 MarkTerritoryUpdated();
                 break;
 
@@ -875,9 +973,53 @@ public class MainWindowViewModel : ViewModelBase
                 break;
         }
 
+        if (AffectsTrainMarkers(e.Kind))
+        {
+            RefreshOverviewTrainMarkers();
+        }
+
         // After this view model's own rebuilds, so the Manual Dispatch form sees the same state.
         ManualDispatch.OnStateChanged(e);
         CommandManager.InvalidateRequerySuggested();
+    }
+
+    /// <summary>
+    /// Train location and tracking changes always arrive as their own train events, so the frequent block,
+    /// time and ticket reports never rebuild the markers.
+    /// </summary>
+    private static bool AffectsTrainMarkers(CtcStateChangeKind kind) => kind is not (
+        CtcStateChangeKind.BlockStatus
+        or CtcStateChangeKind.MaintenanceRequest
+        or CtcStateChangeKind.SystemTime
+        or CtcStateChangeKind.TicketSales
+        or CtcStateChangeKind.BlockStatusStale
+        or CtcStateChangeKind.RequestAcknowledged
+        or CtcStateChangeKind.TrackLayoutRejected
+        or CtcStateChangeKind.Schedule
+        or CtcStateChangeKind.DispatchQueue);
+
+    /// <summary>
+    /// Re-derives the overview's train markers from CTC's dispatched trains. The collection is only touched
+    /// when a marker actually changed, so the map does not redraw for nothing.
+    /// </summary>
+    private void RefreshOverviewTrainMarkers()
+    {
+        var markers = _ctc.State.DispatchedTrains
+            .Where(train => CombinedTerritoryLayoutProvider.IsOverviewLine(train.LineId))
+            .Select(TerritoryTrainMarker.From)
+            .OfType<TerritoryTrainMarker>()
+            .ToList();
+
+        if (markers.SequenceEqual(OverviewTrainMarkers))
+        {
+            return;
+        }
+
+        OverviewTrainMarkers.Clear();
+        foreach (var marker in markers)
+        {
+            OverviewTrainMarkers.Add(marker);
+        }
     }
 
     private void MarkTerritoryUpdated() => LastTerritoryUpdate = DateTime.Now.ToString("HH:mm:ss");
@@ -889,6 +1031,7 @@ public class MainWindowViewModel : ViewModelBase
         var selectedBlockId = SelectedBlock?.BlockId;
 
         RebuildBlocks();
+        RebuildOverviewBlocks();
         RebuildLines();
 
         // SelectedLine may not have changed (e.g. still no lines), so filter explicitly.
@@ -906,6 +1049,24 @@ public class MainWindowViewModel : ViewModelBase
                 Blocks.Add(new BlockViewModel(block, line.LineId));
             }
         }
+    }
+
+    /// <summary>
+    /// The overview's Red and Green Line blocks, taken from <see cref="Blocks"/> (the same adapters). Called
+    /// only when the layout changed, so switching the operating line never rebuilds the overview.
+    /// </summary>
+    private void RebuildOverviewBlocks()
+    {
+        OverviewBlocks.Clear();
+        foreach (var block in Blocks.Where(block => CombinedTerritoryLayoutProvider.IsOverviewLine(block.LineId)))
+        {
+            OverviewBlocks.Add(block);
+        }
+
+        OnPropertyChanged(nameof(OverviewOccupiedBlockCount));
+        OnPropertyChanged(nameof(IsRedLineLoaded));
+        OnPropertyChanged(nameof(IsGreenLineLoaded));
+        OnPropertyChanged(nameof(OverviewAvailabilityText));
     }
 
     /// <summary>

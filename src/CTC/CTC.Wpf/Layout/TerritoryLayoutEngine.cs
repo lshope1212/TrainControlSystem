@@ -32,6 +32,27 @@ public static class TerritoryLayoutEngine
 
         var schematic = TerritoryLayoutProvider.Find(lineId);
         var placements = new Dictionary<string, TerritoryBlockPlacement>();
+        var unplacedSections = PlaceSections(schematic, lineBlocks, placements);
+
+        // Unknown sections go in rows under whatever was placed from the schematic.
+        PlaceFallbackSections(unplacedSections, FallbackTop(placements.Values), placements);
+
+        var terminals = BuildTerminals(schematic, lineBlocks, placements);
+        var connections = BuildConnections(lineBlocks, placements);
+
+        return Normalize(placements, connections, terminals, usedFallback: unplacedSections.Count > 0, [], out _);
+    }
+
+    /// <summary>
+    /// Places one line's blocks along its schematic's section paths, in the schematic's own (scaled,
+    /// un-normalized) coordinates; returns the sections the schematic has no path for. Sections are
+    /// grouped within this one line only, so the caller must never mix lines here.
+    /// </summary>
+    internal static List<IGrouping<string, BlockViewModel>> PlaceSections(
+        TerritoryLineSchematic? schematic,
+        IReadOnlyCollection<BlockViewModel> lineBlocks,
+        Dictionary<string, TerritoryBlockPlacement> placements)
+    {
         var unplacedSections = new List<IGrouping<string, BlockViewModel>>();
 
         var sections = lineBlocks
@@ -51,20 +72,31 @@ public static class TerritoryLayoutEngine
             PlaceAlong(points, section.OrderBy(block => block.Number).ToList(), path.LabelSide, path.BadgeSide, placements);
         }
 
-        // Unknown sections go in rows under whatever was placed from the schematic.
-        double fallbackTop = placements.Count == 0 ? 0 : placements.Values.SelectMany(p => p.Points).Max(p => p.Y) + FallbackSectionSpacing;
-        foreach (var section in unplacedSections)
+        return unplacedSections;
+    }
+
+    /// <summary>Where generic rows start: below everything placed so far.</summary>
+    internal static double FallbackTop(IEnumerable<TerritoryBlockPlacement> placements)
+    {
+        var points = placements.SelectMany(p => p.Points).ToList();
+        return points.Count == 0 ? 0 : points.Max(p => p.Y) + FallbackSectionSpacing;
+    }
+
+    /// <summary>Places sections without a schematic path in generic rows from <paramref name="top"/>; returns the next free top.</summary>
+    internal static double PlaceFallbackSections(
+        IEnumerable<IGrouping<string, BlockViewModel>> sections,
+        double top,
+        Dictionary<string, TerritoryBlockPlacement> placements)
+    {
+        foreach (var section in sections)
         {
             var ordered = section.OrderBy(block => block.Number).ToList();
-            var serpentine = FallbackPath(ordered.Count, fallbackTop);
+            var serpentine = FallbackPath(ordered.Count, top);
             PlaceAlong(serpentine, ordered, -1, null, placements);
-            fallbackTop = serpentine.Max(point => point.Y) + FallbackSectionSpacing;
+            top = serpentine.Max(point => point.Y) + FallbackSectionSpacing;
         }
 
-        var terminals = BuildTerminals(schematic, lineBlocks, placements);
-        var connections = BuildConnections(lineBlocks, placements);
-
-        return Normalize(placements, connections, terminals, usedFallback: unplacedSections.Count > 0);
+        return top;
     }
 
     /// <summary>Spreads blocks evenly along the path (a schematic, so lengths are not to scale).</summary>
@@ -128,7 +160,7 @@ public static class TerritoryLayoutEngine
     }
 
     /// <summary>Undirected, deduplicated connections between placed blocks of this line.</summary>
-    private static List<TerritoryConnection> BuildConnections(List<BlockViewModel> blocks, Dictionary<string, TerritoryBlockPlacement> placements)
+    internal static List<TerritoryConnection> BuildConnections(IReadOnlyCollection<BlockViewModel> blocks, IReadOnlyDictionary<string, TerritoryBlockPlacement> placements)
     {
         var seen = new HashSet<(string, string)>();
         var connections = new List<TerritoryConnection>();
@@ -153,29 +185,37 @@ public static class TerritoryLayoutEngine
         return connections;
     }
 
-    /// <summary>Shifts everything so the bounds (with margin) start at the origin.</summary>
-    private static TerritoryLayout Normalize(
+    /// <summary>
+    /// Shifts everything so the bounds (with margin) start at the origin. <paramref name="extraPoints"/>
+    /// (e.g. overview annotations) are kept inside the bounds too; <paramref name="offset"/> is the shift
+    /// applied, for the caller to move such points by.
+    /// </summary>
+    internal static TerritoryLayout Normalize(
         Dictionary<string, TerritoryBlockPlacement> placements,
         List<TerritoryConnection> connections,
         List<TerritoryTerminal> terminals,
-        bool usedFallback)
+        bool usedFallback,
+        IReadOnlyCollection<Point> extraPoints,
+        out Vector offset)
     {
         var allPoints = placements.Values.SelectMany(placement => placement.Points)
             .Concat(terminals.Select(terminal => terminal.Position))
+            .Concat(extraPoints)
             .ToList();
 
         double minX = allPoints.Min(point => point.X) - Margin;
         double minY = allPoints.Min(point => point.Y) - Margin;
         double maxX = allPoints.Max(point => point.X) + Margin;
         double maxY = allPoints.Max(point => point.Y) + Margin;
-        var offset = new Vector(-minX, -minY);
+        offset = new Vector(-minX, -minY);
+        var shift = offset;
 
         var shifted = placements.ToDictionary(
             pair => pair.Key,
-            pair => new TerritoryBlockPlacement(pair.Key, pair.Value.Points.Select(point => point + offset).ToList(), pair.Value.LabelSide, pair.Value.BadgeSide));
+            pair => new TerritoryBlockPlacement(pair.Key, pair.Value.Points.Select(point => point + shift).ToList(), pair.Value.LabelSide, pair.Value.BadgeSide));
 
         var shiftedTerminals = terminals
-            .Select(terminal => terminal with { Position = terminal.Position + offset })
+            .Select(terminal => terminal with { Position = terminal.Position + shift })
             .ToList();
 
         return new TerritoryLayout(shifted, connections, shiftedTerminals, new Rect(0, 0, maxX - minX, maxY - minY), usedFallback);

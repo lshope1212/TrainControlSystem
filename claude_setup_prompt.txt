@@ -1,463 +1,655 @@
-# Task: Investigate, Test, and Implement Integrated System Failure Recovery
+# Task: Implement a Combined Red and Green Line Territory Overview in the CTC Office
 
-## Objective
+## 1. Objective
 
-Investigate the current TrainControlSystem repository and determine whether a physically dispatched train can safely recover from a temporary failure or obstruction along its route and resume its original active movement plan after the failure is cleared.
+Implement a new territory visualization mode in the CTC Office that allows the dispatcher to simultaneously view the Red and Green Lines, including their shared yard, within the existing Territory Overview panel.
 
-The ultimate goal is to ensure that temporary failures interrupt train movement but do not permanently interrupt a train's journey.
+Currently, the CTC allows the dispatcher to select an individual line using the line selection dropdown at the top of the main window. This selection determines the territory map, block inspector, schedule builder, dispatch queue, dispatched trains, ticket sales, and other line-specific information.
 
-This task is being performed in preparation for the final WP3 system presentation. Prioritize reliable, integrated functionality over unnecessary architectural changes.
+This functionality works well and must be preserved.
 
-Do not assume that recovery is broken or that it is fully implemented. Establish the current behavior through testing before making changes.
+The goal is to introduce an additional, read-only combined territory visualization without fundamentally changing how the CTC operates.
 
-## 1. Existing System Context
+This is a presentation-layer enhancement, not a modification to the underlying railroad network, routing system, or operational architecture.
 
-The system currently includes:
+## 2. Reference Track Layout
 
-- Integrated CTC, Track Controller, Track Model, Train Controller, and Train Model modules.
-- Fixed-block movement authority and speed suggestions.
-- Automatic and manual CTC operating modes.
-- Physical train dispatch and physics-based movement.
-- Scheduled routes with intermediate station stops and dwell times.
-- Automatic switch alignment.
-- Shared simulation clock with variable simulation speeds.
-- Coordinated system reset functionality.
-- Recently improved evidence-based CTC train tracking, including Tracking, Uncertain, and Lost states.
-- Authority continuity and prepared successor requests during block transitions.
-- Track and train failure injection controls.
+Refer to the course workbook, `Track Layout & Vehicle Data vF5`, specifically the Red and Green Line track layout diagram.
 
-Preserve these existing capabilities.
+The diagram shows:
 
-Pay particular attention to the recently implemented train tracking algorithm. Do not replace or simplify this algorithm unnecessarily.
+- The Red and Green Lines existing within the same physical territory.
+- Both lines connected visually to a shared yard.
+- Each line maintaining its own independent track network.
+- The Red Line primarily occupying the interior portion of the combined schematic.
+- The Green Line extending around the Red Line.
+- Several locations where the lines visually cross without being operationally connected.
 
-## 2. Investigate Existing Failure Recovery
+The combined territory overview should resemble this reference diagram as closely as reasonably possible while maintaining the existing CTC schematic styling and readability.
 
-Review the relevant production code, communication contracts, documentation, and automated tests across all five modules.
+The combined map must not simply consist of two unrelated maps placed side by side.
 
-Start with, but do not limit your investigation to:
+There should be one cohesive schematic containing both lines and one shared yard.
 
-- `CTCService.cs`
-- `TrainLocationTracker.cs`
-- `MovementRequestCoordinator.cs`
-- `AuthorityManager.cs`
-- `MovementPlanner.cs`
-- `SpeedPlanner.cs`
-- `TrackControllerService` and its partial classes
-- `TrackService.cs`
-- `TrackService.PositionTracking.cs`
-- `BrakeController.cs`
-- `AuthorityProtection.cs`
-- `FailureMonitor.cs`
-- `TrainSimulationService.cs`
-- `TrackCircuitReceiver.cs`
-- `LIVE_INTEGRATION_GUIDE.md`
+The schematic does not need to be drawn to physical scale.
 
-Review the following existing integration test files:
+## 3. Investigate the Existing Implementation
 
-- `TrainTrackingIntegrationTests.cs`
-- `AuthorityContinuityIntegrationTests.cs`
-- `LivePhysicsEndToEndTests.cs`
-- `ManualDispatchIntegrationTests.cs`
-- `SystemResetIntegrationTests.cs`
-- `LiveMovementIntegrationTests.cs`
-- `GreenLineFullRouteIntegrationTests.cs`
+Before making changes, inspect the current repository, particularly:
 
-The recently added tracking tests include scenarios where a broken rail occurs ahead of a train, is subsequently repaired, and movement authority and tracking confidence recover.
+- `src/CTC/CTC.Wpf/MainWindow.xaml`
+- `src/CTC/CTC.Wpf/ViewModels/MainWindowViewModel.cs`
+- `src/CTC/CTC.Wpf/ViewModels/BlockViewModel.cs`
+- `src/CTC/CTC.Wpf/Controls/CtcTerritoryMap.cs`
+- `src/CTC/CTC.Wpf/Layout/TerritoryLayoutProvider.cs`
+- `src/CTC/CTC.Wpf/Layout/TerritoryLayoutEngine.cs`
+- `src/CTC/CTC.Wpf/Layout/TerritoryBlockPlacement.cs`
+- `src/CTC/CTC.Core/Models/CtcSystemState.cs`
+- `src/CTC/CTC.Core/Models/CtcLineState.cs`
+- `src/CTC/CTC.Core/Models/DispatchedTrainState.cs`
 
-However, some of these tests manually advance trains between blocks through the integration harness. They do not necessarily prove that the production Train Controller releases the appropriate brakes, commands traction, and causes the real Train Model physics to resume movement.
+Also review the existing WPF territory map and ViewModel tests under:
 
-Determine which recovery scenarios are already supported and which are not.
+`tests/CTC.Wpf.Tests/`
 
-Specifically investigate:
+The current CTC already maintains an observable collection of blocks from all loaded lines, in addition to a filtered collection containing the blocks of the currently selected line.
 
-1. Whether the Track Controller automatically reevaluates existing movement requests when a failure is cleared.
-2. Whether the CTC can extend a previously restricted movement authority endpoint when an obstruction clears.
-3. Whether rejected or retired movement requests can prevent recovery.
-4. Whether prepared successor requests are correctly withdrawn, recreated, or adopted during recovery.
-5. Whether CTC tracking uncertainty prevents movement requests from being restored after tracking recovers.
-6. Whether authority-related braking is automatically released under the appropriate safe conditions.
-7. Whether the Train Controller and Train Model receive updated speed and authority after a failure clears.
-8. Whether an expired scheduled arrival time prevents a delayed train from continuing.
-9. Whether any module retains stale failure, braking, occupancy, reservation, or authorization state after a failure is cleared.
+The existing territory map also supports:
 
-## 3. Establish a Testing Baseline
+- Cached schematic geometry.
+- Live block property subscriptions.
+- Occupancy coloring.
+- Maintenance outlines.
+- Switch indicators.
+- Signal indicators.
+- Crossing indicators.
+- Station annotations.
+- Block selection.
+- Hover tooltips.
+- Zooming and scrolling.
+- Fit-to-window functionality.
+- Visual-only yard terminals.
 
-Before modifying production code:
+Reuse as much of this existing infrastructure as possible.
 
-- Build the complete solution.
-- Run the existing unit tests.
-- Run the existing integration tests.
-- Record the results, including any preexisting failures.
-- Identify existing tests that already cover portions of the failure-recovery workflow.
+Do not rewrite the entire territory map or introduce a separate rendering framework unnecessarily.
 
-Do not treat the presence of a test method as proof that the behavior works. Execute the relevant tests.
+## 4. Required User Interface Changes
 
-Do not delete, weaken, skip, or alter existing test assertions merely to obtain passing results.
+### 4.1 Independent Territory Display Mode
 
-## 4. Create Comprehensive Failure-Recovery Integration Tests
+Introduce two territory display modes:
 
-Create a dedicated integration test class, such as:
+1. Selected Line
+2. Red + Green Overview
 
-`tests/Integration.Tests/FailureRecoveryIntegrationTests.cs`
+The default mode must be Selected Line, preserving the current application behavior on startup.
 
-Reuse the existing integration testing infrastructure wherever possible.
+Add a compact toggle, segmented selector, or similarly appropriate control within the existing Territory Overview header.
 
-Use `LivePhysicsEndToEndTests.cs` as a starting point for tests that involve actual train movement.
+The control should fit naturally into the current UI alongside the existing map controls.
 
-The primary recovery tests must use the production implementations of:
+Do not add another large panel, separate application window, or unnecessary navigation system.
 
-- CTC
-- Track Controller
-- Track Model
-- Train Controller
-- Train Model
+The existing line selection dropdown at the top of the main window must remain unchanged.
 
-Use the existing production communication pathways and physics-based movement.
+### 4.2 Selected Line Mode
 
-Do not manually move the train between blocks to make a recovery test pass. Do not directly inject artificial positive authority, bypass the Train Controller, or directly modify train position or velocity to simulate recovery.
+When Selected Line mode is active, the application must behave exactly as it currently does.
 
-The test harness may inspect internal module state to verify correctness, but production modules must retain their existing communication boundaries.
+The territory map displays the line selected in the existing line dropdown.
 
-### Scenario A: Broken Rail Ahead of a Moving Train
+All existing interactions must remain available, including:
 
-1. Initialize the integrated system.
-2. Load a valid Green Line route from the yard to a destination station, preferably including intermediate station stops.
-3. Dispatch Train 001 through the CTC.
-4. Allow the train to begin moving under valid speed and authority.
-5. Introduce a broken rail on a block ahead of the train, allowing sufficient stopping distance for the scenario.
-6. Verify that the Track Model reports the failure.
-7. Verify that the wayside restricts or withdraws movement authority as appropriate.
-8. Verify that the train responds safely and stops before entering the failed block.
-9. Verify that the CTC does not incorrectly attribute the failed block's occupancy to the train.
-10. Clear the broken rail failure.
-11. Verify that valid authority is restored through the normal communication pathway.
-12. Verify that the appropriate braking restrictions are released.
-13. Verify that positive traction is commanded.
-14. Verify that the train physically resumes movement.
-15. Verify that the train continues through its original route and reaches its destination.
+- Clicking blocks to select them.
+- Synchronizing map selection with the block inspector.
+- Selecting blocks through the existing block dropdown.
+- Closing and reopening blocks.
+- Requesting switch changes.
+- Viewing block properties.
+- Zooming and scrolling.
+- Fitting the schematic to the viewport.
+- Viewing hover tooltips.
 
-The train must not need to be redispatched, have its destination manually edited, or require a system reset.
+Do not redesign the existing individual-line territory maps.
 
-### Scenario B: Track Circuit Failure
+### 4.3 Red + Green Overview Mode
 
-Repeat the relevant portions of Scenario A using a track circuit failure.
+When Red + Green Overview mode is active, replace only the existing territory visualization with a combined schematic containing both the Red and Green Lines.
 
-Pay particular attention to anonymous occupancy reporting and the distinction between actual train presence and occupancy caused by a failure.
+The rest of the CTC window must continue to operate based on the currently selected line.
 
-Verify that the CTC does not permanently lose or incorrectly advance the train's location.
+For example:
 
-### Scenario C: Track Power Failure
+- The dispatcher selects Green Line in the existing line dropdown.
+- The dispatcher enables Red + Green Overview.
+- The territory map now shows both lines.
+- The schedule builder, dispatch queue, dispatched trains, ticket sales, block inspector, and maintenance controls still show Green Line information.
+- The dispatcher changes the existing line dropdown to Red Line.
+- The combined territory map continues showing both lines.
+- All operational panels now show Red Line information.
 
-Introduce a track power failure ahead of a moving train.
+Switching between Red and Green operational selections must not cause the combined map to disappear, reset its zoom, or unnecessarily rebuild its geometry.
 
-Verify restrictive movement behavior while the failure is active and safe restoration of movement after power is restored and valid equipment feedback becomes available.
+The combined map should remain available even when Blue Line is selected as the operational line. Blue Line must not appear within the combined Red and Green schematic.
 
-### Scenario D: Maintenance Closure and Reopening
+Clearly communicate which line is currently selected for operational controls.
 
-Close a block along a dispatched train's route using the normal CTC maintenance request functionality.
+For example, the territory header or footer could display:
+
+"Red & Green Lines — Read-only Overview"
+
+"Operational controls: Green Line"
+
+Use wording and styling consistent with the existing application.
+
+### 4.4 Preserve Operator State
+
+Toggling between territory display modes must not:
+
+- Change the selected operating line.
+- Change the selected operational block.
+- Clear the selected dispatched train.
+- Clear or modify the schedule builder.
+- Change the selected operating mode.
+- Change maintenance mode.
+- Interrupt active trains.
+- Modify queued schedules.
+- Send any operational messages to other modules.
+- Reset or pause the simulation.
+
+Returning to Selected Line mode should restore the normal interactive territory map for the currently selected operating line.
+
+## 5. Combined Territory Schematic
+
+### 5.1 Layout and Geometry
+
+Create a combined schematic based on the reference course track layout.
+
+The Red Line and Green Line should retain their recognizable individual shapes while being positioned relative to one another as shown in the reference diagram.
+
+The preferred visual arrangement is:
+
+- Green Line A–F sections toward the upper portion.
+- Red Line A–E loop toward the upper-right portion.
+- Red Line central and lower loops within the interior of the overall territory.
+- Green Line K–M sections extending around the right and lower portions.
+- Green Line O–Q loop toward the lower-left portion.
+- A shared yard toward the right side of the schematic.
+
+Use the existing individual-line schematic definitions as a starting point.
+
+However, do not assume that independently normalized or scaled Red and Green Line geometries can simply be overlaid without adjustment. Evaluate their coordinate systems and create appropriate combined geometry.
+
+The final schematic should:
+
+- Include all 76 Red Line blocks.
+- Include all 150 Green Line blocks.
+- Preserve unique block identities.
+- Preserve each line's internal block connections.
+- Avoid misleading visual connections where lines cross.
+- Have appropriate spacing between sections.
+- Minimize overlapping labels and annotations.
+- Remain readable when zoomed in.
+- Fit within the existing territory viewport.
+
+For imported or incomplete layouts, use the blocks actually present rather than assuming that all 226 blocks always exist.
+
+### 5.2 Shared Yard
+
+The existing `TerritoryLayoutProvider.cs` contains separate visual-only yard definitions for the Red and Green Lines.
+
+The current Red Line definition associates the yard with block 9.
+
+The current Green Line definition associates the yard with blocks 57 and 63.
+
+Reuse these established visual associations unless inspection of the current repository identifies an intentional update to them.
+
+In the combined overview:
+
+- Render exactly one shared yard terminal when both course lines are loaded.
+- Draw the Red Line's visual yard connection to that terminal.
+- Draw the Green Line's visual yard connections to that terminal.
+- Clearly label the terminal YARD.
+- Preserve the existing visual-only nature of the yard connections.
+
+Do not attempt to resolve inconsistencies in the original workbook's yard switch descriptions as part of this task.
+
+Most importantly, the shared yard must not become a traversable block or introduce any operational connection between the Red and Green Lines.
+
+A train dispatched on the Green Line must not become capable of travelling onto the Red Line, and vice versa.
+
+Do not modify yard entry rules or implement physical yard movement as part of this task.
+
+### 5.3 Line and Block Identity
+
+The existing territory layout engine assumes that it receives blocks belonging to one line and groups them by section.
+
+This means that simply supplying all Red and Green blocks to the existing single-line layout computation will not work correctly because the two lines contain overlapping section letters and block numbers.
+
+Ensure the combined layout distinguishes blocks using their full identities.
+
+Examples:
+
+- `RED-9`
+- `GREEN-9`
+- `RED-16`
+- `GREEN-16`
+
+Never use a section letter or numeric block number alone as a globally unique identifier.
+
+A suitable approach would be to compute each line's geometry independently and compose those geometries into a common coordinate system, or create a dedicated combined layout provider and computation.
+
+Choose the approach that best preserves the existing single-line layout implementation.
+
+## 6. Live Visualization Requirements
+
+The combined territory overview must display real, live CTC state for both lines simultaneously.
+
+It must not be a static image of the course track diagram.
+
+### 6.1 Block Occupancy
+
+Display existing occupancy states using the current CTC visual conventions:
+
+- Clear.
+- Occupied.
+- Unknown or stale.
+
+Occupancy changes must be reflected regardless of which operating line is currently selected.
+
+For example, while Green Line is selected, a Red Line train's movement must still update the Red Line portion of the combined map.
+
+### 6.2 Maintenance
+
+Display both confirmed maintenance closures and pending maintenance requests using the existing map conventions.
+
+A block closure must not be confused with ordinary occupancy.
+
+When a closed block is reopened and the change is confirmed by the Track Controller, its appearance must update accordingly.
+
+### 6.3 Equipment and Stations
+
+Where supported by the loaded track data, display:
+
+- Switch positions.
+- Signal aspects.
+- Crossing states.
+- Station locations and names.
+
+Use the existing rendering styles and annotations where practical.
+
+At low zoom levels, reduce nonessential detail to prevent the combined overview from becoming cluttered.
+
+Use progressive detail similar to the existing single-line map.
+
+### 6.4 Line Differentiation
+
+The original course diagram uses red and green to identify the two different lines.
+
+However, the CTC already uses red and green to indicate block occupancy.
+
+Do not introduce ambiguous coloring where a clear Red Line block appears occupied simply because it belongs to the Red Line.
+
+Preserve the existing occupancy color scheme.
+
+Distinguish the two lines using appropriate combinations of:
+
+- Clearly visible line labels.
+- Subtle line-colored route outlines.
+- Section labels.
+- Line identifiers in tooltips.
+- Other unobtrusive visual treatments.
+
+Avoid excessive decoration or a complete redesign of the current CTC visual language.
+
+### 6.5 Train Identification
+
+Add unobtrusive train identification labels or markers to the combined overview using existing CTC-inferred train locations, provided this can be accomplished without significant architectural changes.
+
+The preferred behavior is to display a train's ID near its supported current block.
+
+Use the existing dispatched train state and tracking confidence information.
+
+The system recently introduced Tracking, Uncertain, and Lost tracking states. Preserve their semantics.
+
+- Tracking: display the supported current train location.
+- Uncertain: if displayed, explicitly identify the marker as the last supported location.
+- Lost: if displayed, clearly distinguish it as the last known location, not a confirmed current position.
+
+Do not assume that every occupied block contains a train.
+
+A track failure may also cause a block to report occupied.
+
+Do not invent train identities, interpolate unsupported physical positions, or introduce direct Train Model position messages to the CTC.
+
+Train identification markers must remain presentation-only.
+
+If adding markers would require substantial changes to the existing architecture, prioritize the live combined occupancy overview and document the remaining marker limitation.
+
+## 7. Read-Only Interaction Model
+
+The combined overview should be read-only with respect to operational functionality, but it should still support useful visualization interactions.
+
+### Allowed Interactions
+
+- Zoom in.
+- Zoom out.
+- Fit the entire combined territory to the viewport.
+- Scroll or pan around the territory.
+- Hover over blocks to inspect their information.
+
+### Disallowed Interactions
+
+- Clicking a block to change the selected operational block.
+- Clicking a block to change the selected operating line.
+- Directly issuing maintenance commands.
+- Directly issuing switch commands.
+- Editing schedules.
+- Dispatching trains.
+- Changing routes or movement plans.
+
+The combined map must not modify `SelectedBlock` or `SelectedLine`.
+
+Do not disable the entire map control through `IsEnabled = false` or `IsHitTestVisible = false` if doing so also disables useful zooming, scrolling, or hover behavior.
+
+Instead, disable operational block selection specifically.
+
+### Hover Tooltips
+
+Where possible, reuse the existing tooltip infrastructure.
+
+Combined-view tooltips should clearly identify:
+
+- Line name.
+- Block number and section.
+- Occupancy.
+- Maintenance status.
+- Station name, where applicable.
+- Switch position, where applicable.
+- Signal aspect, where applicable.
+- Crossing state, where applicable.
+- Supported train identity, where available.
+
+A tooltip should never modify the application state.
+
+## 8. Implementation Architecture
+
+Favor a contained, maintainable WPF/MVVM implementation.
+
+A potential approach is to introduce:
+
+- An independent territory display mode property in `MainWindowViewModel`.
+- A combined territory block collection or filtered collection view.
+- A dedicated combined territory layout engine or layout provider.
+- A read-only selection mode in `CtcTerritoryMap`.
+- Conditional map presentation and a display mode toggle in `MainWindow.xaml`.
+
+The combined block collection should reuse the existing `BlockViewModel` instances already maintained by the CTC.
+
+Do not create duplicate domain state or independently synchronized copies of track status.
+
+The existing `MainWindowViewModel.Blocks` collection already contains blocks from all loaded lines.
+
+The combined collection should filter that existing state to Red and Green.
+
+The selected-line collection and all operational bindings should remain unchanged.
+
+### Suggested Files
+
+Potential files to modify:
+
+- `MainWindow.xaml`
+- `MainWindowViewModel.cs`
+- `CtcTerritoryMap.cs`
+
+Potential new files:
+
+- `TerritoryDisplayMode.cs`
+- `CombinedTerritoryLayoutEngine.cs`
+- `CombinedTerritoryLayoutProvider.cs`
+
+These filenames are suggestions rather than mandatory implementation requirements.
+
+Inspect the existing architecture and choose the cleanest solution.
+
+### Important Shared Source File Warning
+
+The Track Controller WPF project directly includes certain CTC territory layout files as linked source files, including:
+
+- `TerritoryLayoutProvider.cs`
+- `TerritoryBlockPlacement.cs`
+
+Exercise caution when modifying these files.
+
+Prefer placing CTC-specific combined geometry and display behavior in separate files so that the Track Controller's existing territory visualization is not affected.
+
+Build and test both WPF projects after making the changes.
+
+## 9. Performance and Lifecycle Requirements
+
+The combined overview will potentially render 226 blocks simultaneously.
+
+Ensure that it remains responsive during normal integrated operation, particularly at 10x simulation speed with multiple trains.
+
+The implementation should:
+
+- Cache layout geometry.
+- Recalculate geometry only when the loaded topology or relevant layout configuration changes.
+- Update visual state without rebuilding the entire schematic for every occupancy report.
+- Reuse existing block property-change notifications.
+- Avoid introducing additional polling or inter-module messages.
+- Avoid creating duplicate event subscriptions.
+- Correctly detach event subscriptions when controls are unloaded or collections are replaced.
+- Avoid accumulating obsolete block ViewModels after layout reloads.
+- Avoid unnecessary automatic fit operations during live updates.
+- Preserve the user's zoom and scroll position during ordinary status changes.
+- Handle repeated switching between display modes without memory leaks or increasing rendering workload.
+
+Handle startup, missing layouts, incomplete layouts, and coordinated system resets gracefully.
+
+If neither relevant line is loaded, display an appropriate empty-state message.
+
+If only one of the relevant lines is loaded, display the available line and indicate that the other line is unavailable.
+
+Do not render missing or unavailable blocks as confirmed clear track.
+
+## 10. Strict Scope Restrictions
+
+This task is intended to modify the CTC presentation layer.
+
+Do not make unrelated changes to:
+
+- CTC.Core routing logic.
+- Movement authority calculations.
+- Failure recovery.
+- Train tracking algorithms.
+- Manual dispatch.
+- Automatic dispatch.
+- Schedule processing.
+- Station dwell behavior.
+- Train Controller behavior.
+- Train Model physics.
+- Track Controller PLC logic.
+- Shared communication contracts.
+- Track Model layout data.
+- Shared simulation clock.
+- System reset coordination.
+- Yard entry rules.
+- Train retirement.
+
+Do not address the previously identified final-destination emergency braking issue in this task.
+
+Do not create a new operational line representing a merged Red and Green network.
+
+Do not introduce an "All Lines" option into the existing operational line dropdown.
+
+The new feature must be an independent display mode, not a new operational mode.
+
+## 11. Automated Testing
+
+Before implementing the change, build the solution and run the existing relevant tests to establish a baseline.
+
+Create appropriate new tests under `tests/CTC.Wpf.Tests/`.
+
+### Combined Layout Tests
 
 Verify that:
 
-- The closure is confirmed through the Track Controller.
-- The train does not receive unsafe authority into the closed block.
-- The train waits safely if necessary.
-- Reopening the block allows movement to resume once conditions permit.
+1. The complete course layout produces exactly 226 unique Red and Green block placements.
+2. All 76 Red Line blocks are represented.
+3. All 150 Green Line blocks are represented.
+4. Blue Line blocks are excluded.
+5. Repeated section letters and block numbers do not cause placement collisions or missing blocks.
+6. Exactly one shared yard terminal is created for the complete combined layout.
+7. The shared yard is associated with the intended existing visual connection blocks.
+8. Each line's internal connections are preserved.
+9. No cross-line operational connections are introduced.
+10. All placements and terminal geometry fall within the combined layout bounds.
+11. Missing or incomplete layouts are handled gracefully.
+
+### ViewModel Tests
+
+Verify that:
+
+1. Selected Line is the default display mode.
+2. Switching to the combined overview does not change `SelectedLine`.
+3. Switching to the combined overview does not change `SelectedBlock`.
+4. The selected dispatched train and schedule state are preserved.
+5. Selecting another operating line does not disable the combined overview.
+6. All operational panels remain scoped to the selected operating line.
+7. Combined block data uses the existing block adapters rather than duplicated domain state.
+8. Status updates for either line are reflected independently of operational line selection.
+9. Layout reloads rebuild the combined collection appropriately.
+10. System reset clears or refreshes displayed operational state correctly.
+11. Switching display modes does not send operational messages.
+12. Repeated mode switching does not introduce duplicate event subscriptions.
 
-### Scenario E: Failure Present Before Movement Authority Is Initially Calculated
+### Map Control Tests
 
-This is particularly important because the current CTC architecture has historically used a fixed movement authority endpoint.
+Verify that:
 
-Introduce an obstruction before the train's initial movement suggestion or before it departs an intermediate station.
+1. Existing single-line block selection behavior remains unchanged.
+2. Combined-mode block clicks cannot change the operational selection.
+3. Zoom, scrolling, and fit remain available in combined mode.
+4. Hover behavior remains available.
+5. Live block state changes invalidate rendering without unnecessarily recalculating geometry.
+6. Maintenance and occupancy states retain their existing visual semantics.
+7. If train markers are implemented, their presentation respects tracking confidence and does not identify anonymous occupancy as a train.
 
-Allow the train to receive authority limited by that obstruction.
+### Regression Testing
 
-After the obstruction clears, verify that the CTC can safely reassess the remaining route and request additional authority without requiring a dispatcher re-plan.
+Run the existing CTC WPF test suite and relevant Track Controller WPF tests.
 
-Test both:
+Also build the complete solution and run the broader regression suite as practical.
 
-- An obstruction that results in shortened positive authority.
-- An obstruction that results in no usable movement authority.
+Do not weaken, delete, or skip existing assertions to make the new feature pass.
 
-### Scenario F: Failure on the Train's Currently Occupied Block
+## 12. Manual Verification Procedure
 
-Introduce a relevant track failure on a block currently occupied by the train.
+Perform or document the following integrated application verification:
 
-Verify safe behavior, correct occupancy handling, and recovery after the failure is cleared.
+1. Launch the complete Train Control System.
+2. Open the CTC Office.
+3. Confirm that the existing individual-line maps work normally.
+4. Select Green Line.
+5. Enable Red + Green Overview.
+6. Confirm that both lines appear in one cohesive schematic with one shared yard.
+7. Confirm that all other panels still display Green Line information.
+8. Dispatch a train on the Green Line.
+9. Confirm that its occupancy changes appear on the combined map.
+10. Select Red Line in the existing operational line dropdown.
+11. Confirm that the combined map remains visible.
+12. Dispatch a second available train on the Red Line.
+13. Confirm that both trains can be monitored simultaneously.
+14. Close a suitable block through the existing operational maintenance controls.
+15. Confirm that the closure appears on the combined map.
+16. Reopen the block and verify its updated appearance.
+17. Hover over blocks on both lines and confirm that their identities are unambiguous.
+18. Click a block on the combined map and verify that operational selection remains unchanged.
+19. Verify zoom, scrolling, and fit.
+20. Return to Selected Line mode.
+21. Confirm that normal block selection and maintenance functionality remain intact.
+22. Repeat representative operations at 10x simulation speed.
+23. Reset the system and confirm that the combined view reflects the resulting system state.
 
-Do not allow the train to disappear, duplicate, teleport, or receive unrestricted movement authority.
+Use appropriate software-controlled train IDs if Raspberry Pi hardware is unavailable.
 
-### Scenario G: Multiple Trains and Temporary Occupancy Restrictions
+Do not claim that interactive verification was performed unless the production application was actually launched and exercised.
 
-Dispatch two trains along a shared route.
+## 13. Documentation
 
-Verify that the following train's movement is appropriately restricted by the leading train.
+Update the relevant CTC documentation and, where appropriate, the integration guide to describe the new territory display mode.
 
-When the leading train clears the necessary blocks, verify that the following train can receive additional authority and continue automatically.
+Explain:
 
-Preserve safe train separation and account for the entire physical footprint of each train, not just its leading block.
+- How to enable and disable the combined overview.
+- The distinction between operational line selection and territory display mode.
+- Supported combined-map interactions.
+- How live occupancy and maintenance information are displayed.
+- The visual-only nature of the shared yard.
+- Any limitations involving incomplete layouts, train labels, or tracking confidence.
 
-### Scenario H: Delayed Schedule Recovery
+Include concise instructions suitable for demonstrating the feature during WP3.
 
-Introduce a failure that prevents a train from reaching its scheduled destination at the requested arrival time.
+## 14. Final Report
 
-Allow the simulation clock to advance beyond that arrival time.
+After completing the implementation, provide a report containing:
 
-Clear the failure and verify that:
+### Implementation Summary
 
-- The original destination and remaining movement plan are retained.
-- The train can continue at a safe, achievable speed.
-- The original scheduled arrival time is not silently overwritten.
-- Any timing warning or delay information remains accurate.
-- Intermediate station stops and dwell requirements are preserved.
-- An expired arrival time does not permanently prevent movement.
+Explain how the combined territory overview works and how it integrates with the existing CTC UI.
 
-### Scenario I: Train Model Failure Recovery
+### Architecture
 
-Investigate and test the following onboard failures individually:
+Explain:
 
-- Train engine failure.
-- Train signal pickup failure.
-- Train brake failure.
+- How the combined geometry is computed.
+- How the shared yard is rendered.
+- How live block information is obtained.
+- How operational selection is kept independent of map display mode.
+- How read-only interaction is enforced.
+- How existing single-line map behavior is preserved.
 
-Verify appropriate restrictive behavior while each failure is active.
+### Files Changed
 
-After clearing the failure, verify recovery according to the existing safety requirements and intended operator reset procedures.
+List every added and modified file with a brief explanation of its purpose.
 
-Unlike ordinary track obstructions, onboard failures may legitimately require a driver or engineer acknowledgement before movement resumes.
-
-Do not bypass those requirements merely to make recovery automatic.
-
-### Scenario J: Recovery at Different Simulation Speeds
-
-Repeat representative integrated recovery scenarios at:
-
-- 1x simulation speed.
-- 5x simulation speed.
-- 10x simulation speed.
-
-Verify that variable simulation speed does not cause:
-
-- Phantom occupancy transitions.
-- Missed failure notifications.
-- Stale authority being incorrectly accepted.
-- Incorrect emergency braking behavior.
-- Missed station stops.
-- Duplicate movement requests.
-- Permanent loss of train tracking.
-- Failure to resume movement after repair.
-
-## 5. Implement Missing Recovery Behavior
-
-After establishing the baseline and running the new tests, implement targeted fixes for confirmed deficiencies.
-
-Avoid unnecessarily rewriting functionality that already works.
-
-### CTC Automatic Movement Reassessment
-
-Investigate whether the current fixed movement authority endpoint prevents a train from continuing after an obstruction is removed.
-
-If confirmed, implement a safe mechanism allowing the CTC to reassess an active movement plan when relevant track conditions improve.
-
-Potential reevaluation triggers include:
-
-- A previously occupied block becoming clear.
-- A maintenance closure being removed.
-- Fresh feedback replacing stale or unknown occupancy.
-- Train tracking confidence recovering.
-- A previously withheld or restricted movement becoming eligible for reconsideration.
-
-The CTC should use the train's supported current location, remaining active route, existing destination, schedule, confirmed block status, and applicable operating constraints.
-
-The CTC may propose additional movement authority, but the Track Controller must remain the final authority on whether movement is permitted.
-
-Preserve existing authority segmentation, successor preparation, handoff, and reservation behavior.
-
-Do not introduce a false zero-authority gap when updating a healthy movement request.
-
-Do not extend authority simply because a block reports clear if other relevant safety conditions are not satisfied.
-
-### Movement Request Recovery
-
-Investigate whether previously rejected, retired, or withdrawn movement requests prevent a train from resuming operation.
-
-Where appropriate, implement safe request recovery that:
-
-- Distinguishes temporary restrictions from permanent request validation failures.
-- Uses a fresh request ID when required.
-- Correctly handles predecessor and successor relationships.
-- Cleans up obsolete requests and reservations.
-- Prevents duplicate requests and conflicting grants.
-- Avoids continuously resending requests that cannot become valid.
-- Reassesses requests when relevant state changes rather than flooding the communication pipeline.
-
-### Train Controller Recovery
-
-Verify that the Train Controller appropriately responds when valid authority and speed commands are restored.
-
-Preserve the distinction between:
-
-- Authority-related protective braking.
-- Driver-activated emergency braking.
-- Passenger-activated emergency braking.
-- Onboard equipment failures.
-- Hardware communication failures.
-
-Do not automatically release manually latched emergency brakes or safety-critical failure states that legitimately require an operator reset.
-
-### Schedule Recovery
-
-If a train is delayed beyond its planned arrival time, ensure that it can still complete its existing movement plan safely.
-
-Do not discard remaining stops, bypass dwell times, or command speeds above applicable limits in an attempt to catch up to the schedule.
-
-Use the existing timing warning infrastructure where possible.
-
-## 6. Architectural and Safety Constraints
-
-The following constraints are mandatory:
-
-- Preserve the existing fixed-block architecture.
-- Do not implement Moving Block Overlay functionality.
-- Do not introduce direct Train Model position or identity messages to the CTC.
-- Preserve occupancy-based train location inference.
-- Preserve the recently implemented tracking confidence algorithm.
-- Treat stale, unknown, ambiguous, and unsafe track conditions conservatively.
-- Keep the Track Controller responsible for final movement authorization.
-- Preserve switch protection zones, approach locking, and PLC interlocking.
-- Do not weaken safety checks to resolve operational deadlocks.
-- Do not allow multiple trains to receive conflicting authority.
-- Do not automatically clear a real failure or simulate a repair in production code.
-- Do not bypass required emergency brake resets.
-- Preserve communication boundaries between modules.
-- Preserve shared simulation clock and system reset behavior.
-- Preserve both manual and automatic CTC operating modes.
-- Avoid unrelated UI redesigns or broad refactoring.
-
-Because this is a multi-developer repository, minimize unnecessary changes to other teammates' modules.
-
-If a confirmed recovery problem originates in another module, implement only the targeted change required to resolve it and clearly document why it was necessary.
-
-## 7. Regression Testing
-
-After implementing the necessary changes, rebuild the solution and rerun the complete relevant test suites.
-
-Specifically verify that the changes do not regress:
-
-- Manual train dispatch.
-- Automatic scheduled dispatch.
-- Green, Red, and Blue Line routing.
-- Normal yard-to-station movement.
-- Intermediate station stops and dwell times.
-- Movement authority continuity across block boundaries.
-- Automatic switch alignment.
-- Cross-wayside authority handoffs.
-- Maintenance closure and reopening.
-- Multiple-train spacing.
-- Train tracking confidence and ambiguity handling.
-- Failure-related occupancy inference.
-- Ticket sales and passenger exchanges.
-- Shared simulation clock.
-- Pause and resume functionality.
-- Coordinated system reset.
-- Redispatching trains after a system reset.
-
-Investigate any new failures rather than modifying tests to conceal them.
-
-## 8. WP3 Manual Demonstration Procedure
-
-Create a concise Markdown document at:
-
-`docs/integration/FAILURE_RECOVERY_DEMO.md`
-
-The document should explain exactly how to demonstrate failure recovery using the production application.
-
-Include:
-
-- Required modules and startup order.
-- Required wayside deployment and PLC configuration.
-- Any required Train Controller gain settings.
-- Recommended track line and route.
-- Recommended sample schedule or manual dispatch configuration.
-- Where to introduce each failure.
-- When to introduce the failure relative to train movement.
-- Expected behavior in each subsystem.
-- How to clear the failure.
-- Any legitimate operator reset or acknowledgement requirements.
-- How to confirm that movement authority is restored.
-- How to confirm that the train physically resumes movement.
-- How to verify that the original destination is eventually reached.
-- Known limitations or unsupported scenarios.
-
-Where useful, provide a dedicated sample schedule CSV that is compatible with the existing CTC schedule importer and suitable for demonstrating failure recovery.
-
-The demonstration must not depend on manually editing internal state, injecting artificial movement, or restarting the entire application.
-
-## 9. Final Report
-
-After completing the investigation, implementation, and testing, provide a detailed report containing:
-
-### A. Original Behavior
-
-Explain which recovery scenarios worked before modifications and which did not.
-
-### B. Root Causes
-
-Explain the actual root cause of every confirmed failure, identifying the responsible module, class, and relevant method.
-
-Distinguish confirmed findings from hypotheses.
-
-### C. Changes Made
-
-List every modified production file and explain why it was changed.
-
-### D. Failure-Recovery Results
-
-Provide a table containing:
-
-- Failure scenario.
-- Original behavior.
-- Root cause, if applicable.
-- Changes made.
-- Final behavior.
-- Test result.
-- Whether operator intervention is legitimately required.
-
-### E. Automated Test Results
+### Testing Results
 
 Report:
 
 - Build results.
-- Unit tests executed, passed, failed, and skipped.
-- Integration tests executed, passed, failed, and skipped.
-- Newly added tests.
-- Preexisting failures.
-- Remaining failures or tests that could not be executed.
+- Existing tests executed.
+- New tests added.
+- Tests passed, failed, and skipped.
+- Any preexisting failures.
+- Manual verification performed.
+- Verification that still needs to be performed.
 
-Do not claim a test passed unless it was actually executed successfully.
+### Limitations
 
-### F. Remaining Limitations
+Clearly identify any known visual, performance, or functionality limitations.
 
-Identify any recovery scenarios that remain unsupported, partially supported, or require manual verification.
-
-### G. WP3 Readiness
-
-Explain how these improvements relate to the final presentation rubric, particularly:
-
-- 2.1 — Safe speed and authority.
-- 2.5 — Monitor train occupancy.
-- 2.6 — Loading and running schedules.
-- 3.9 — Track failure modes.
-- 4.6 — Use speed and authority from track circuits.
-- 4.10 — Safety-critical architecture.
-- 5.95 — Train failure modes.
-- 6.9 — Safety-critical architecture.
+Include screenshots of the individual-line and combined territory views if the application can be launched and captured in the available environment.
 
 ## Definition of Done
 
-The primary task is complete when automated integration tests demonstrate that a physically moving train can encounter a recoverable track failure, respond safely, receive valid authority after the failure is cleared, physically resume movement, and complete its original route without requiring redispatch, manual route editing, or a system reset.
+The task is complete when:
 
-All existing safety mechanisms must remain intact.
+- The CTC provides an independent Selected Line / Red + Green Overview display mode.
+- Both Red and Green Lines are displayed simultaneously in a single cohesive schematic.
+- One shared visual yard is displayed.
+- Live occupancy, maintenance, and available equipment information update for both lines.
+- The combined map is read-only with respect to operational selection and commands.
+- Zooming, scrolling, fitting, and hover inspection remain supported.
+- Changing the selected operating line does not disrupt the combined map.
+- All other CTC panels retain their existing selected-line behavior.
+- Existing individual-line map functionality is preserved.
+- No operational cross-line routing or yard connection is introduced.
+- The Track Controller's existing map is unaffected.
+- The solution builds successfully and relevant regression tests pass, with any outstanding failures documented accurately.
 
-Begin by inspecting the current repository and establishing the testing baseline. Then create the new tests, implement only the necessary fixes, perform regression testing, and produce the requested documentation and final report.
+Begin by inspecting the existing implementation and establishing a testing baseline. Then implement the feature, add tests, verify the result, and update the documentation.
 
-Do not stop after providing an implementation plan. Carry out the investigation, testing, and necessary implementation.
+Do not stop after producing an implementation plan. Carry out the actual implementation.
