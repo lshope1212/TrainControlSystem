@@ -82,6 +82,9 @@ public sealed class TrackDataInputViewModel : TrainModelInputViewModelBase
             DistanceToStopMeters = beaconDistFt / 3.28083989501312,
             Side = side,
             Announcement = BeaconAnnouncement,
+            // The Test UI simulates a beacon for a station the train is instructed to stop at.
+            IsServiceStop = !string.IsNullOrWhiteSpace(BeaconStation),
+            DwellSeconds = 30,
         };
 
         try

@@ -92,6 +92,7 @@ public sealed class MovementRequestCoordinator
         await _gate.WaitAsync(cancellationToken);
         try
         {
+            await CancelRetiredAsync(state, cancellationToken);
             foreach (var train in state.DispatchedTrains.ToList())
             {
                 // A system reset cancels the pass: no train of the previous run is sent after it.
@@ -132,6 +133,49 @@ public sealed class MovementRequestCoordinator
         finally
         {
             _gate.Release();
+        }
+    }
+
+    /// <summary>
+    /// A train retired: every request it holds (active, prepared successor, pending clean-ups) is handed to
+    /// <see cref="CtcSystemState.RetiredTrainCancellations"/>, cancelled at the Track Controller on the next pass
+    /// and retried until delivered, so no authority or reservation of the retired train is renewed or left behind.
+    /// The train itself no longer holds any request.
+    /// </summary>
+    public static void HandOverRetiredRequests(CtcSystemState state, DispatchedTrainState train)
+    {
+        ArgumentNullException.ThrowIfNull(state);
+        ArgumentNullException.ThrowIfNull(train);
+
+        foreach (var request in new[] { train.MovementRequest, train.StagedMovementRequest }.OfType<MovementRequestState>().Concat(train.UncancelledRequests))
+        {
+            if (request.HasBeenAttempted && !state.RetiredTrainCancellations.Any(pending => pending.RequestId == request.RequestId))
+            {
+                state.RetiredTrainCancellations.Add(request);
+            }
+        }
+
+        train.MovementRequest = null;
+        train.StagedMovementRequest = null;
+        train.UncancelledRequests.Clear();
+    }
+
+    /// <summary>Cancels retired trains' requests; a failed send stays queued for the next pass (never thrown).</summary>
+    private async Task CancelRetiredAsync(CtcSystemState state, CancellationToken cancellationToken)
+    {
+        foreach (var retired in state.RetiredTrainCancellations.ToList())
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            try
+            {
+                await _sender.SendAsync(retired.Plan.ToCancellation(retired.RequestId), cancellationToken);
+                state.RetiredTrainCancellations.Remove(retired);
+            }
+            catch (Exception ex) when (ex is not OperationCanceledException)
+            {
+                // The Track Controller's watchdog withdraws an unrenewed request anyway; retry on the next pass.
+                return;
+            }
         }
     }
 

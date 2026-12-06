@@ -142,6 +142,14 @@ public static class MovementPlanner
         for (int i = 0; i < train.Stops.Count; i++)
         {
             var stop = train.Stops[i];
+
+            // A generated yard return has no dispatcher deadline: its speed is set when it is planned, and its
+            // estimated arrival never produces a lateness warning.
+            if (stop.IsYardReturn)
+            {
+                continue;
+            }
+
             SpeedSuggestion speed;
             try
             {
@@ -218,11 +226,33 @@ public static class MovementPlanner
         {
             train.ActualArrivalTime = systemTime;
             train.IsLegSuggestionPending = false;
-            train.Phase = PhaseAtStop(train, systemTime);
+
+            // The yard exit of a yard return is not a stop: the train continues into the yard, and the Track Model
+            // confirms its retirement once it has left the main line.
+            train.Phase = stop.IsYardReturn ? TrainMovementPhase.RetirementPending : PhaseAtStop(train, systemTime);
             changed = true;
         }
 
         return changed;
+    }
+
+    /// <summary>
+    /// The stop of a generated yard return: the yard exit at <paramref name="routeIndex"/>, no dwell, and an estimated
+    /// arrival (now plus the travel time at <paramref name="speedMetersPerSecond"/>) that is never a dispatcher deadline.
+    /// </summary>
+    public static MovementPlanStop CreateYardReturnStop(string exitBlockId, int routeIndex, double distanceToExitEntryMeters, double speedMetersPerSecond, TimeSpan systemTime)
+    {
+        double seconds = speedMetersPerSecond > 0 && double.IsFinite(distanceToExitEntryMeters) ? distanceToExitEntryMeters / speedMetersPerSecond : 0;
+        return new MovementPlanStop
+        {
+            BlockId = exitBlockId,
+            ArrivalTime = systemTime + TimeSpan.FromSeconds(Math.Ceiling(Math.Max(0, seconds))),
+            DwellTime = TimeSpan.Zero,
+            RouteIndex = routeIndex,
+            PlannedSpeedMetersPerSecond = speedMetersPerSecond,
+            IsYardReturn = true,
+            IsArrivalEstimated = true,
+        };
     }
 
     /// <summary>

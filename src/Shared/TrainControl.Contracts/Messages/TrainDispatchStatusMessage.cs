@@ -48,4 +48,11 @@ public sealed class TrainDispatchStatusMessage
 
     /// <summary>Wall-clock time (UTC) the stage was decided.</summary>
     public DateTimeOffset ReportedAtUtc { get; set; }
+
+    /// <summary>
+    /// For <see cref="TrainDispatchStage.EnteringYard"/> and a yard <see cref="TrainDispatchStage.Retired"/>: the yard
+    /// exit block where the train left the main line. Empty for every other report (a retirement without it was not
+    /// a yard return).
+    /// </summary>
+    public string YardBlockId { get; set; } = string.Empty;
 }

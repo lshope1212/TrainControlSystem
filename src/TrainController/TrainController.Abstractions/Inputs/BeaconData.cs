@@ -28,5 +28,19 @@ public sealed record BeaconData
 
     public PlatformSide PlatformSide { get; init; } = PlatformSide.None;
 
+    /// <summary>
+    /// True only when this train is explicitly instructed to make a passenger-service stop at
+    /// <see cref="NextStationName"/>. A beacon without it announces a station the train passes through:
+    /// the controller never infers a stop from a beacon alone (no station braking, dwell or doors).
+    /// Unlike the distance, it is live on every tick (the plan may change after the beacon was read).
+    /// </summary>
+    public bool IsServiceStop { get; init; }
+
+    /// <summary>
+    /// Instructed dwell for the service stop, in seconds; null uses <c>ControllerPolicy.StationDwellTimeSeconds</c>.
+    /// 0 stops the train without an added wait.
+    /// </summary>
+    public double? DwellSeconds { get; init; }
+
     public static BeaconData None { get; } = new BeaconData();
 }

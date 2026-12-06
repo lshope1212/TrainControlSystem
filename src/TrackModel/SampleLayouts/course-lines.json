@@ -647,7 +647,8 @@
       ],
       "normalNextBlockId": "",
       "reverseNextBlockId": "",
-      "isYardEntry": true
+      "isYardEntry": true,
+      "isYardExit": true
     },
     {
       "id": "RED-10",
@@ -4003,7 +4004,8 @@
         "GREEN-58"
       ],
       "normalNextBlockId": "",
-      "reverseNextBlockId": ""
+      "reverseNextBlockId": "",
+      "isYardExit": true
     },
     {
       "id": "GREEN-58",

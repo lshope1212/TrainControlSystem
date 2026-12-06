@@ -1161,12 +1161,66 @@ pickup (`TrackCircuitReceiverTests`) and the Train Controller adapter
 (`AuthorityContinuityAdapterTests`), as well as the XLSX importer reproducing the bundled layout from vF5-format worksheets,
 batch command application, and multi-line deployment validation and routing.
 
+## Explicit station stops and automatic yard retirement
+
+**Root cause of stops at every station.** CTC already made only the dispatcher's timed blocks into stops, but
+nothing told the other modules: the Track Model derived a beacon for every station ahead of a train, and both
+Train Controllers (software and Pi) braked, dwelt (30 s policy default), opened the doors and announced arrival
+at every valid beacon. The Train Model also exchanged passengers wherever it stopped past a beacon.
+
+**Explicit stop intent, end to end.**
+
+| Hop | What carries it |
+| --- | --- |
+| CTC → Track Controller → Track Model | `ServiceStops` (`ServiceStopInstruction`: route index, block, dwell s) on `TrainDispatchRequestMessage` and `TrainRouteUpdateMessage`; the Track Controller relays it unchanged. A route update replaces every instruction ahead of the train. |
+| Track Model → Train Model | `BeaconMessage.IsServiceStop` / `DwellSeconds`: true only when the announced station VISIT (by route index, so a block visited twice stops only on the designated visit) is a registered stop for THAT train. Yard returns, untracked trains and off-route trains pass every station. |
+| Train Model → Train Controller | `TrainModelStatusMessage.BeaconServiceStop` / `BeaconDwellSeconds`. Automatic passenger exchange is armed only for a service stop. |
+| Train Controller | Station braking, dwell (the instructed dwell, counted from the actual stop; 0 = stop without a wait), doors and "Arrived at" only for a service stop; a pass-through station is announced as "This train does not stop here". The flag is live: a withdrawn stop ends station braking or the dwell. Authority, speed limits and every safety rule still apply, so a train can still stop at any station for safety (no doors, no exchange). |
+
+**Yard exits.** `IsYardExit` (Track Model layout → `TrackBlockDefinition.IsYardExit` → CTC) marks where a train may
+leave the main line INTO the yard: GREEN-57 (workbook "SWITCH TO YARD (57-yard)") and RED-9 (its TO/FROM YARD row;
+either approach is accepted because the workbook data is contradictory). These are distinct from the yard entries
+(GREEN-63, RED-9, Blue 1). The yard boundary is the exit block's far end in the direction of travel.
+
+**Yard return (CTC).** When the final dwell ends (`Completed`), the next time update plans the return with
+`YardReturnPlanner`: the train's own line's yard exits, the legal route from its supported current block and
+direction (`RoutePlanner.FindShortestRoute`, shortest by track distance, avoiding closed blocks when possible), a
+movement request at the permitted speed (no deadline; the arrival shown is an estimate and never produces a lateness
+warning) and a route update with `RetireAtRouteEnd = true` and no service stops. Statuses: *Returning to Yard*,
+*Retirement Pending* (in the exit block), *Retirement Pending (entering yard)*, *Awaiting Yard Route* (no exit on
+the line, no legal route, tracking uncertain/lost, or the Track Model refused the route; held with no movement
+request, retried automatically). A new destination entered in the Active Movement Plan cancels the yard return and
+puts the train back in service; it returns again after that destination. A refused new route restores the yard return.
+
+**Retirement (Track Model).** In its exit block a retiring train receives the yard lead (its length + 25 m) on top
+of the wayside authority, only when the Track Controller's code covers the whole block. When its front passes the
+boundary the Track Model reports `TrainDispatchStage.EnteringYard` (retirement committed; route updates refused, and
+CTC refuses plan edits). When its rear has cleared the main line it clears the footprint, reports `Retired` with
+`YardBlockId`, and deactivates the train in the Train Model, which tells the Train Controller. CTC removes the train
+only on that report (matched by dispatch request ID, so late or reused-ID reports are ignored), cancels its
+movement requests at the Track Controller and records "Train 001 completed service and retired to the Green Line
+yard". A completed scheduled trip is never queued again.
+
+**Sample schedules.** `src/CTC/CTC.Wpf/SampleData/GreenScenarioA_SingleDestination.csv` (K63 → Inglewood 48 only)
+and `GreenScenarioB_MultipleDestinations.csv` (Glenbury 65 default dwell, Poplar 88 20 s, Central 141 0 s).
+
+**WP3 demonstration (odd train IDs without the Pi).**
+
+1. Import Scenario A and run, or Manual Dispatch Train 001 K63 → GREEN-73. It passes Glenbury (no stop, doors
+   closed, "does not stop here"), stops at Dormont and dwells 45 s.
+2. Status becomes *Returning to Yard*, destination `GREEN-57 (yard, auto)`, arrival `~hh:mm:ss (est.)`. It passes
+   Overbrook, enters the yard and leaves the Dispatched Trains list with the retirement message.
+3. Override: while it is returning, select it and apply a new destination (e.g. `GREEN-65`): it resumes service,
+   dwells there, then returns to the yard again.
+4. Simultaneous: Manual Dispatch Train 003 on Red (C9 → `RED-7`) while Train 001 runs; each retires into its own
+   line's yard (RED-9 / GREEN-57) without affecting the other.
+
 ## Outstanding work and limitations
 
 | Owner | Item |
 | --- | --- |
 | Track Model | **Restart recovery.** A restarted Track Model forgets tracked trains while the Train Model keeps simulating them (their telemetry is then rejected as unplaced). Recovery is manual: retire the train and dispatch it again. |
-| Track Model / CTC | **End of service.** Nothing retires a train automatically when its plan completes; it stays occupying its last block (the harness `-Remove` or a layout reload retires it). |
+| Track Model / CTC | **End of service: resolved.** After its final destination and dwell a train returns to its line's nearest yard exit and is retired by the Track Model once it has cleared the main line (see [Explicit station stops and automatic yard retirement](#explicit-station-stops-and-automatic-yard-retirement)). Blue has no yard exit, so Blue trains wait at their last destination ("Awaiting Yard Route"). |
 | Track Model | **Yard.** The rear of a just-dispatched train is "in the yard" (outside the modelled route), so for its first 32.2 m only the start block is occupied. Yard blocks are not modelled. |
 | Track Model | **Direction of travel** is not checked at dispatch (the Track Controller enforces it for authority): a route against the arrows is placed, then gets no authority. |
 | Train Model | `PassengerExchangeMessage` now goes to the Track Model once per exchange, which logs it; station counts still change only through `TrackModelTrainUpdateMessage` exchanges. |

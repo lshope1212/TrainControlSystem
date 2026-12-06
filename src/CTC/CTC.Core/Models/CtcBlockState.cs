@@ -42,6 +42,13 @@ public class CtcBlockState
     public bool IsYardEntry { get; set; }
 
     /// <summary>
+    /// The Track Model's layout marks this block as a yard exit: a train may leave the main line INTO the yard
+    /// from here, so it is a destination for an automatic return to the yard (see <see cref="Scheduling.YardExits"/>).
+    /// Not the same as <see cref="IsYardEntry"/>.
+    /// </summary>
+    public bool IsYardExit { get; set; }
+
+    /// <summary>
     /// "Forward" (toward increasing block numbers), "Reverse" (decreasing) or "Bidirectional", as the
     /// Track Model's layout gives it. CTC's route planner never routes a train against it (see
     /// <see cref="Routing.LineTopology"/>).

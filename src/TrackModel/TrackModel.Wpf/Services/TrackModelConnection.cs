@@ -571,8 +571,12 @@ public sealed class TrackModelConnection
                 ReportStatus(e.DispatchRequestId, string.Empty, e.TrainId, e.LineId, e.StartBlockId, TrainDispatchStage.TrackingFault, e.Detail);
                 break;
             case TrainTrackingEventKind.Retired:
-                ReportStatus(e.DispatchRequestId, string.Empty, e.TrainId, e.LineId, e.StartBlockId, TrainDispatchStage.Retired, e.Detail);
+                // A yard return names the yard exit, so CTC can tell a completed yard return from any other removal.
+                ReportStatus(e.DispatchRequestId, string.Empty, e.TrainId, e.LineId, e.StartBlockId, TrainDispatchStage.Retired, e.Detail, yardBlockId: e.YardBlockId);
                 Deactivate(e);
+                break;
+            case TrainTrackingEventKind.EnteringYard:
+                ReportStatus(e.DispatchRequestId, string.Empty, e.TrainId, e.LineId, e.StartBlockId, TrainDispatchStage.EnteringYard, e.Detail, yardBlockId: e.YardBlockId);
                 break;
             case TrainTrackingEventKind.PlacementWithdrawn:
                 ReportStatus(e.DispatchRequestId, nameof(TrainDispatchRequestMessage), e.TrainId, e.LineId, e.StartBlockId, TrainDispatchStage.Rejected,
@@ -604,7 +608,7 @@ public sealed class TrackModelConnection
         Log($"Train {e.TrainId}:{entered}{cleared}{(e.HeadBlockId.Length > 0 ? $" (front in {e.HeadBlockId})" : string.Empty)}.");
     }
 
-    private void ReportStatus(string requestId, string requestType, string trainId, string lineId, string startBlockId, TrainDispatchStage stage, string detail, bool isRetryable = false) =>
+    private void ReportStatus(string requestId, string requestType, string trainId, string lineId, string startBlockId, TrainDispatchStage stage, string detail, bool isRetryable = false, string yardBlockId = "") =>
         EnqueueController([new TrainDispatchStatusMessage
         {
             RequestId = requestId,
@@ -617,6 +621,7 @@ public sealed class TrackModelConnection
             Detail = detail,
             ReportedBy = ReportedBy,
             ReportedAtUtc = DateTimeOffset.UtcNow,
+            YardBlockId = yardBlockId,
         }], coalescible: false);
 
     private async Task ForwardTestUiResultsAsync(CancellationToken token)

@@ -45,4 +45,12 @@ public class TrackBlockDefinition
     /// with no yard entries, and CTC then refuses to schedule on it.
     /// </summary>
     public bool IsYardEntry { get; set; }
+
+    /// <summary>
+    /// True when a train may leave the main line INTO the yard from this block: the block's far end, in the
+    /// train's direction of travel, is a legal yard retirement boundary. Not the same as <see cref="IsYardEntry"/>
+    /// (where trains come OUT of the yard). Set only from explicit layout data; a line with none has no automatic
+    /// yard return, and its trains wait at their last destination with an explanation.
+    /// </summary>
+    public bool IsYardExit { get; set; }
 }

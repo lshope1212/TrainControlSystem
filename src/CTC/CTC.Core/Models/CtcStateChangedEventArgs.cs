@@ -154,6 +154,13 @@ public enum CtcStateChangeKind
     /// <see cref="CtcStateChangedEventArgs.Message"/> describes it.
     /// </summary>
     SystemResetStatus,
+
+    /// <summary>
+    /// A train completed its yard return: the Track Model confirmed it left the main line into the yard and retired
+    /// it. CTC removed it from the dispatched trains (its requests are cancelled at the Track Controller); the message
+    /// is the dispatcher-readable event, e.g. "Train 001 completed service and retired to the Green Line yard."
+    /// </summary>
+    TrainRetired,
 }
 
 /// <summary>

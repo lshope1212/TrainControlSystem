@@ -80,17 +80,31 @@ public class DispatchedTrainViewModel : ViewModelBase
     /// Whether the dispatcher may change the movement plan now. A re-plan routes from the current block, so it is
     /// refused while CTC cannot support that block (uncertain or lost tracking of a train on the track).
     /// </summary>
-    public bool IsPlanEditable => !_train.CurrentBlockOccupancyObserved || _train.LocationTracking.SupportsMovementPlanning;
+    public bool IsPlanEditable => !_train.RetirementCommitted
+        && (!_train.CurrentBlockOccupancyObserved || _train.LocationTracking.SupportsMovementPlanning);
 
     /// <summary>Why <see cref="IsPlanEditable"/> is false; empty when the plan may be edited.</summary>
     public string PlanEditBlockedReason => IsPlanEditable
         ? string.Empty
+        : _train.RetirementCommitted
+            ? $"Plan editing is unavailable: {TrainDisplayName} is entering the yard at {_train.YardExitBlockId} and its retirement is committed."
         : _train.LocationTracking.State == TrainTrackingState.Lost
             ? $"Plan editing is unavailable: tracking of {TrainDisplayName} is lost, so {_train.CurrentBlockId} is only its last known block and no safe route can be planned from it."
             : $"Plan editing is unavailable: {TrainDisplayName}'s location is uncertain, so CTC cannot safely re-route it from {_train.CurrentBlockId} until tracking recovers.";
 
     /// <summary>Block the latest suggestion is planned to reach.</summary>
     public string TargetBlockId => _train.TargetBlockId;
+
+    /// <summary>The destination as the grid shows it: a generated yard return is marked as such.</summary>
+    public string DestinationDisplay => _train.CurrentStop is { IsYardReturn: true } stop ? $"{stop.BlockId} (yard, auto)" : _train.TargetBlockId;
+
+    /// <summary>The arrival as the grid shows it: an estimate (a yard return has no scheduled time) is marked "est.".</summary>
+    public string ArrivalDisplay => _train.CurrentStop is { IsArrivalEstimated: true } stop
+        ? $@"~{stop.ArrivalTime:hh\:mm\:ss} (est.)"
+        : TargetArrivalTimeDisplay;
+
+    /// <summary>The train is on (or committed to) its automatic return to the yard.</summary>
+    public bool IsReturningToYard => _train.Purpose == TrainMovementPurpose.ReturnToYard;
 
     /// <summary>When the train is planned to enter <see cref="TargetBlockId"/>.</summary>
     public TimeSpan TargetArrivalTime => _train.TargetArrivalTime;
@@ -104,7 +118,10 @@ public class DispatchedTrainViewModel : ViewModelBase
     /// <summary>Where the train is relative to its current stop, e.g. "Dwelling until 12:01:45".</summary>
     public string MovementStatus => _train.Phase == TrainMovementPhase.Dwelling && _train.ReadyToDepartTime is { } ready
         ? $@"Dwelling until {ready:hh\:mm\:ss}"
-        : DescribePhase(_train.Phase);
+        : DescribeStatus(_train);
+
+    /// <summary>Why the train is awaiting a yard route; empty otherwise (shown as the status tooltip).</summary>
+    public string YardReturnWaitReason => _train.YardReturnWaitReason;
 
     /// <summary>
     /// Whether the released train has been seen on the track, and how far its physical dispatch got.
@@ -196,6 +213,16 @@ public class DispatchedTrainViewModel : ViewModelBase
         TrainMovementPhase.Arrived => "Arrived (ready to proceed)",
         TrainMovementPhase.Dwelling => "Dwelling",
         TrainMovementPhase.Completed => "Completed",
+        TrainMovementPhase.RetirementPending => "Retirement Pending",
         _ => phase.ToString(),
+    };
+
+    /// <summary>The dispatcher-facing status, including the yard-return lifecycle.</summary>
+    internal static string DescribeStatus(DispatchedTrainState train) => train.Phase switch
+    {
+        TrainMovementPhase.EnRoute when train.Purpose == TrainMovementPurpose.ReturnToYard => "Returning to Yard",
+        TrainMovementPhase.Completed when train.YardReturnWaitReason.Length > 0 => "Awaiting Yard Route",
+        TrainMovementPhase.RetirementPending when train.RetirementCommitted => "Retirement Pending (entering yard)",
+        _ => DescribePhase(train.Phase),
     };
 }

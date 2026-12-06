@@ -42,4 +42,10 @@ public sealed class TrainDispatchRequestMessage
 
     /// <summary>Ordered blocks the train is planned to traverse, starting with <see cref="StartBlockId"/>.</summary>
     public List<string> RouteBlockIds { get; set; } = [];
+
+    /// <summary>
+    /// The visits of <see cref="RouteBlockIds"/> that are explicit passenger-service stops (by route index).
+    /// Every other station on the route is passed through. Empty: the train makes no service stop.
+    /// </summary>
+    public List<ServiceStopInstruction> ServiceStops { get; set; } = [];
 }

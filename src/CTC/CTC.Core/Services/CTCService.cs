@@ -77,6 +77,9 @@ public class CTCService : ICTCService
     /// <summary>How long a reset waits for operations begun before it to stop.</summary>
     public static readonly TimeSpan ResetDrainTimeout = TimeSpan.FromSeconds(5);
 
+    /// <summary>Wall time before a yard return the Track Model refused is planned (and sent) again.</summary>
+    public static readonly TimeSpan YardReturnRetryDelay = TimeSpan.FromSeconds(10);
+
     public CTCService(IMessageSender messageSender)
         : this(messageSender, null)
     {
@@ -133,6 +136,11 @@ public class CTCService : ICTCService
         State.DispatchedTrains.Clear();
         State.DispatchQueue.Clear();
         State.ScheduledTrains.Clear();
+
+        // Pending yard returns and retirements went with the trains; the Track Controller restarts with no
+        // request, so retired trains' outstanding cancellations are moot, and the retirement history starts over.
+        State.RetiredTrainCancellations.Clear();
+        State.RetiredTrains.Clear();
         State.OperatingMode = CtcOperatingMode.Automatic;
 
         // Tracking history lives on the trains (gone now); the clock epoch changes so no elapsed time spans the reset.
@@ -601,6 +609,130 @@ public class CTCService : ICTCService
             // Corroboration only: a refusal withdraws a placement CTC attributed, a confirmed placement resolves an
             // unattributed start-block occupancy. The lifecycle never tracks the train beyond its start block.
             RaiseTrackingEvents(TrainLocationTracker.ApplyDispatchStage(State, train, _clock.GetUtcNow()));
+
+            switch (message.Stage)
+            {
+                case TrainDispatchStage.EnteringYard:
+                    CommitRetirement(train, message);
+                    break;
+
+                // Only the Track Model's confirmation that the train physically left the main line at a yard exit
+                // retires it here; CTC's own inference (a completed plan, zero authority, cleared blocks) never does.
+                case TrainDispatchStage.Retired when !string.IsNullOrEmpty(message.YardBlockId):
+                    RetireIntoYard(train, message);
+                    break;
+
+                case TrainDispatchStage.Rejected when !message.IsRetryable && train.RouteUpdate?.RequestId == message.RequestId:
+                    HandleRefusedRouteUpdate(train, train.RouteUpdate, message);
+                    break;
+            }
+        }
+    }
+
+    /// <summary>
+    /// The Track Model reports the train passing its yard boundary: its retirement is committed. From now on no
+    /// dispatcher re-plan is accepted (the Track Model refuses route updates too), and a re-plan that crossed this
+    /// report loses: the train's plan becomes its yard exit again, so it never requests authority beyond it.
+    /// </summary>
+    private void CommitRetirement(DispatchedTrainState train, TrainDispatchStatusMessage message)
+    {
+        string yardBlock = string.IsNullOrEmpty(message.YardBlockId) ? train.YardExitBlockId : message.YardBlockId;
+        train.RetirementCommitted = true;
+        train.Purpose = TrainMovementPurpose.ReturnToYard;
+        train.YardExitBlockId = yardBlock;
+        train.RestoreYardReturn = false;
+        if (train.RouteUpdate is { Plan.RetireAtRouteEnd: false, IsSettled: false })
+        {
+            train.RouteUpdate = null; // a re-plan still in flight can no longer apply
+        }
+
+        int yardIndex = -1;
+        for (int i = Math.Max(0, train.ActiveRouteIndex); i < train.ActiveRouteBlockIds.Count; i++)
+        {
+            if (train.ActiveRouteBlockIds[i] == yardBlock)
+            {
+                yardIndex = i;
+                break;
+            }
+        }
+
+        if (yardIndex >= 0 && !(train.CurrentStop is { IsYardReturn: true } current && current.RouteIndex == yardIndex))
+        {
+            while (train.ActiveRouteBlockIds.Count > yardIndex + 1)
+            {
+                train.ActiveRouteBlockIds.RemoveAt(train.ActiveRouteBlockIds.Count - 1);
+            }
+
+            train.AuthorityLimitRouteIndex = Math.Min(train.AuthorityLimitRouteIndex, yardIndex);
+            train.MovementEndRouteIndex = Math.Min(train.MovementEndRouteIndex, yardIndex);
+            train.Stops.Clear();
+            train.Stops.Add(MovementPlanner.CreateYardReturnStop(yardBlock, yardIndex, 0, train.SuggestedSpeedMetersPerSecond, State.SystemTime));
+        }
+
+        train.Phase = TrainMovementPhase.RetirementPending;
+        train.ActualArrivalTime ??= State.SystemTime;
+        string yard = State.FindLine(train.LineId) is { } line ? YardExits.YardName(line) : "yard";
+        OnStateChanged(
+            CtcStateChangeKind.TrainMovementPhaseChanged,
+            yardBlock,
+            train.TrainId,
+            $"{TrainIds.DisplayName(train.TrainId)} is entering the {yard} at {yardBlock}: its retirement is committed. The Track Model retires it once it has cleared the main line.");
+    }
+
+    /// <summary>
+    /// The Track Model confirmed the train left the main line into the yard and retired it: CTC removes it from the
+    /// dispatched trains, with its Active Movement Plan, tracking and requests (which are cancelled at the Track
+    /// Controller, so its authority is no longer renewed), and records the completed service.
+    /// </summary>
+    private void RetireIntoYard(DispatchedTrainState train, TrainDispatchStatusMessage message)
+    {
+        string name = TrainIds.DisplayName(train.TrainId);
+        string yard = State.FindLine(train.LineId) is { } line ? YardExits.YardName(line) : "yard";
+        string summary = $"{name} completed service and retired to the {yard} (it left the main line at {message.YardBlockId}).";
+
+        MovementRequestCoordinator.HandOverRetiredRequests(State, train);
+        State.DispatchedTrains.Remove(train);
+        State.RetiredTrains.Add(new RetiredTrainRecord(train.TrainId, train.LineId, message.YardBlockId, train.DispatchRequest?.RequestId ?? string.Empty, State.SystemTime, summary));
+        OnStateChanged(CtcStateChangeKind.TrainRetired, message.YardBlockId, train.TrainId, summary);
+    }
+
+    /// <summary>
+    /// The Track Model refused a route update for good. A refused yard return leaves the train where it is
+    /// ("Awaiting Yard Route", holding no request) and is planned again after <see cref="YardReturnRetryDelay"/>. A
+    /// refused dispatcher route that was to replace a yard return restores the yard return. Any other refusal keeps
+    /// the existing behaviour (shown to the dispatcher; the Track Model keeps the previous route).
+    /// </summary>
+    private void HandleRefusedRouteUpdate(DispatchedTrainState train, TrainDispatchRequestState update, TrainDispatchStatusMessage message)
+    {
+        string name = TrainIds.DisplayName(train.TrainId);
+        if (train.RetirementCommitted)
+        {
+            return;
+        }
+
+        if (update.Plan.RetireAtRouteEnd)
+        {
+            train.Phase = TrainMovementPhase.Completed;
+            train.Purpose = TrainMovementPurpose.Service;
+            train.YardReturnWaitReason = $"the Track Model refused the route to the yard exit {update.Plan.RouteBlockIds[^1]}: {message.Detail}";
+            train.YardReturnRetryAfterUtc = _clock.GetUtcNow() + YardReturnRetryDelay;
+            OnStateChanged(
+                CtcStateChangeKind.TrainMovementPhaseChanged,
+                train.CurrentBlockId,
+                train.TrainId,
+                $"{name} cannot return to the yard yet: {train.YardReturnWaitReason}. It is held where it is (no movement request) and CTC retries in {YardReturnRetryDelay.TotalSeconds:0} s.");
+            return;
+        }
+
+        if (train.ReplacedYardReturn)
+        {
+            train.ReplacedYardReturn = false;
+            train.RestoreYardReturn = true;
+            OnStateChanged(
+                CtcStateChangeKind.TrainMovementPhaseChanged,
+                train.CurrentBlockId,
+                train.TrainId,
+                $"The Track Model refused {name}'s new route ({message.Detail}); its return to the yard stays in force.");
         }
     }
 
@@ -1007,6 +1139,26 @@ public class CTCService : ICTCService
             try
             {
                 bool dwellEnded = MovementPlanner.CompleteDwellIfDue(train, State.SystemTime);
+
+                // Service complete (final destination reached, final dwell over): the train returns to the yard.
+                // Planned at most once: the plan changes only after its request was sent, and the train is then
+                // no longer Completed, so repeated time updates never start a second yard return.
+                if ((train.Phase == TrainMovementPhase.Completed || train.RestoreYardReturn) && !train.RetirementCommitted)
+                {
+                    string? yardMessage = await TryStartYardReturnAsync(train, cancellationToken);
+                    operation.ThrowIfStale();
+                    if (yardMessage is not null)
+                    {
+                        OnStateChanged(CtcStateChangeKind.TrainMovementPhaseChanged, train.CurrentBlockId, train.TrainId, yardMessage);
+                    }
+                    else if (dwellEnded)
+                    {
+                        OnStateChanged(CtcStateChangeKind.TrainMovementPhaseChanged, train.CurrentBlockId, train.TrainId, DescribePhase(train));
+                    }
+
+                    continue;
+                }
+
                 bool ready = train.Phase == TrainMovementPhase.Arrived
                     || (train.Phase == TrainMovementPhase.EnRoute && train.IsLegSuggestionPending);
 
@@ -1048,6 +1200,140 @@ public class CTCService : ICTCService
                 movementsInFlight.Remove(train.TrainId);
             }
         }
+    }
+
+    /// <summary>
+    /// Plans and starts the automatic return to the yard of a train that completed its service: the nearest yard exit
+    /// of its line reachable legally from its supported current block and direction (<see cref="YardReturnPlanner"/>),
+    /// a movement request along that route at the permitted speed (there is no dispatcher deadline: the arrival shown
+    /// is an estimate), and a route update telling the track this is a yard return. Intermediate stations are passed
+    /// through: the yard return carries no service stop. As everywhere else, the plan changes only after the movement
+    /// request was sent. When no yard return is possible the train stays put, holding no request, and the reason is
+    /// shown ("Awaiting Yard Route"); it is retried on later time updates.
+    /// </summary>
+    /// <returns>A dispatcher-readable description of what changed; null when nothing did.</returns>
+    private async Task<string?> TryStartYardReturnAsync(DispatchedTrainState train, CancellationToken cancellationToken)
+    {
+        string name = TrainIds.DisplayName(train.TrainId);
+        if (!train.CurrentBlockOccupancyObserved)
+        {
+            return null;
+        }
+
+        if (train.YardReturnRetryAfterUtc is { } retryAt && _clock.GetUtcNow() < retryAt)
+        {
+            return null;
+        }
+
+        if (State.FindLine(train.LineId) is not { } line)
+        {
+            return HoldForYardRoute(train, $"its line '{train.LineId}' is not in the track layout.");
+        }
+
+        if (!train.LocationTracking.SupportsMovementPlanning)
+        {
+            return HoldForYardRoute(train, $"its location does not support a new route: {DescribeTracking(train)}");
+        }
+
+        int current = train.ActiveRouteIndex;
+        if (current < 0 || current >= train.ActiveRouteBlockIds.Count || train.ActiveRouteBlockIds[current] != train.CurrentBlockId)
+        {
+            return HoldForYardRoute(train, $"its current block {train.CurrentBlockId} is not on its active route.");
+        }
+
+        string? enteredFrom = current > 0 ? train.ActiveRouteBlockIds[current - 1] : train.PreviousBlockId;
+        var plan = YardReturnPlanner.Plan(line, train.CurrentBlockId, enteredFrom, out var problem);
+        if (plan is null)
+        {
+            return HoldForYardRoute(train, problem ?? "no yard route could be planned.");
+        }
+
+        var routeIds = plan.RouteBlockIds.ToList();
+        var routeBlocks = routeIds.Select(id => line.Blocks.FirstOrDefault(block => block.BlockId == id)).ToList();
+        if (routeBlocks.Any(block => block is null))
+        {
+            return HoldForYardRoute(train, "its yard route uses a block that is no longer in the track layout.");
+        }
+
+        var blocks = routeBlocks.Select(block => block!).ToList();
+        if (blocks.FirstOrDefault(block => block.SpeedLimitKilometersPerHour <= 0) is { } unlimited)
+        {
+            return HoldForYardRoute(train, $"no speed can be planned through {unlimited.BlockId}: the track layout gives it no speed limit.");
+        }
+
+        // No deadline: the permitted speed along the route (the Track Controller and the train still enforce
+        // every block limit and safety rule). Authority exactly as for any movement start.
+        double speed = SpeedPlanner.GetMaxPermittedSpeedMetersPerSecond(blocks);
+        int authorizedBlocks = AuthorityManager.CountAuthorizedBlocks(blocks, trainOccupiesStartBlock: true);
+        int movementEnd = authorizedBlocks - 1;
+        int authorityLimit = FirstSegmentEnd(line, routeIds, 0, movementEnd, train.PreviousBlockId);
+        double authority = blocks.Take(authorityLimit + 1).Sum(block => block.LengthMeters);
+        var phase = routeIds.Count == 1 ? TrainMovementPhase.RetirementPending : TrainMovementPhase.EnRoute;
+        var request = MovementRequestPlanner.IsEligible(train, phase)
+            ? MovementRequestPlanner.Plan(line, train.TrainId, routeIds, 0, authorityLimit, train.PreviousBlockId, speed)
+            : null;
+
+        await _movements.ReplaceAsync(train, request, cancellationToken);
+        if (!State.DispatchedTrains.Contains(train))
+        {
+            // Retired meanwhile (the Track Model's confirmation won): whatever was just sent is cancelled.
+            MovementRequestCoordinator.HandOverRetiredRequests(State, train);
+            return null;
+        }
+
+        string fromBlockId = train.CurrentBlockId;
+        ReplaceActiveRoute(train, routeIds);
+        train.ActiveRouteIndex = 0;
+        train.Stops.Clear();
+        double toExitEntry = blocks.Take(blocks.Count - 1).Sum(block => block.LengthMeters);
+        var stop = MovementPlanner.CreateYardReturnStop(plan.ExitBlockId, routeIds.Count - 1, toExitEntry, speed, State.SystemTime);
+        train.Stops.Add(stop);
+        train.Purpose = TrainMovementPurpose.ReturnToYard;
+        train.YardExitBlockId = plan.ExitBlockId;
+        train.YardReturnWaitReason = string.Empty;
+        train.YardReturnRetryAfterUtc = null;
+        train.ReplacedYardReturn = false;
+        train.RestoreYardReturn = false;
+        train.Phase = phase;
+        train.ActualArrivalTime = phase == TrainMovementPhase.RetirementPending ? State.SystemTime : null;
+        train.IsLegSuggestionPending = false;
+        train.SuggestedSpeedMetersPerSecond = speed;
+        train.SuggestedAuthorityMeters = authority;
+        train.AuthorityLimitRouteIndex = authorityLimit;
+        train.MovementEndRouteIndex = movementEnd;
+        train.NextSegmentWaitReason = string.Empty;
+
+        // The track must know this is a yard return (no service stops; retire at the end).
+        _dispatches.QueueRouteUpdate(train, routeIds, serviceStops: [], retireAtRouteEnd: true);
+        await _dispatches.SynchronizeAsync(State, cancellationToken);
+
+        string sent = request is null ? "no safe authority yet, so no movement request was issued; it is requested as soon as the route ahead is safe" : "movement request sent";
+        string yard = YardExits.YardName(line);
+        return routeIds.Count == 1
+            ? $"{name} completed its service at {fromBlockId}, which is a yard exit: it continues into the {yard} ({sent})."
+            : string.Format(
+                System.Globalization.CultureInfo.InvariantCulture,
+                @"{0} completed its service at {1} and is returning to the {2} via {3} ({4:0} m, estimated arrival {5:hh\:mm\:ss}; generated automatically, {6}).",
+                name,
+                fromBlockId,
+                yard,
+                plan.ExitBlockId,
+                plan.DistanceMeters,
+                stop.ArrivalTime,
+                sent);
+    }
+
+    /// <summary>Records why a completed train cannot return to the yard yet; the message only when the reason changed.</summary>
+    private static string? HoldForYardRoute(DispatchedTrainState train, string reason)
+    {
+        if (reason == train.YardReturnWaitReason)
+        {
+            return null;
+        }
+
+        train.YardReturnWaitReason = reason;
+        train.Phase = TrainMovementPhase.Completed;
+        return $"{TrainIds.DisplayName(train.TrainId)} completed its service at {train.CurrentBlockId} but cannot return to the yard yet: {reason} It stays where it is, holding no movement request; CTC retries automatically.";
     }
 
     /// <summary>
@@ -1141,7 +1427,10 @@ public class CTCService : ICTCService
                 train.TargetDwellTime.TotalSeconds,
                 train.ReadyToDepartTime),
             TrainMovementPhase.Arrived => $"{trainName} arrived at {train.TargetBlockId} and is ready to proceed to {NextTargetBlockId(train)}.",
+            TrainMovementPhase.Completed when train.YardReturnWaitReason.Length > 0 => $"{trainName} completed its service at {train.TargetBlockId} and is awaiting a yard route: {train.YardReturnWaitReason}",
             TrainMovementPhase.Completed => $"{trainName} completed its movement plan at {train.TargetBlockId}.",
+            TrainMovementPhase.RetirementPending => $"{trainName} reached its yard exit {train.TargetBlockId} and is leaving the main line; retirement pending.",
+            _ when train.Purpose == TrainMovementPurpose.ReturnToYard => $"{trainName} is returning to the yard via {train.TargetBlockId}.",
             _ => $"{trainName} is travelling to {train.TargetBlockId}.",
         };
     }
@@ -1213,7 +1502,15 @@ public class CTCService : ICTCService
             State.DispatchedTrains.Add(dispatched);
         }
 
+        scheduledTrain.WasReleased = true;
         dispatched.LineId = scheduledTrain.LineId;
+        dispatched.Purpose = TrainMovementPurpose.Service;
+        dispatched.YardExitBlockId = string.Empty;
+        dispatched.YardReturnWaitReason = string.Empty;
+        dispatched.YardReturnRetryAfterUtc = null;
+        dispatched.RetirementCommitted = false;
+        dispatched.ReplacedYardReturn = false;
+        dispatched.RestoreYardReturn = false;
         dispatched.DispatchRequest = null; // a fresh dispatch for this release
         dispatched.RouteUpdate = null;
         dispatched.TrackingStatus = string.Empty;
@@ -1457,6 +1754,13 @@ public class CTCService : ICTCService
         var line = State.FindLine(train.LineId)
             ?? throw new DispatchException($"{trainName} is on unknown line '{train.LineId}'.");
 
+        // Once the Track Model reports the train passing its yard boundary, retirement and a re-plan cannot both
+        // commit: retirement wins (the Track Model refuses route updates from then on as well).
+        if (train.RetirementCommitted)
+        {
+            throw new DispatchException($"{trainName} is entering the yard at {train.YardExitBlockId}; its retirement is committed and its plan can no longer change.");
+        }
+
         if (string.IsNullOrEmpty(train.CurrentBlockId)
             || !line.Blocks.Any(block => block.BlockId == train.CurrentBlockId)
             || train.ActiveRouteIndex < 0
@@ -1481,6 +1785,12 @@ public class CTCService : ICTCService
             throw new DispatchException($"Block {destinationBlockId} is not on {line.Name}.");
         }
 
+        // A yard return is generated: it has no dispatcher time or dwell to edit. A new destination cancels it.
+        if (stopIndex < train.Stops.Count && train.Stops[stopIndex].IsYardReturn && train.Stops[stopIndex].BlockId == destinationBlockId)
+        {
+            throw new DispatchException($"{trainName}'s return to the yard via {destinationBlockId} is generated automatically and has no scheduled time or dwell. Choose a different destination to cancel the yard return.");
+        }
+
         if (DwellTimePolicy.Validate(dwellTime) is { } dwellError)
         {
             throw new DispatchException($"{trainName} at {destinationBlockId}: {dwellError}");
@@ -1498,10 +1808,18 @@ public class CTCService : ICTCService
             RouteIndex = stop.RouteIndex - offset,
             PlannedSpeedMetersPerSecond = stop.PlannedSpeedMetersPerSecond,
             TimingWarning = stop.TimingWarning,
+            IsYardReturn = stop.IsYardReturn,
+            IsArrivalEstimated = stop.IsArrivalEstimated,
         }).ToList();
 
         bool destinationChanged = stopIndex >= stops.Count || stops[stopIndex].BlockId != destinationBlockId;
         bool arrivalChanged = destinationChanged || stops[stopIndex].ArrivalTime != arrivalTime;
+        bool dwellChanged = destinationChanged || stops[stopIndex].DwellTime != dwellTime;
+
+        // A new destination for a train that completed its service (returning to the yard, or awaiting a yard route)
+        // puts it back in service: the yard return is cancelled and planned again after the new final stop.
+        bool resumesService = destinationChanged && (train.Purpose == TrainMovementPurpose.ReturnToYard || train.Phase == TrainMovementPhase.Completed);
+        bool wasYardReturn = train.Purpose == TrainMovementPurpose.ReturnToYard;
         if (destinationChanged)
         {
             int fromIndex = stopIndex == 0 ? 0 : stops[stopIndex - 1].RouteIndex;
@@ -1588,6 +1906,18 @@ public class CTCService : ICTCService
 
             // A system reset meanwhile removed the train: nothing of this edit may reach the new run.
             operation.ThrowIfStale();
+
+            // The train retired (or its retirement was committed) while the request was being sent: retirement wins,
+            // and the request just sent is cancelled with the train's others.
+            if (!State.DispatchedTrains.Contains(train) || train.RetirementCommitted)
+            {
+                if (!State.DispatchedTrains.Contains(train))
+                {
+                    MovementRequestCoordinator.HandOverRetiredRequests(State, train);
+                }
+
+                throw new DispatchException($"{trainName} entered the yard while the new plan was being sent; its retirement is committed and the plan was not applied.");
+            }
         }
 
         train.SuggestedSpeedMetersPerSecond = suggestedSpeed;
@@ -1601,17 +1931,29 @@ public class CTCService : ICTCService
         ReplaceActiveRoute(train, routeIds);
         train.ActiveRouteIndex = 0;
 
-        // The track maps a placed train's position along its route: tell it the new one (a train still
-        // awaiting placement gets a new dispatch for the new plan on the next pass instead).
-        if (destinationChanged)
-        {
-            _dispatches.QueueRouteUpdate(train, routeIds);
-        }
-
         train.Stops.Clear();
         foreach (var stop in stops)
         {
             train.Stops.Add(stop);
+        }
+
+        if (resumesService)
+        {
+            train.Purpose = TrainMovementPurpose.Service;
+            train.YardExitBlockId = string.Empty;
+            train.YardReturnWaitReason = string.Empty;
+            train.YardReturnRetryAfterUtc = null;
+            train.RestoreYardReturn = false;
+            train.ReplacedYardReturn = wasYardReturn;
+        }
+
+        // The track maps a placed train's position along its route and knows where the train is to stop: tell it the
+        // new route and stop instructions (old instructions ahead of the train are replaced, so a destination that
+        // was removed no longer causes a stop). A train still awaiting placement gets a new dispatch for the new plan
+        // on the next pass instead.
+        if (destinationChanged || dwellChanged)
+        {
+            _dispatches.QueueRouteUpdate(train, routeIds, TrainDispatchCoordinator.ServiceStopsOf(train, 0));
         }
 
         train.Phase = phase;
@@ -1751,6 +2093,8 @@ public class CTCService : ICTCService
         var inFlight = State.DispatchQueue.Where(entry => entry.QueueStatus == DispatchQueueStatus.Dispatching).ToList();
         var pending = State.ScheduledTrains
             .Where(train => State.FindDispatchedTrain(train.TrainId) is null)
+            // A trip already run (its train may have retired since) is history, never queued again.
+            .Where(train => !train.WasReleased)
             .Where(train => !inFlight.Any(entry => entry.TrainId == train.TrainId && entry.LineId == train.LineId))
             .Select(train => new DispatchQueueEntry
             {

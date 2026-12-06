@@ -45,6 +45,8 @@ public static class TrainModelContractMapper
                 NextStationName = message.NextStationName ?? string.Empty,
                 DistanceToStationMeters = message.DistanceToNextStationMeters,
                 PlatformSide = message.PlatformSide,
+                IsServiceStop = message.BeaconValid && message.BeaconServiceStop,
+                DwellSeconds = message.BeaconValid && message.BeaconServiceStop ? message.BeaconDwellSeconds : null,
             },
             PassengerEmergencyBrakeRequested = message.PassengerEmergencyBrakeRequested,
             LeftDoorsOpen = lastCommands?.LeftDoorsOpenCommand ?? false,

@@ -358,10 +358,15 @@ public sealed class FailureRecoveryIntegrationTests
                 .Any(command => command.TrainId == trainId && command.PowerCommandWatts > 0 && !command.ServiceBrakeCommand && !command.EmergencyBrakeCommand)),
             because, timeout);
 
-    /// <summary>The train completes its plan at the destination: CTC tracks it there (Completed) and the Track Model has its front there.</summary>
+    /// <summary>
+    /// The train completes its plan at the destination: CTC tracks it there (Completed) and the Track Model has its front
+    /// there. Completing the service is now followed, on the next clock update, by the automatic return to the yard
+    /// (planned FROM the destination, so its route starts there); a train already on that return has completed its plan.
+    /// </summary>
     internal static Task UntilDestinationAsync(DispatchedRun run, TimeSpan timeout, string trainId = "001", string destination = Destination) =>
-        LiveSystem.UntilAsync(async () => await CtcTrain(run, trainId) is { CurrentBlockId: var block, Phase: TrainMovementPhase.Completed } && block == destination
-                && (await PhysicalAsync(run, trainId)).Head == destination,
+        LiveSystem.UntilAsync(async () => await CtcTrain(run, trainId) is { } train && train.ActiveRouteBlockIds.Count > 0
+                && ((train.Phase == TrainMovementPhase.Completed && train.CurrentBlockId == destination && (await PhysicalAsync(run, trainId)).Head == destination)
+                    || (train.Purpose == TrainMovementPurpose.ReturnToYard && train.ActiveRouteBlockIds[0] == destination)),
             $"Train {trainId} completes its original plan at {destination}.", timeout);
 
     internal static bool NoGrantInto(LiveSystem system, string blockId) =>
@@ -457,10 +462,13 @@ public sealed class FailureRecoveryIntegrationTests
 
         // 15. The ORIGINAL plan is completed: through Dormont to GREEN-76.
         await UntilDestinationAsync(run, TimeSpan.FromSeconds(Math.Max(60, 120 * scale)));
-        await LiveSystem.UntilAsync(() => Task.FromResult(observer.Ctc()[^1] == Destination), "the observer has sampled the arrival.");
-        await Task.Delay(TimeSpan.FromSeconds(3)); // the train comes to rest at its destination
-        string[] ctcPath = observer.Ctc();
-        Console.WriteLine("CTC path: " + string.Join(" -> ", ctcPath));
+        await LiveSystem.UntilAsync(() => Task.FromResult(observer.Ctc().Contains(Destination)), "the observer has sampled the arrival.");
+        await Task.Delay(TimeSpan.FromSeconds(3)); // the train comes to rest at its destination (or starts its yard return)
+        string[] observed = observer.Ctc();
+        Console.WriteLine("CTC path: " + string.Join(" -> ", observed));
+
+        // The original plan's path, up to the destination; afterwards the train continues on its automatic yard return.
+        string[] ctcPath = observed[..(Array.IndexOf(observed, Destination) + 1)];
         CollectionAssert.AreEqual(Route.SkipWhile(block => block != ctcPath[0]).ToArray(), ctcPath, "CTC followed the train block by block, never skipping or revisiting one.");
         Assert.IsEmpty(observer.Violations, string.Join(" | ", observer.Violations));
         Assert.AreEqual(1, run.System.CtcSent!.Delivered.OfType<TrainDispatchRequestMessage>().Select(message => message.TrainId).Distinct().Count(), "No redispatch.");

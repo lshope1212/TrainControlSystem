@@ -18,6 +18,18 @@ public class CtcSystemState
     public IList<DispatchedTrainState> DispatchedTrains { get; } = new List<DispatchedTrainState>();
 
     /// <summary>
+    /// Trains that completed service and were retired into the yard (history, newest last). They are no longer
+    /// dispatched; kept for the dispatcher's record until a system reset.
+    /// </summary>
+    public IList<RetiredTrainRecord> RetiredTrains { get; } = new List<RetiredTrainRecord>();
+
+    /// <summary>
+    /// Movement requests of retired trains whose cancellation the Track Controller has not received yet; retried on
+    /// every synchronization pass until delivered (cancellations are idempotent).
+    /// </summary>
+    public List<MovementRequestState> RetiredTrainCancellations { get; } = [];
+
+    /// <summary>
     /// Current simulation time of day. Set externally from the shared simulation
     /// clock; CTC does not advance it on its own.
     /// </summary>
@@ -60,3 +72,8 @@ public class CtcSystemState
 
     public DispatchedTrainState? FindDispatchedTrain(string trainId) => DispatchedTrains.FirstOrDefault(train => train.TrainId == trainId);
 }
+
+/// <summary>One train that completed service and was retired into its line's yard.</summary>
+/// <param name="DispatchRequestId">The placement it ran under (its lifecycle).</param>
+/// <param name="RetiredAt">Simulation time CTC received the Track Model's confirmation.</param>
+public sealed record RetiredTrainRecord(string TrainId, string LineId, string YardBlockId, string DispatchRequestId, TimeSpan RetiredAt, string Summary);

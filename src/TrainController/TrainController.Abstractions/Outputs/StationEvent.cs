@@ -11,6 +11,9 @@ public enum StationEvent
     /// <summary>Left the station after serving it; the station target is cleared until the next beacon.</summary>
     Departed,
 
-    /// <summary>Went past the station by more than the threshold without stopping; target cleared.</summary>
-    PassedWithoutStopping
+    /// <summary>Went past a service-stop station by more than the threshold without stopping; target cleared.</summary>
+    PassedWithoutStopping,
+
+    /// <summary>Went past a station it was not instructed to stop at (a pass-through station); target cleared.</summary>
+    PassedThrough,
 }

@@ -47,6 +47,11 @@ public partial class TrackService
         if (station.ActualSpeedMetersPerSecond != 0) throw new ArgumentException("Passenger exchange requires a stopped train.");
         if (_trains.TryGetValue(trainId, out var tracked) && tracked.Status != TrainTrackingStatus.Active)
             throw new InvalidOperationException("Passenger exchange requires an active tracked train.");
+        // A dispatched train exchanges passengers only at an explicit service stop, never at a station it passes
+        // through on its route (even when it had to stop there for a safety reason). Its placement block is not a
+        // route visit the dispatcher can designate, so it is not checked.
+        if (tracked is not null && tracked.HeadIndex > 0 && ServiceStopAt(trainId, tracked.HeadIndex) is null)
+            throw new InvalidOperationException($"Train {trainId} is not instructed to stop for passengers at {station.StationName}; no exchange at a pass-through station.");
 
         if (_passengerStops.TryGetValue(trainId, out var previous))
         {
@@ -69,8 +74,6 @@ public partial class TrackService
         return true;
     }
 
-    /// <summary>Only send a typed beacon when its stopping distance is explicitly configured.
-    /// Existing beacon text alone does not establish a stopping point or a platform side.</summary>
     /// <summary>
     /// Beacon read by the train whose HEAD is in <paramref name="blockId"/>, or null.
     /// <list type="bullet">
@@ -84,6 +87,15 @@ public partial class TrackService
     /// </list>
     /// The course layouts carry no surveyed beacons, so without the derived rule no train would ever
     /// receive station information.
+    /// <para>
+    /// A station on the track is never by itself an instruction to stop. The beacon is a service stop
+    /// (<see cref="BeaconMessage.IsServiceStop"/>, with the instructed dwell) only when the announced station visit
+    /// is one of the explicit stops registered for the train's route (<see cref="TrainDispatchRequestMessage.ServiceStops"/>,
+    /// <see cref="TrainRouteUpdateMessage.ServiceStops"/>), identified by its position on the route, so a block
+    /// visited twice is a stop only on the designated visit and two trains passing the same station get their own
+    /// answer. A train on a yard return, a train placed outside dispatch and a train not on its registered route
+    /// pass through every station. For a tracked train the station ahead is its route's next block.
+    /// </para>
     /// </summary>
     public BeaconMessage? CreateTrainBeacon(string blockId)
     {
@@ -91,34 +103,72 @@ public partial class TrackService
         if (!block.IsOccupied || !block.IsTrainHead || block.StationName.Length > 0)
             return null;
 
+        var position = RoutePosition(block.TrainId);
         if (block.HasBeacon && block.BeaconDistanceToStopMeters is { } surveyed
             && block.BeaconTargetBlockId != block.TrainEntryBlockId)
         {
             var target = FindBlock(block.BeaconTargetBlockId);
-            return new()
+            int targetIndex = position is { } p ? IndexAhead(p.Route, p.Head, block.BeaconTargetBlockId) : -1;
+            return WithStopIntent(new()
             {
                 TrainId = block.TrainId,
                 StationName = target?.StationName ?? block.Beacon,
                 DistanceToStopMeters = surveyed,
                 Side = block.BeaconPlatformSide != PlatformSide.None ? block.BeaconPlatformSide : target?.StationSide ?? PlatformSide.None,
-            };
+            }, targetIndex);
         }
 
-        var ahead = block.ConnectedBlockIds
-            .Where(id => id != block.TrainEntryBlockId)
-            .Select(FindBlock)
-            .Where(b => b is not null && b.StationName.Length > 0)
-            .ToList();
-        if (ahead.Count != 1 || ahead[0] is not { } station)
-            return null; // no station ahead, or ambiguous (e.g. just placed between two stations)
+        TrackBlock? station;
+        int stationIndex = -1;
+        if (position is { } tracked && tracked.Head + 1 < tracked.Route.Count)
+        {
+            // The route says where the train goes next (switches included); only that block can be announced.
+            station = FindBlock(tracked.Route[tracked.Head + 1]) is { StationName.Length: > 0 } next ? next : null;
+            stationIndex = tracked.Head + 1;
+        }
+        else
+        {
+            var ahead = block.ConnectedBlockIds
+                .Where(id => id != block.TrainEntryBlockId)
+                .Select(FindBlock)
+                .Where(b => b is not null && b.StationName.Length > 0)
+                .ToList();
+            station = ahead.Count == 1 ? ahead[0] : null; // no station ahead, or ambiguous (e.g. just placed between two stations)
+        }
 
-        return new()
+        if (station is null)
+            return null;
+
+        return WithStopIntent(new()
         {
             TrainId = block.TrainId,
             StationName = station.StationName,
             DistanceToStopMeters = block.LengthMeters + station.LengthMeters / 2.0,
             Side = station.StationSide,
-        };
+        }, stationIndex);
+    }
+
+    /// <summary>Marks <paramref name="beacon"/> as a service stop when its train is instructed to stop at route index <paramref name="routeIndex"/>.</summary>
+    private BeaconMessage WithStopIntent(BeaconMessage beacon, int routeIndex)
+    {
+        if (routeIndex >= 0 && ServiceStopAt(beacon.TrainId, routeIndex) is { } dwell)
+        {
+            beacon.IsServiceStop = true;
+            beacon.DwellSeconds = dwell;
+        }
+
+        return beacon;
+    }
+
+    /// <summary>The first index after <paramref name="head"/> where <paramref name="route"/> visits <paramref name="blockId"/>; -1 when none.</summary>
+    private static int IndexAhead(IReadOnlyList<string> route, int head, string blockId)
+    {
+        for (int i = head + 1; i < route.Count; i++)
+        {
+            if (route[i] == blockId) return i;
+        }
+
+        return -1;
     }
 
     private static string PassengerTrainId(string id) => TrainIdConvention.TryNormalize(id, out var canonical) ? canonical : id;

@@ -33,7 +33,9 @@ namespace TrainController.Core.Services;
 /// <item>Emergency brake: driver press / passenger request (E-brake reset), authority violation
 ///       (released once stopped), brake failure (Reset failures).</item>
 /// <item>Station braking: automatic in both modes once the service-brake stopping distance
-///       reaches the distance to the station.</item>
+///       reaches the distance to the station, and ONLY for a station the beacon marks as an explicit
+///       service stop (<see cref="BeaconData.IsServiceStop"/>). A station the train passes through is
+///       tracked and announced for information only: no station braking, dwell, doors or arrival.</item>
 /// <item>Arrival by thresholds (never exact zero); dwell opens the platform side (both modes).</item>
 /// <item>Doors: dwell side or driver request while stopped; door/motion interlock; overspeed
 ///       protection; holding brake when stopped and not moving off.</item>
@@ -152,11 +154,18 @@ public sealed class SoftwareTrainController
             }
             else if (_station.DistanceToNextStationMeters < -policy.StationDistanceThresholdMeters)
             {
+                bool wasStop = _station.IsServiceStop;
                 _station.Clear();
-                stationEvent = StationEvent.PassedWithoutStopping;
-                alerts.Add($"Passed {name} without stopping.");
+                stationEvent = wasStop ? StationEvent.PassedWithoutStopping : StationEvent.PassedThrough;
+                if (wasStop)
+                {
+                    alerts.Add($"Passed {name} without stopping.");
+                }
             }
         }
+
+        // Only an explicit service stop makes the train stop at a station; it may still stop anywhere for safety.
+        var serviceStop = _station.HasValidDistance && _station.IsServiceStop;
 
         // 2. Failure detection (judges the PREVIOUS tick's commands against this tick's speed).
         var failureCheck = _failures.Evaluate(
@@ -225,13 +234,13 @@ public sealed class SoftwareTrainController
             StoppingDistance.Compute(v, vehicle.ServiceBrakeDecelerationMetersPerSecondSquared)
             + policy.StationBrakingMarginMeters;
 
-        var atStation = _station.HasValidDistance
+        var atStation = serviceStop
             && Math.Abs(_station.DistanceToNextStationMeters) <= policy.StationDistanceThresholdMeters
             && stopped;
 
         double? distanceToBrakePoint = null;
         var stationBrakingActive = false;
-        if (_station.HasValidDistance && !_station.StationServiced)
+        if (serviceStop && !_station.StationServiced)
         {
             // Latest braking point, looking one control period ahead (discretization, not a margin).
             distanceToBrakePoint = _station.DistanceToNextStationMeters - v * dt - stationStoppingDistance;
@@ -242,15 +251,22 @@ public sealed class SoftwareTrainController
         var dwellOpenLeft = false;
         var dwellOpenRight = false;
         var dwelling = false;
-        if (atStation && !_station.StationServiced)
+        if (_station.IsDwelling && !_station.IsServiceStop)
+        {
+            // The stop instruction was withdrawn while dwelling (the plan changed): the train may leave.
+            _station.CompleteService();
+        }
+
+        if (atStation && serviceStop && !_station.StationServiced)
         {
             if (!_station.IsDwelling)
             {
                 stationEvent = StationEvent.Arrived;
             }
 
+            // The instructed dwell (0 = stop without an added wait), counted from the actual stop.
             _station.AdvanceDwell(dt);
-            if (_station.DwellElapsedSeconds >= policy.StationDwellTimeSeconds)
+            if (_station.DwellElapsedSeconds >= (_station.DwellSeconds ?? policy.StationDwellTimeSeconds))
             {
                 _station.CompleteService();
             }
@@ -277,7 +293,9 @@ public sealed class SoftwareTrainController
         }
         else if (recalibrated && _station.NextStationName.Length > 0)
         {
-            announcement = $"Next station: {_station.NextStationName}.{DoorSideSuffix(_station.PlatformSide)}";
+            announcement = _station.IsServiceStop
+                ? $"Next station: {_station.NextStationName}.{DoorSideSuffix(_station.PlatformSide)}"
+                : $"Approaching {_station.NextStationName}. This train does not stop here.";
         }
 
         var driverAnnouncement = driver.AnnouncementRequest.Trim();
@@ -332,9 +350,9 @@ public sealed class SoftwareTrainController
         {
             selector.Limit(0.0, TargetSpeedConstraint.StationStop);
         }
-        else if (_station.HasValidDistance && !_station.StationServiced)
+        else if (serviceStop && !_station.StationServiced)
         {
-            // Station braking curve: only with a valid next-station distance.
+            // Station braking curve: only with a valid next-station distance, for a service stop.
             selector.Limit(
                 TargetSpeedSelector.BrakingCurveSpeed(_station.DistanceToNextStationMeters - policy.StationBrakingMarginMeters, serviceDecel),
                 TargetSpeedConstraint.StationStop);
@@ -427,6 +445,7 @@ public sealed class SoftwareTrainController
                 NextStationName = _station.NextStationName,
                 DistanceToNextStationMeters = _station.HasValidDistance ? _station.DistanceToNextStationMeters : null,
                 PlatformSide = _station.PlatformSide,
+                NextStationIsServiceStop = _station.HasEstimate && _station.IsServiceStop,
                 RemainingAuthorityMeters = remainingAuthority,
                 AuthorityRecalibrated = authorityRecalibrated,
                 ServiceBrakeStoppingDistanceMeters = stationStoppingDistance,

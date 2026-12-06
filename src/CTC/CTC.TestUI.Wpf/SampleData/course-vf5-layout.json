@@ -416,7 +416,8 @@
             "RED-C8",
             "RED-D10"
           ],
-          "isYardEntry": true
+          "isYardEntry": true,
+          "isYardExit": true
         },
         {
           "blockId": "RED-D10",
@@ -2538,7 +2539,8 @@
           "connectedBlockIds": [
             "GREEN-I56",
             "GREEN-J58"
-          ]
+          ],
+          "isYardExit": true
         },
         {
           "blockId": "GREEN-J58",

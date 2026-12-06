@@ -32,4 +32,19 @@ public sealed class TrainRouteUpdateMessage
 
     /// <summary>Ordered route from the block CTC currently places the train in.</summary>
     public List<string> RouteBlockIds { get; set; } = [];
+
+    /// <summary>
+    /// The visits of <see cref="RouteBlockIds"/> that are explicit passenger-service stops (by index into this
+    /// route). They replace every stop instruction the train had ahead of its front: a stop that is no longer
+    /// listed is cancelled. Empty: no service stop on the new route.
+    /// </summary>
+    public List<ServiceStopInstruction> ServiceStops { get; set; } = [];
+
+    /// <summary>
+    /// The route is a return to the yard: its last block is a yard exit (<see cref="TrackBlockDefinition.IsYardExit"/>),
+    /// and the train is to leave the main line there and be retired once it has physically cleared the main line.
+    /// The Track Model refuses it when the last block is not a yard exit of the train's line. False for every
+    /// service route (and a later service route cancels a pending yard return that has not committed yet).
+    /// </summary>
+    public bool RetireAtRouteEnd { get; set; }
 }

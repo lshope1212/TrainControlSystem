@@ -3,16 +3,37 @@ using TrainControl.Contracts.Messages;
 
 namespace CTC.Core.Models;
 
-/// <summary>What CTC asks the track to register for a train: its line and ordered route (the first block is where it starts).</summary>
+/// <summary>One explicit service stop of a <see cref="TrainDispatchPlan"/>: the visit at <paramref name="RouteIndex"/> of its route.</summary>
+public sealed record TrainDispatchStop(int RouteIndex, string BlockId, TimeSpan DwellTime);
+
+/// <summary>
+/// What CTC asks the track to register for a train: its line and ordered route (the first block is where it starts),
+/// the explicit passenger-service stops on it (every other station is passed through), and whether the route is a
+/// return to the yard ending at a yard exit.
+/// </summary>
 public sealed record TrainDispatchPlan(string TrainId, string LineId, IReadOnlyList<string> RouteBlockIds)
 {
+    public TrainDispatchPlan(string trainId, string lineId, IReadOnlyList<string> routeBlockIds, IReadOnlyList<TrainDispatchStop> serviceStops, bool retireAtRouteEnd = false)
+        : this(trainId, lineId, routeBlockIds)
+    {
+        ServiceStops = serviceStops ?? [];
+        RetireAtRouteEnd = retireAtRouteEnd;
+    }
+
     public string StartBlockId => RouteBlockIds.Count > 0 ? RouteBlockIds[0] : string.Empty;
 
-    /// <summary>Same train, line and route: a retry keeps the request ID.</summary>
+    /// <summary>Explicit service stops, by index into <see cref="RouteBlockIds"/>; empty when the train makes none.</summary>
+    public IReadOnlyList<TrainDispatchStop> ServiceStops { get; init; } = [];
+
+    /// <summary>The route is a yard return: it ends at a yard exit where the train leaves the main line and is retired.</summary>
+    public bool RetireAtRouteEnd { get; init; }
+
+    /// <summary>Same train, line, route, stops and purpose: a retry keeps the request ID.</summary>
     public bool Matches(TrainDispatchPlan other)
     {
         ArgumentNullException.ThrowIfNull(other);
-        return TrainId == other.TrainId && LineId == other.LineId && RouteBlockIds.SequenceEqual(other.RouteBlockIds);
+        return TrainId == other.TrainId && LineId == other.LineId && RouteBlockIds.SequenceEqual(other.RouteBlockIds)
+            && ServiceStops.SequenceEqual(other.ServiceStops) && RetireAtRouteEnd == other.RetireAtRouteEnd;
     }
 
     public TrainDispatchRequestMessage ToDispatch(string requestId) => new()
@@ -22,6 +43,7 @@ public sealed record TrainDispatchPlan(string TrainId, string LineId, IReadOnlyL
         LineId = LineId,
         StartBlockId = StartBlockId,
         RouteBlockIds = [.. RouteBlockIds],
+        ServiceStops = ToInstructions(),
     };
 
     public TrainRouteUpdateMessage ToRouteUpdate(string requestId) => new()
@@ -30,7 +52,12 @@ public sealed record TrainDispatchPlan(string TrainId, string LineId, IReadOnlyL
         TrainId = TrainId,
         LineId = LineId,
         RouteBlockIds = [.. RouteBlockIds],
+        ServiceStops = ToInstructions(),
+        RetireAtRouteEnd = RetireAtRouteEnd,
     };
+
+    private List<ServiceStopInstruction> ToInstructions() =>
+        ServiceStops.Select(stop => new ServiceStopInstruction { RouteIndex = stop.RouteIndex, BlockId = stop.BlockId, DwellSeconds = stop.DwellTime.TotalSeconds }).ToList();
 }
 
 /// <summary>

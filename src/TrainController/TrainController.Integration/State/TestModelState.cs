@@ -40,6 +40,7 @@ public sealed class TestModelState
     private bool _trackSignalValid = true;
     private SignalState _trafficLight = SignalState.Unknown;
     private bool _beaconValid;
+    private bool _beaconServiceStop = true;
     private bool _beaconReceptionPending;
     private bool _authorityUpdatePending;
     private string _nextStationName = string.Empty;
@@ -114,6 +115,9 @@ public sealed class TestModelState
     public SignalState TrafficLight { get { lock (_gate) { return _trafficLight; } } set => Set(ref _trafficLight, value); }
 
     public bool BeaconValid { get { lock (_gate) { return _beaconValid; } } set => Set(ref _beaconValid, value); }
+
+    /// <summary>Whether the transmitted beacon instructs a service stop (default true); false simulates a pass-through station.</summary>
+    public bool BeaconServiceStop { get { lock (_gate) { return _beaconServiceStop; } } set => Set(ref _beaconServiceStop, value); }
 
     /// <summary>True from <see cref="TransmitBeacon"/> until the next tick for this train consumes it.</summary>
     public bool BeaconReceptionPending { get { lock (_gate) { return _beaconReceptionPending; } } }
@@ -273,6 +277,8 @@ public sealed class TestModelState
             NextStationName = _nextStationName,
             DistanceToStationMeters = _distanceToNextStationMeters,
             PlatformSide = _platformSide,
+            // A beacon the tester transmits is a stop instruction (the Test UI simulates a train told to stop).
+            IsServiceStop = _beaconServiceStop,
         },
         PassengerEmergencyBrakeRequested = _passengerEmergencyBrakeRequested,
         LeftDoorsOpen = _leftDoorsOpen,

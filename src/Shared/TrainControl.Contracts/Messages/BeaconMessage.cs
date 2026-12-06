@@ -28,6 +28,17 @@ public class BeaconMessage
     /// the value; the next pass, even of the same station, gets a new one. 0 = not provided.
     /// </summary>
     public long ReadSequence { get; set; }
+
+    /// <summary>
+    /// True only when THIS train is instructed to make a passenger-service stop at the announced station
+    /// (the visit is an explicit destination of its Active Movement Plan). False: the station is announced for
+    /// information and the train passes through; no station braking, dwell, doors or passenger exchange.
+    /// The Track Model may resend the same read with a changed value when the train's plan changes.
+    /// </summary>
+    public bool IsServiceStop { get; set; }
+
+    /// <summary>For a service stop: how long the train stays after it has stopped, in simulation seconds.</summary>
+    public double DwellSeconds { get; set; }
 }
 
 /// <summary>Which side of the train the station platform is on.</summary>

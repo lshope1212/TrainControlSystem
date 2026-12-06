@@ -22,8 +22,22 @@ public class MovementPlanStopViewModel
         DepartureTime = stop.DepartureTime;
         PlannedSpeed = UnitConversion.MetersPerSecondToMilesPerHour(stop.PlannedSpeedMetersPerSecond);
         TimingWarning = stop.TimingWarning ?? string.Empty;
-        Status = stopIndex == 0 ? DispatchedTrainViewModel.DescribePhase(train.Phase) : "Planned";
+        IsYardReturn = stop.IsYardReturn;
+        IsArrivalEstimated = stop.IsArrivalEstimated;
+        Status = stopIndex == 0 ? DispatchedTrainViewModel.DescribeStatus(train) : "Planned";
     }
+
+    /// <summary>CTC generated this stop as the train's automatic return to the yard (not a passenger stop).</summary>
+    public bool IsYardReturn { get; }
+
+    /// <summary>The arrival is CTC's estimate, not a dispatcher-entered time.</summary>
+    public bool IsArrivalEstimated { get; }
+
+    /// <summary>The destination as the grid shows it: a generated yard return is marked as such.</summary>
+    public string DestinationDisplay => IsYardReturn ? $"{BlockId} (yard, auto)" : BlockId;
+
+    /// <summary>The arrival as the grid shows it: an estimate is marked "est.". <see cref="ArrivalTimeDisplay"/> stays plain HH:mm:ss for editing.</summary>
+    public string ArrivalDisplay => IsArrivalEstimated ? $"~{ArrivalTimeDisplay} (est.)" : ArrivalTimeDisplay;
 
     /// <summary>Position in the plan; 0 is the train's current stop.</summary>
     public int StopIndex { get; }

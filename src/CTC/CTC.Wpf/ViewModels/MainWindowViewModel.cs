@@ -942,6 +942,12 @@ public class MainWindowViewModel : ViewModelBase
 
                 break;
 
+            case CtcStateChangeKind.TrainRetired:
+                // The train left the active list: its row, selection and unsaved edits go with it.
+                RebuildDispatchedTrains();
+                CommunicationStatus = e.Message ?? CommunicationStatus;
+                break;
+
             case CtcStateChangeKind.TrainMovementSuggestionFailed:
                 // The train keeps its plan; CTC retries on the next time update.
                 CommunicationStatus = $"{e.Message} Will retry on the next time update.";

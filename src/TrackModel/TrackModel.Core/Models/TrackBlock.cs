@@ -42,6 +42,14 @@ public class TrackBlock
     public bool IsYardEntry { get; set; }
 
     /// <summary>
+    /// A train may leave the main line INTO the yard from this block: its far end, in the train's direction of
+    /// travel, is a yard retirement boundary (published to CTC as <c>TrackBlockDefinition.IsYardExit</c>). Explicit
+    /// layout data only, like <see cref="IsYardEntry"/>; not the same blocks (Green: trains leave the yard at 63
+    /// and return to it from 57).
+    /// </summary>
+    public bool IsYardExit { get; set; }
+
+    /// <summary>
     /// Physically occupied by <see cref="TrainId"/>: any part of that train is in this block. A train
     /// longer than a block, or straddling a boundary, occupies several blocks at once.
     /// </summary>

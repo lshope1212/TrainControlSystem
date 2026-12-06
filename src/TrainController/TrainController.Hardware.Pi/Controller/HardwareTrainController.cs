@@ -103,11 +103,22 @@ public sealed class HardwareTrainController
         var beaconUsed = m.Beacon.IsValid && m.Beacon.IsNewlyReceived;
         if (beaconUsed)
         {
-            _station = new StationTarget(m.Beacon.NextStationName, m.Beacon.DistanceToStationMeters, m.Beacon.PlatformSide);
+            _station = new StationTarget(m.Beacon.NextStationName, m.Beacon.DistanceToStationMeters, m.Beacon.PlatformSide)
+            {
+                IsServiceStop = m.Beacon.IsServiceStop,
+                StopDwellSeconds = m.Beacon.DwellSeconds,
+            };
         }
         else if (_station is not null)
         {
             _station.Distance -= travelled;
+
+            // The stop instruction is live (the plan may change after the beacon was read).
+            if (!_station.Served && m.Beacon.IsValid && m.Beacon.NextStationName == _station.Name)
+            {
+                _station.IsServiceStop = m.Beacon.IsServiceStop;
+                _station.StopDwellSeconds = m.Beacon.DwellSeconds;
+            }
         }
 
         // ---- authority estimate: trust received values only while the track signal is valid ----
@@ -141,9 +152,13 @@ public sealed class HardwareTrainController
             }
             else if (_station.Distance < -cfg.StationDistanceThresholdMeters)
             {
+                bool wasStop = _station.IsServiceStop;
                 _station = null;
-                stationEvent = StationEvent.PassedWithoutStopping;
-                notes.Add($"Passed {label} without stopping.");
+                stationEvent = wasStop ? StationEvent.PassedWithoutStopping : StationEvent.PassedThrough;
+                if (wasStop)
+                {
+                    notes.Add($"Passed {label} without stopping.");
+                }
             }
         }
 
@@ -236,11 +251,17 @@ public sealed class HardwareTrainController
         // ---- station braking: automatic in both modes ----
         var stationStop = Square(Math.Max(0.0, speed)) / (2.0 * sb) + cfg.StationBrakingMarginMeters;
         var hasStation = _station is not null && double.IsFinite(_station.Distance);
-        var atStation = hasStation && Math.Abs(_station!.Distance) <= cfg.StationDistanceThresholdMeters && isStopped;
+        // Only an explicit service stop makes the train stop at a station (same rule as the software controller).
+        var serviceStop = hasStation && _station!.IsServiceStop;
+        var atStation = serviceStop && Math.Abs(_station!.Distance) <= cfg.StationDistanceThresholdMeters && isStopped;
+        if (_station is { Dwelling: true, IsServiceStop: false })
+        {
+            _station.MarkServed(); // the stop instruction was withdrawn while dwelling
+        }
 
         double? toBrakePoint = null;
         var stationBrake = false;
-        if (hasStation && !_station!.Served)
+        if (serviceStop && !_station!.Served)
         {
             toBrakePoint = _station.Distance - speed * dt - stationStop;
             stationBrake = !atStation && toBrakePoint.Value <= 0.0;
@@ -259,7 +280,7 @@ public sealed class HardwareTrainController
 
             _station.Dwelling = true;
             _station.DwellSeconds += dt;
-            if (_station.DwellSeconds >= cfg.StationDwellTimeSeconds)
+            if (_station.DwellSeconds >= (_station.StopDwellSeconds ?? cfg.StationDwellTimeSeconds))
             {
                 _station.MarkServed();
             }
@@ -290,7 +311,9 @@ public sealed class HardwareTrainController
                 PlatformSide.Both => " Doors will open on both sides.",
                 _ => string.Empty,
             };
-            announce = $"Next station: {_station.Name}.{doorSide}";
+            announce = _station.IsServiceStop
+                ? $"Next station: {_station.Name}.{doorSide}"
+                : $"Approaching {_station.Name}. This train does not stop here.";
         }
 
         var driverText = d.AnnouncementRequest.Trim();
@@ -364,7 +387,7 @@ public sealed class HardwareTrainController
         {
             Cap(0.0, TargetSpeedConstraint.StationStop);
         }
-        else if (hasStation && !_station!.Served)
+        else if (serviceStop && !_station!.Served)
         {
             Cap(StopFrom(_station.Distance - cfg.StationBrakingMarginMeters, sb), TargetSpeedConstraint.StationStop);
         }
@@ -440,6 +463,7 @@ public sealed class HardwareTrainController
                 NextStationName = _station?.Name ?? string.Empty,
                 DistanceToNextStationMeters = hasStation && _station is not null ? _station.Distance : null,
                 PlatformSide = _station?.Side ?? PlatformSide.None,
+                NextStationIsServiceStop = _station?.IsServiceStop ?? false,
                 RemainingAuthorityMeters = _authorityLeft,
                 AuthorityRecalibrated = authorityFresh,
                 ServiceBrakeStoppingDistanceMeters = stationStop,
@@ -519,6 +543,12 @@ public sealed class HardwareTrainController
         public bool Dwelling { get; set; }
 
         public double DwellSeconds { get; set; }
+
+        /// <summary>Explicit service stop for this train; false = pass through.</summary>
+        public bool IsServiceStop { get; set; }
+
+        /// <summary>Instructed dwell (s); null = configured default.</summary>
+        public double? StopDwellSeconds { get; set; }
 
         public void MarkServed()
         {

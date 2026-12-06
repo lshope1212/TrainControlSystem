@@ -370,7 +370,7 @@ public partial class TrackService : ITrackService
                 SpeedLimitKilometersPerHour = UnitConversion.MetersPerSecondToKilometersPerHour(b.SpeedLimitMetersPerSecond),
                 HasHeater = b.HasHeater, Beacon = b.Beacon, BeaconTargetBlockId = b.BeaconTargetBlockId,
                 NormalNextBlockId = b.NormalNextBlockId, ReverseNextBlockId = b.ReverseNextBlockId,
-                IsYardEntry = b.IsYardEntry
+                IsYardEntry = b.IsYardEntry, IsYardExit = b.IsYardExit
             }).ToList()
         }).ToList()
     };
@@ -393,7 +393,8 @@ public partial class TrackService : ITrackService
         // Only the head block names its train: a train spanning several blocks receives ONE environment.
         return new() { BlockId = b.Id, TrainId = b.IsTrainHead ? b.TrainId : string.Empty,
             CommandedSpeedMetersPerSecond = b.TrainCommandedSpeedMetersPerSecond, ActualSpeedMetersPerSecond = b.ActualSpeedMetersPerSecond,
-            AuthorityMeters = b.TrainAuthorityMeters,
+            // A retiring train's head in its yard exit block also gets the (unmodelled) yard lead beyond it.
+            AuthorityMeters = b.TrainAuthorityMeters + YardLeadAuthority(b),
             MovementRequestId = !b.HasFailure && (!b.IsOccupied || b.CodeAppliesToOccupant) ? b.MovementRequestId : string.Empty,
             Signal = b.EffectiveSignal, Beacon = b.Beacon, BeaconTargetBlockId = b.BeaconTargetBlockId, ElevationMeters = b.ElevationMeters,
             GradePercent = b.GradePercent, TemperatureCelsius = b.TemperatureCelsius, WaitingPassengers = b.WaitingPassengers,

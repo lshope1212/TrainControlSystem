@@ -1777,11 +1777,11 @@
                                 </DataGridTextColumn>
 
                                 <DataGridTextColumn Header="Destination"
-                                                    Binding="{Binding TargetBlockId}"
+                                                    Binding="{Binding DestinationDisplay}"
                                                     Width="90"/>
 
                                 <DataGridTextColumn Header="Arrival Time"
-                                                    Binding="{Binding TargetArrivalTimeDisplay}"
+                                                    Binding="{Binding ArrivalDisplay}"
                                                     Width="90"/>
 
                                 <DataGridTextColumn Header="Dwell (sec)"
@@ -1840,11 +1840,11 @@
                                                     Width="45"/>
 
                                 <DataGridTextColumn Header="Destination"
-                                                    Binding="{Binding BlockId}"
+                                                    Binding="{Binding DestinationDisplay}"
                                                     Width="90"/>
 
                                 <DataGridTextColumn Header="Arrival Time"
-                                                    Binding="{Binding ArrivalTimeDisplay}"
+                                                    Binding="{Binding ArrivalDisplay}"
                                                     Width="90"/>
 
                                 <DataGridTextColumn Header="Dwell (sec)"
