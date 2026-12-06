@@ -401,7 +401,8 @@ public class MainWindowViewModel : ViewModelBase
     /// </summary>
     public ICommand ApplyTrainPlanCommand { get; }
 
-    /// <summary>Tickets sold per hour on the selected line, as last reported by the Track Model.</summary>
+    /// <summary>The selected line's throughput (tickets sold during the preceding simulation hour): CTC's sum of the
+    /// Track Model's station values, i.e. the sum of <see cref="CurrentLineStationTicketSales"/>.</summary>
     public int CurrentLineTicketSalesPerHour => SelectedLine?.TicketSalesPerHour ?? 0;
 
     /// <summary>The selected line's stations (zero-sale stations included) with their tickets sold per hour.</summary>

@@ -105,7 +105,16 @@ public interface ICTCService
     /// </summary>
     Task SynchronizeMovementRequestsAsync(CancellationToken cancellationToken = default);
 
-    void ApplyTicketSales(TicketSalesMessage message);
+    /// <summary>
+    /// Applies the Track Model's ticket sales for one line. A station snapshot REPLACES the line's station values
+    /// and the line's throughput becomes the sum of its known, unique stations (the incoming line total is not
+    /// used). A repeated or older snapshot of the same run, or one of a run that ended with a system reset, is
+    /// ignored (returns false). A message without stations from a sender without a run ID is the line-level
+    /// compatibility path: it sets the line total directly.
+    /// </summary>
+    /// <returns>True when the message was applied.</returns>
+    /// <exception cref="ArgumentException">Unknown line, negative values, a station without an ID or listed twice; nothing changes.</exception>
+    bool ApplyTicketSales(TicketSalesMessage message);
 
     /// <summary>
     /// Records the time reported by the external system clock, then releases every queued

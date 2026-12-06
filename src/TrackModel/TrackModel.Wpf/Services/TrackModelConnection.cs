@@ -135,6 +135,7 @@ public sealed class TrackModelConnection
     public static readonly TimeSpan AuthorityLeaseCheckInterval = TimeSpan.FromMilliseconds(100);
 
     // UI thread only.
+    private readonly TrainControl.SystemClock.SystemTimeMessageFilter _clockFilter = new();
     private int _layoutRequestVersion;
     private Guid _latestSnapshotId;
     private DateTimeOffset _lastObservedAtUtc;
@@ -404,6 +405,22 @@ public sealed class TrackModelConnection
             return;
         }
 
+        // The shared clock's state stream (10 Hz): applied quietly, with no status line and no TestUI echo.
+        // A TestUI's stand-in clock (no clock ID) is an operator input and takes the normal path below.
+        if (envelope.MessageType == nameof(SystemTimeMessage))
+        {
+            var clock = MessageSerializer.DeserializePayload<SystemTimeMessage>(envelope);
+            if (!string.IsNullOrEmpty(clock.ClockId))
+            {
+                await _dispatcher.InvokeAsync(() =>
+                {
+                    try { ApplyClock(clock); }
+                    catch (ArgumentException ex) { StatusReported?.Invoke(this, "Rejected clock state: " + ex.Message); }
+                });
+                return;
+            }
+        }
+
         // Position telemetry is a 10 Hz stream, not an operator input: it is not echoed to the TestUI.
         bool telemetry = envelope.MessageType == nameof(TrainStateMessage);
         var result = new TrackModelInputResultMessage { MessageType = envelope.MessageType };
@@ -441,7 +458,7 @@ public sealed class TrackModelConnection
                         _track.ApplyFailures(MessageSerializer.DeserializePayload<TrackModelFailureCommandMessage>(envelope));
                         PublishNow(); break; // a fault is safety-relevant: no debounce before the wayside sees it
                     case nameof(SystemTimeMessage):
-                        _track.SetSystemTime(MessageSerializer.DeserializePayload<SystemTimeMessage>(envelope).SystemTime); break;
+                        ApplyClock(MessageSerializer.DeserializePayload<SystemTimeMessage>(envelope)); break;
                     case nameof(TrackModelTemperatureCommandMessage):
                         _track.ApplyTemperature(MessageSerializer.DeserializePayload<TrackModelTemperatureCommandMessage>(envelope)); break;
                     case nameof(TrackModelPassengerDemandMessage):
@@ -465,6 +482,22 @@ public sealed class TrackModelConnection
         });
         // This optional tester endpoint never changes delivery to the real modules.
         if (!telemetry) _testUiResults.Writer.TryWrite(result);
+    }
+
+    /// <summary>
+    /// One simulation-clock state, unless it is out of date (an older state of the shared clock is dropped; a
+    /// TestUI clock is refused while the shared clock runs). Station ticket sales follow the simulation time that
+    /// elapsed (<see cref="ITrackService.ApplySystemTime"/>); a change in them publishes a snapshot. UI thread only.
+    /// </summary>
+    private void ApplyClock(SystemTimeMessage clock)
+    {
+        if (!_clockFilter.TryAccept(clock, DateTimeOffset.UtcNow, out var rejection))
+        {
+            if (string.IsNullOrEmpty(clock.ClockId)) throw new InvalidOperationException(rejection);
+            return;
+        }
+
+        _track.ApplySystemTime(clock);
     }
 
     /// <summary>One Train Model position report. UI thread only.</summary>

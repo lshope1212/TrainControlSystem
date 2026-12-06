@@ -54,6 +54,8 @@ public sealed class BlockViewModel : ViewModelBase
     public int Boarding => _block.BoardingPassengers;
     public int Disembarking => _block.DisembarkingPassengers;
     public int TicketsSold => _block.TicketsSold;
+    /// <summary>Tickets sold at this block's physical station during the preceding simulation hour.</summary>
+    public int StationTicketsPerHour => _block.StationTicketsPerHour;
     public int Waiting => _block.WaitingPassengers;
     public Brush StateBrush => HasFailure ? Brushes.DarkOrange : IsClosed ? Brushes.SlateGray : IsOccupied ? Brushes.IndianRed : Brushes.ForestGreen;
     public string FailureSummary => string.Join(", ", new[]

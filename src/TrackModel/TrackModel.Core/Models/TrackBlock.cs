@@ -94,7 +94,11 @@ public class TrackBlock
     [JsonIgnore] public int WaitingPassengers { get; set; }
     [JsonIgnore] public int BoardingPassengers { get; set; }
     [JsonIgnore] public int DisembarkingPassengers { get; set; }
+    /// <summary>Lifetime tickets from customer arrivals recorded at this block (the operator's "customers arrive" input).</summary>
     [JsonIgnore] public int TicketsSold { get; set; }
+    /// <summary>Tickets sold during the preceding simulation hour at this block's PHYSICAL station (the same value on
+    /// every block of the station; not to be summed over blocks). 0 for a block without a station.</summary>
+    [JsonIgnore] public int StationTicketsPerHour { get; set; }
     [JsonIgnore] public bool HasFailure => BrokenRail || TrackCircuitFailure || PowerFailure;
     [JsonIgnore] public bool HasBeacon => Beacon.Length > 0;
     // Demonstration policy: installed heaters run at/below freezing when powered.

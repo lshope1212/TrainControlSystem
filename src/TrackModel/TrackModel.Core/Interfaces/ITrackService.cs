@@ -9,6 +9,8 @@ public interface ITrackService
     TimeSpan SystemTime { get; }
     int LayoutRevision { get; }
     event EventHandler? StateChanged;
+    /// <summary>The simulation time changed (raised for every new time, also when no other state changed).</summary>
+    event EventHandler? SystemTimeChanged;
     /// <summary>One atomic occupancy step of a train, raised while the layout shows exactly that step.</summary>
     event EventHandler<TrackOccupancyTransitionEventArgs>? OccupancyTransition;
     /// <summary>Placement, fault and retirement of trains tracked from position telemetry.</summary>
@@ -38,6 +40,8 @@ public interface ITrackService
     bool ApplyPassengerExchange(PassengerExchangeMessage message);
     BeaconMessage? CreateTrainBeacon(string blockId);
     void SetSystemTime(TimeSpan time);
+    /// <summary>Adopts a shared-clock state; ticket sales follow the simulation time that actually elapsed (see <see cref="Services.TrackService.ApplySystemTime"/>).</summary>
+    void ApplySystemTime(SystemTimeMessage message);
     void SetMaintenance(string blockId, MaintenanceState state);
     TrackLayoutMessage CreateLayoutMessage();
     TrackModelBlockStateMessage CreateBlockState(string blockId);

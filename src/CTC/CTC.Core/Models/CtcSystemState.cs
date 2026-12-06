@@ -30,6 +30,12 @@ public class CtcSystemState
     public List<MovementRequestState> RetiredTrainCancellations { get; } = [];
 
     /// <summary>
+    /// Track Model runs that ended with a whole-system reset (newest last, a few kept): their ticket-sales
+    /// snapshots, still in flight or re-sent, can no longer repopulate the reset throughput.
+    /// </summary>
+    public List<string> RetiredTicketSalesRuns { get; } = [];
+
+    /// <summary>
     /// Current simulation time of day. Set externally from the shared simulation
     /// clock; CTC does not advance it on its own.
     /// </summary>

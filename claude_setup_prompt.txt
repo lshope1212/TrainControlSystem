@@ -1,687 +1,493 @@
-# TrainControlSystem – Explicit Station Stops and Automatic Yard Retirement
+# TrainControlSystem – Fix Ticket Sales and Line Throughput
 
 ## Objective
 
-Implement two major operational improvements to the existing TrainControlSystem solution in preparation for the WP3 demonstration:
+Fully implement and validate the ticket sales and throughput functionality across the integrated TrainControlSystem solution in preparation for the WP3 demonstration.
 
-1. Trains should only perform station stops at explicitly designated destinations in their Active Movement Plan.
-2. Trains should automatically return to a valid yard entrance after completing their assigned service and retire from the system.
+Throughput is defined as:
 
-Both changes must work across the fully integrated system, not merely within the CTC UI.
+**Throughput (tickets/hour) = Sum of tickets sold at every unique physical station on a line during the preceding simulation hour.**
 
-Begin by thoroughly inspecting the current repository, existing contracts, module implementations, documentation, track topology data, and automated tests.
+The intended division of responsibilities is:
 
-The Luke_CTC branch has previously contained the more developed CTC implementation. Verify the current working branch and repository state before making changes. Do not switch branches, discard changes, or overwrite teammates' work.
+- Track Model generates and records ticket sales at each station.
+- Track Model transmits station-level ticket sales information to CTC through the existing communication architecture.
+- CTC calculates the total throughput for each line using the received station-level information.
+- CTC displays both individual station ticket sales and total line throughput.
 
-Reuse existing infrastructure wherever possible. Do not unnecessarily rewrite functionality that already works.
+This functionality must work independently for the Red, Green, and any other configured lines.
 
-## 1. Existing implementation to investigate
+Before making changes, thoroughly inspect the current repository and determine what is already implemented. Reuse existing functionality wherever possible.
 
-Inspect at minimum:
+## 1. Investigate the current implementation
 
-### CTC
+Inspect the relevant code within:
 
-- CTCService.cs
-- MovementPlanner.cs
-- MovementRequestPlanner.cs
-- MovementRequestCoordinator.cs
-- TrainDispatchCoordinator.cs
-- ManualDispatchPlanner.cs
-- RouteManager.cs
-- AuthorityManager.cs
-- SpeedPlanner.cs
-- DwellTimePolicy.cs
-- ScheduleTemplateConverter.cs
-- ScheduleCsvImporter.cs
-- YardEntries.cs
-- TrainLocationTracker and associated tracking models
-- DispatchedTrainState.cs
-- MovementPlanStop.cs
-- TrainMovementPhase.cs
-- MainWindowViewModel.cs
-- MainWindow.xaml
-
-### Other modules
-
-Investigate the relevant implementations within:
-
-- Track Controller
-- Track Model
-- Train Controller
-- Train Model
-- Shared contracts and communication infrastructure
-- Existing integration and subsystem tests
+- Track Model Core and WPF projects.
+- CTC.Core.
+- CTC.Wpf.
+- Shared TrainControl.Contracts.
+- Shared communication infrastructure.
+- Shared simulation clock.
+- Launcher and system reset infrastructure.
+- Existing unit and integration tests.
 
 Pay particular attention to:
 
-- TrainDispatchRequestMessage
-- TrainRouteUpdateMessage
-- TrainDispatchStatusMessage
-- TrainDispatchStage
-- TrackModelTrainEnvironmentMessage
-- Movement requests and movement authority contracts
-- Station beacon information
-- Train activation and deactivation messages
-- Passenger boarding and disembarking logic
-- Shared simulation clock
-- Track topology and yard metadata
+- TicketSalesMessage.cs
+- StationTicketSales
+- CTCService.ApplyTicketSales()
+- CtcLineState.cs
+- StationTicketSalesViewModel.cs
+- MainWindowViewModel.cs
+- MainWindow.xaml
+- TrackModelPassengerDemandMessage.cs
+- StationPassengerMessage.cs
+- Track Model station and passenger models.
+- Existing random passenger or ticket generation logic.
+- Existing ticket-sales message publishers and receivers.
+- Existing clock and reset handlers.
 
-Existing findings to verify:
+The following observations were made during a repository review:
 
-- MovementPlanner.CreateStops currently creates stops from timed schedule blocks.
-- ScheduleTemplateConverter appears to distinguish explicitly timed blocks from intermediate route blocks.
-- ManualDispatchPlanner appears to create untimed intermediate blocks and one timed destination.
-- MovementPlanner.PhaseAtStop currently transitions a train to Completed after its final destination and dwell.
-- CTCService.AdvanceMovementPlansAsync does not appear to initiate another movement for a Completed train.
-- TrainDispatchStage already contains a Retired value.
-- YardEntries currently identifies blocks marked IsYardEntry, which represent where trains leave the yard and enter service. Do not assume these are necessarily valid retirement locations.
+1. TicketSalesMessage already supports both line-level and station-level hourly ticket sales.
+2. CTCService.ApplyTicketSales currently assigns the line throughput directly from message.TicketsPerHour rather than calculating the sum of station-level values.
+3. CtcLineState already maintains a dictionary of station ticket sales and a property for total line throughput.
+4. Existing CTC station identification accounts for multiple blocks representing the same physical station.
+5. TicketSalesMessage documentation already defines throughput using the preceding simulation hour.
+6. TrackModelPassengerDemandMessage explicitly distinguishes waiting passenger demand from selling tickets.
 
-These findings are starting points for investigation, not instructions to blindly change those implementations.
+Verify these observations against the current working branch.
 
-# PART A – Explicit station stops
+Determine whether the current issue originates from ticket generation, calculation, message publication, communication, CTC aggregation, UI updates, or a combination of these.
 
-## 2. Required station behavior
+Do not assume the existing implementation is entirely missing.
 
-A station's physical presence on a train's route must not automatically cause that train to stop.
+## 2. Track Model ticket generation
 
-A train should only perform a passenger-service stop at a station when that particular station visit is an explicitly designated destination in its current Active Movement Plan.
+The Track Model must be the authoritative source of ticket sales.
 
-Consider this example:
+Each physical station should independently generate a randomized number of new ticket purchases at regular simulation-time intervals.
 
-Route:
+Unless the existing project requirements specify a different appropriate interval or range, use the following configurable defaults:
 
-Yard → Station A → Station B → Station C → Station D
+- Ticket generation interval: 60 simulation seconds.
+- Minimum new tickets per station per interval: 0.
+- Maximum new tickets per station per interval: 3, inclusive.
 
-The dispatcher creates a schedule containing an arrival time only for Station D.
+Centralize these configuration values so that they can easily be adjusted later.
 
-Expected behavior:
+Do not create separate ticket generation logic for the Red and Green lines. Use a common implementation driven by the configured track layout.
 
-- The train departs the yard.
-- The train travels through Station A without performing a station stop.
-- The train travels through Station B without performing a station stop.
-- The train travels through Station C without performing a station stop.
-- The train decelerates appropriately for Station D.
-- The train stops at Station D.
-- The train completes the configured dwell at Station D.
-- The train proceeds to its next explicitly designated destination, or begins returning to the yard if no destinations remain.
+Each physical station should generate tickets independently.
 
-An intermediate station must not independently introduce:
+Do not generate tickets independently for every block representing a station.
 
-- Station-specific braking or stopping commands.
-- A default station dwell.
-- Door-opening commands.
-- Passenger boarding or disembarking.
-- An arrival or service-stop announcement.
-- A new destination in the Active Movement Plan.
-- A station-specific authority restriction.
+For example, if two adjacent blocks represent the same physical station, that station must have only one ticket generation process and one sales history.
 
-Informational announcements for passing stations may remain if appropriate, but must not indicate that the train is stopping there.
+Use a persistent random number generator rather than creating a new random generator on every simulation tick.
 
-The train must continue obeying all ordinary speed limits, movement authority, switch positions, signals, occupancy restrictions, emergency brakes, failures, maintenance restrictions, and other safety requirements.
+Provide a mechanism for deterministic testing, such as an injectable random number source or configurable seed.
 
-Passing through a station does not mean that the train is prohibited from stopping there for legitimate safety reasons.
+## 3. Ticket sales history and rolling hourly calculation
 
-## 3. Apply this behavior to every dispatch and movement method
+Maintain a timestamped history of ticket sales for every physical station.
 
-### A. Automatic scheduled dispatch
+Each sales record should logically contain:
 
-Only blocks explicitly assigned arrival times by the dispatcher should become scheduled movement destinations.
+- Line identifier.
+- Unique station identifier.
+- Simulation timestamp or elapsed simulation time.
+- Number of newly sold tickets.
 
-Intermediate blocks generated by the routing algorithm must remain traversal-only blocks, even when they contain stations.
+For example:
 
-Verify this behavior for:
+Station A:
 
-- Schedule Builder.
-- CSV schedule import.
-- Programmatically generated schedules.
-- Routes with multiple explicitly timed station destinations.
-- Routes that visit the same physical block more than once.
+- 12:01 – 2 tickets sold.
+- 12:02 – 1 ticket sold.
+- 12:03 – 3 tickets sold.
+- 12:04 – 0 tickets sold.
 
-Do not populate untimed station blocks with automatically generated stop arrival times or dwell times.
+The station's hourly ticket sales must equal the sum of ticket sales occurring during the preceding 60 simulation minutes.
 
-Estimated traversal times, if needed for internal calculations, must not be mistaken for explicit stop instructions.
+Use a consistent rolling-window boundary convention, such as:
 
-### B. Manual dispatch
+Current simulation time minus 60 minutes, exclusive, through current simulation time, inclusive.
 
-When the dispatcher uses Manual Mode to dispatch a train toward a selected destination, the train should only stop at that destination unless additional explicit destinations are subsequently assigned.
+Older sales must expire from the rolling calculation as simulation time progresses.
 
-All intermediate stations must be treated as pass-through stations.
+Do not:
 
-### C. Active Movement Plan updates
+- Replace the existing hourly ticket count with a new random number every update.
+- Clear all sales at the beginning of every clock hour.
+- Treat cumulative lifetime ticket sales as hourly throughput.
+- Extrapolate a partial hour into an estimated full-hour value.
+- Count the same sales event multiple times.
+- Allow sales history to grow indefinitely.
 
-When the dispatcher changes an active train's destination, the train should follow its revised movement plan without automatically stopping at intermediate stations.
+A newly started simulation should begin with zero ticket sales and gradually accumulate them.
 
-Preserve the existing semantics for editing, replacing, or retaining subsequent explicit destinations.
+Reuse existing rolling-window logic if it already exists and behaves correctly.
 
-Ensure that old station-stop instructions are invalidated when a movement plan changes.
+An efficient queue, timestamped bucket collection, or equivalent data structure is acceptable. Avoid scanning unnecessarily large historical collections on every simulation tick.
 
-A station that was previously a destination must not continue causing a stop after that destination has been replaced.
+## 4. Shared simulation clock integration
 
-## 4. Preserve explicit dwell behavior
+Ticket generation and hourly expiration must use the existing shared simulation clock.
 
-Retain the existing default station dwell time of 45 simulation seconds for explicitly designated station destinations when no dwell override is provided.
+Do not introduce a separate wall-clock timer for ticket generation.
 
-Retain dispatcher-configured dwell times.
+The behavior must correctly support:
 
-Do not assign default dwell times merely because a block contains a station.
+### Normal simulation operation
 
-Distinguish:
+Generate a new random batch of ticket purchases for every elapsed ticket generation interval.
 
-- An untimed traversal-only station block.
-- An explicitly timed station destination.
-- An explicitly timed non-station destination.
-- An explicitly designated station with a zero-second dwell override.
+### Paused simulation
 
-For a zero-second dwell override, preserve the intended explicit-stop semantics without adding an artificial waiting period.
+No new ticket purchases should be generated while the simulation clock is paused.
 
-Dwell timing must continue to use the shared simulation clock.
+Existing ticket sales must not expire while simulation time is paused.
 
-Verify that actual station arrival and stopping behavior are coordinated correctly between CTC and Train Controller. Entering a station block must not cause the entire dwell to expire before the train has actually completed its required stop.
+Repeated clock messages containing the same time must not generate additional ticket sales.
 
-Preserve appropriate departure timing and speed recalculation for subsequent destinations.
+### Accelerated simulation
 
-## 5. Investigate and fix the integrated root cause
+Ticket generation and expiration must follow simulated time, not real-world elapsed time.
 
-The existing CTC implementation may already distinguish timed destinations from untimed intermediate station blocks.
+For example, if five simulation minutes elapse between clock updates, process all five elapsed generation intervals exactly once.
 
-Therefore, do not assume that CTC schedule generation is the primary source of the problem.
+Do not generate only one batch simply because only one clock message was received.
 
-Trace the complete flow:
+### System start and reset
 
-CTC Active Movement Plan → movement request → Track Controller → Track Model → Train Model / Train Controller → actual train movement
+Starting a new simulation or resetting the system must initialize:
 
-Determine whether station stopping is currently triggered by:
+- Station ticket sales history.
+- Rolling hourly station totals.
+- Last processed generation interval.
+- Line throughput.
+- Relevant pending publication state.
 
-- Physical station metadata.
-- Station beacons.
-- Next-station information.
-- Movement authority segmentation.
-- Automatically generated dwell times.
-- Train Controller station state logic.
-- Another subsystem's interpretation of route information.
+CTC must display zero throughput after a successful system reset.
 
-Identify the actual root cause before implementing the fix.
+### Clock discontinuities
 
-The system needs an unambiguous distinction between:
+Inspect how the existing simulation handles setting the start time, backward clock changes, and midnight rollover.
 
-1. A station existing physically on the track.
-2. A particular train being instructed to perform a service stop at that station.
+Do not interpret a dispatcher setting the starting time as several hours of elapsed passenger activity.
 
-If existing shared contracts do not communicate sufficient information, minimally extend them to convey explicit stop intent and the appropriate target.
+Distinguish actual elapsed simulation time from explicit clock configuration changes.
 
-Account for repeated visits to the same block, movement-plan revisions, stale messages, and multiple trains traveling through the same station with different destinations.
+Prefer a monotonic elapsed-simulation-time basis within each simulation run if supported by the existing architecture.
 
-The Train Controller must not infer a required passenger stop solely from the presence of a station beacon.
+Prevent duplicate ticket generation or invalid expiration when the clock moves backward or crosses midnight.
 
-Preserve existing physical station metadata, announcements for actual stops, safety logic, and normal module communication boundaries.
+## 5. Distinguish ticket purchases from passenger boarding
 
-Do not make CTC directly control train brakes, doors, or power.
+Ticket sales and passenger boarding are related but distinct events.
 
-# PART B – Automatic yard return and retirement
+For this implementation, randomized ticket purchases are the source of throughput.
 
-## 6. Required train lifecycle
+Ticket sales should not depend on whether a train currently occupies a station or whether a train has arrived there.
 
-Introduce automatic return-to-yard behavior after a train completes all explicitly designated destinations and finishes its final dwell.
+A station must be capable of selling tickets while no trains are operating on its line.
 
-The desired lifecycle is:
+Inspect the existing passenger demand, boarding, and disembarking logic.
 
-1. Dispatched from yard.
-2. In service.
-3. Traveling between explicit destinations.
-4. Final destination reached.
-5. Final dwell completed.
-6. Returning to yard.
-7. Yard arrival and retirement confirmed.
-8. Retired from active service.
+If randomized ticket generation can naturally be integrated with the existing passenger waiting population, reuse that infrastructure where appropriate.
 
-This must apply to:
+However:
 
-- Automatically scheduled trains.
-- Manually dispatched trains.
-- Trains whose movement plans were modified during operation.
+- Do not count passenger boarding as an additional ticket sale if the passenger already purchased a ticket.
+- Do not count passenger disembarking as a ticket sale.
+- Do not treat the current waiting passenger population as the number of tickets sold.
+- Do not decrease historical ticket sales when passengers board.
+- Do not introduce a second independent ticket-sales generator if one already exists.
 
-Completing a movement plan must no longer leave the train permanently occupying its final destination when a legal return-to-yard movement is possible.
+Passenger demand and throughput must not accidentally double-count the same activity.
 
-Do not immediately despawn a train when it completes its final destination.
+Preserve existing passenger exchange, train capacity, station dwell, and train movement behavior.
 
-The train must physically travel back to the yard.
+Do not unnecessarily expand this task into a complete redesign of the passenger simulation.
 
-## 7. Identify valid yard retirement destinations
+## 6. Transmit station ticket sales to CTC
 
-Inspect the track and vehicle data, existing track layout definitions, topology importers, and yard-related metadata for each line.
+Reuse the existing TicketSalesMessage and StationTicketSales shared contracts wherever possible.
 
-Determine:
+The Track Model should publish a complete station ticket-sales snapshot for each configured line.
 
-- Where trains leave the yard.
-- Where trains can legally return to the yard.
-- Whether the yard is represented as a physical block, a connection, or a logical boundary.
-- Which directions of travel are valid for yard entry and exit.
+Each message should include:
 
-The existing IsYardEntry property appears to identify blocks where trains leave the yard to enter service.
+- LineId.
+- All unique physical stations belonging to that line.
+- Unique station identifiers.
+- Station display names.
+- Tickets sold at each station during the preceding simulation hour.
 
-Do not blindly use these same blocks as retirement destinations.
+Include stations that currently have zero ticket sales.
 
-If necessary, introduce appropriate yard-return metadata that explicitly identifies a legal retirement boundary.
+Publish updated information at an appropriate interval, preferably every simulated minute or through the existing periodic Track Model snapshot infrastructure when ticket sales change.
 
-Do not hardcode Red Line or Green Line block numbers into CTC business logic.
+Ensure that CTC receives initial zero-value snapshots, updated snapshots after ticket generation or expiration, and reset snapshots.
 
-Use the authoritative topology and track configuration.
+If CTC starts after the Track Model, reconnects, or temporarily misses messages, it must be able to recover from a subsequent complete snapshot.
 
-The implementation must support multiple possible yard-return destinations on a line.
+Do not require CTC to receive every individual ticket purchase event.
 
-Red and Green may share the same physical yard, but trains must retain their assigned line throughout active service.
+Maintain the existing module communication architecture. Do not introduce direct project dependencies between subsystem WPF applications.
 
-A train dispatched on the Green Line must not be routed onto the Red Line, or vice versa.
+If the existing message's TicketsPerHour property is needed for backward compatibility, retain it.
 
-## 8. Select the nearest legally reachable yard
+However, the authoritative CTC line throughput calculation must be performed using the individual station values for a complete station snapshot.
 
-When a train finishes its final explicit destination and dwell:
+Where necessary, add compatible snapshot sequencing, simulation-run identification, or timestamps to prevent stale messages from overwriting newer values, especially after reset.
 
-1. Determine its supported current location and direction of travel using the existing tracking system.
-2. Identify all configured yard-return destinations belonging to its line.
-3. Calculate legal routes to those destinations.
-4. Select the shortest legally traversable route by total track travel distance.
-5. Generate a return-to-yard movement using the existing movement planning and authority infrastructure.
+Do not unnecessarily introduce new message types if the existing contracts can support the required functionality.
 
-The route must respect:
+## 7. CTC throughput calculation
 
-- Track directionality.
-- Current direction of travel.
-- Legal switch connections.
-- Line boundaries.
-- Existing route continuity requirements.
-- Speed limits.
-- Maintenance restrictions.
-- Occupancy and movement authority requirements.
+Update the existing CTC ticket-sales processing logic so that CTC calculates line throughput from the station-level ticket sales received from the Track Model.
 
-Do not reverse trains or traverse illegal switch connections merely to obtain a shorter route.
+The calculation should be equivalent to:
 
-If a route is temporarily obstructed, reuse existing authority restriction, waiting, and recovery behavior.
+Line throughput = Sum of rolling hourly ticket sales at every unique station belonging to the line.
 
-If no legal yard route exists, or the train's location cannot be reliably inferred, keep the train in a safe state and display a meaningful reason to the dispatcher.
+For example:
 
-Do not despawn it or create an invalid route.
+Green Line:
 
-Allow the movement to be retried when the conditions permitting it become available.
+- Station A: 45 tickets/hour.
+- Station B: 72 tickets/hour.
+- Station C: 38 tickets/hour.
 
-## 9. Generate a proper return-to-yard movement
+Green Line throughput = 155 tickets/hour.
 
-Represent return-to-yard behavior using the existing Active Movement Plan and train lifecycle infrastructure wherever possible.
+Red Line:
 
-Prefer an explicit movement purpose, such as:
+- Station D: 24 tickets/hour.
+- Station E: 36 tickets/hour.
+- Station F: 52 tickets/hour.
 
-- Service movement.
-- Return-to-yard movement.
+Red Line throughput = 112 tickets/hour.
 
-Potential lifecycle states include:
+These values must remain independent.
 
-- In service.
-- Awaiting yard route.
-- Returning to yard.
-- Retirement pending.
-- Retired.
+CTC should not:
 
-These names are suggestions. Adapt the implementation to the existing state model rather than unnecessarily introducing duplicate state machines.
+- Generate random ticket sales.
+- Sum ticket sales from unrelated lines.
+- Multiply the received hourly station counts by 60.
+- Add a newly received snapshot to the previous snapshot.
+- Count the same physical station multiple times.
+- Include unknown stations or stations belonging to another line.
+- Use a conflicting incoming line total instead of the calculated station sum.
 
-Maintain a distinction between service completion and physical retirement.
+Treat incoming complete snapshots as replacements of the previous station state, not incremental updates.
 
-The yard return is an automatically generated operational destination, not a passenger-service stop.
+For example:
 
-Therefore:
+First snapshot:
 
-- The train should pass through all intermediate stations.
-- No default station dwell should be generated for intermediate stations.
-- No passenger-service stop should occur during the yard return.
-- The train must continue using normal movement authority and speed planning.
-- The train must obey all normal safety restrictions.
+- Station A: 10
+- Station B: 20
+- Total: 30
 
-Because the dispatcher did not specify a scheduled yard arrival time, generate a reasonable return movement using existing speed planning capabilities.
+Second snapshot:
 
-Do not introduce an arbitrary arrival deadline that causes unsafe speed suggestions or misleading schedule warnings.
+- Station A: 12
+- Station B: 23
+- Total: 35
 
-Any generated yard arrival estimate must be clearly distinguished from a dispatcher-entered scheduled arrival time.
+CTC must display 35, not 65.
 
-Avoid duplicating yard-return movements on repeated simulation clock updates.
+Preserve existing message validation and station identification behavior.
 
-## 10. Allow the dispatcher to cancel yard return
+If legacy line-only messages must remain supported, clearly separate that compatibility path from normal station-based aggregation. Ensure the integrated Track Model publishes complete station snapshots.
 
-A train returning to the yard must remain an active train that can be selected and controlled through the existing CTC Dispatched Trains interface.
+## 8. CTC UI behavior
 
-Until retirement is committed, the dispatcher must be able to assign a new destination using the existing Active Movement Plan editing functionality.
+Reuse the existing CTC throughput display and station ticket-sales table.
 
-Example:
+Avoid unnecessary UI redesign.
 
-1. Train 001 completes its final service destination.
-2. Train 001 begins returning to the yard.
-3. The dispatcher selects Train 001.
-4. The dispatcher assigns a new station destination.
-5. The new route is validated and accepted.
-6. The yard-return movement is canceled.
-7. Train 001 resumes normal service toward the newly assigned destination.
-8. After the new destination and dwell are completed, the train automatically plans another return to the yard.
+Ensure that:
 
-Do not require the dispatcher to retire and redispatch the train.
+- The line summary displays the calculated throughput.
+- The unit is clearly labeled as tickets/hour.
+- The individual station table displays each station's rolling hourly sales.
+- Stations with zero ticket sales remain visible.
+- The line throughput equals the sum of the displayed station values.
+- Changing the selected line displays the correct line's throughput and station information.
+- Both Red and Green Line values continue updating independently, even when one line is not selected.
+- The combined territory view does not mix or incorrectly aggregate the two lines.
+- Property change notifications correctly refresh the displayed values.
+- System reset clears the displayed throughput and station sales.
 
-Preserve the train's identity, physical position, tracking information, and simulation state.
+If appropriate, add a concise tooltip explaining that throughput represents ticket sales during the preceding simulation hour.
 
-Use the current route-update and movement-request infrastructure.
+Do not add an unnecessary new window or separate throughput dashboard.
 
-If the new route is invalid or rejected, retain the existing valid yard-return plan and show the dispatcher the rejection reason.
+## 9. Preserve existing train operation
 
-Ensure a retirement operation and a dispatcher reroute cannot both commit for the same train.
+This functionality must not interfere with:
 
-## 11. Safely retire trains at the yard
-
-Retirement must be coordinated across the integrated system.
-
-Do not implement retirement merely by removing a train from the CTC Dispatched Trains collection.
-
-The Track Model, or the existing authoritative physical train lifecycle component, must confirm that the train has reached a valid yard retirement boundary.
-
-CTC's inferred position alone must not authorize physical removal.
-
-Do not retire a train prematurely because:
-
-- It has completed its final service destination.
-- Its authority is zero.
-- Its route ends unexpectedly.
-- Its occupancy is ambiguous.
-- Its tracking is lost.
-- It has merely approached a yard-adjacent block.
-- It has experienced a communication failure.
-
-Respect the train's physical footprint. Ensure that retirement does not improperly clear occupied mainline blocks while a train would still physically occupy them.
-
-Coordinate removal at a valid yard boundary according to the simulation's physical modeling conventions.
-
-Reuse the existing TrainDispatchStage.Retired infrastructure wherever appropriate.
-
-Inspect whether an existing train deactivation or retirement mechanism is already implemented in any module before introducing a new one.
-
-Retirement should be acknowledged, correlated to the correct train lifecycle, and idempotent.
-
-## 12. System-wide cleanup
-
-After successful retirement, ensure that all relevant active state is cleaned up.
-
-### CTC
-
-- Remove the train from the active Dispatched Trains list.
-- Remove its Active Movement Plan.
-- Remove its active tracking state.
-- Remove its route reservations and outstanding movement requests.
-- Stop renewing its movement authority.
-- Clear any obsolete UI selection or train-specific editing state.
-- Preserve completed schedule history where appropriate.
-- Do not accidentally dispatch a completed schedule entry again.
-
-### Track Controller
-
-- Withdraw obsolete movement requests and authority.
-- Remove retired-train authorization state.
-- Release associated reservations according to existing safety logic.
-- Stop sending obsolete train-specific commands.
-
-### Track Model
-
-- Remove the train's registered physical route.
-- Remove its physical occupancy footprint only when retirement is valid.
-- Recompute affected block occupancy and other relevant track state.
-- Publish updated block statuses.
-- Reject or ignore late telemetry from the retired train.
-
-### Train Model
-
-- Deactivate the train's simulation instance.
-- Stop physics updates for that train.
-- Remove it from active train collections and applicable UI lists.
-- Stop sending position and status messages.
-
-### Train Controller
-
-- Remove the train's controller instance and active UI entry.
-- Stop producing commands for the retired train.
-- Clear associated station, braking, door, and controller state.
-
-### Other modules
-
-Inspect MBO and any other subsystem that maintains active train-specific state.
-
-Ensure retirement does not leave stale references or active commands in those modules.
-
-Do not clear cumulative ticket-sales data or historical information merely because a train retires.
-
-If a train number is permitted to be reused under the existing ID policy, ensure that delayed messages from its previous lifecycle cannot affect its new lifecycle.
-
-# PART C – CTC UI changes
-
-## 13. Make train status visible to the dispatcher
-
-Minimally extend the existing Dispatched Trains interface to communicate yard-return behavior clearly.
-
-The dispatcher should be able to distinguish statuses such as:
-
-- En Route.
-- Dwelling.
-- Awaiting Yard Route.
-- Returning to Yard.
-- Retirement Pending.
-
-Use terminology consistent with the existing UI.
-
-While returning to the yard:
-
-- Display the yard-return destination.
-- Indicate that the destination was generated automatically.
-- Keep the train selectable.
-- Keep appropriate movement-plan editing controls enabled.
-- Continue showing its position, authority, speed, and relevant tracking information.
-
-Once retirement is confirmed, remove the train from the active list.
-
-If appropriate, record a dispatcher-readable event such as:
-
-"Train 001 completed service and retired to the Green Line yard."
-
-Do not introduce a large new UI section unless necessary.
-
-Do not substantially redesign the existing CTC interface.
-
-Preserve the existing Red/Green territory display, line selection, manual dispatch functionality, schedule controls, and dispatcher workflows.
-
-# PART D – Safety and architectural constraints
-
-## 14. Preserve existing system behavior
-
-This task must not regress the functionality already implemented and tested for WP3.
-
-In particular, preserve:
-
-- Direction-aware Red and Green Line routing.
-- Switch change requests.
-- Movement authority replacement and renewal.
-- Track Controller safety validation.
-- Occupancy-based CTC train location inference.
-- Existing improved train tracking behavior.
-- Manual and automatic dispatch.
-- Multiple simultaneous trains.
-- Station dwell at explicitly designated destinations.
-- Shared simulation clock.
-- Simulation time acceleration.
+- Automatic or manual dispatch.
+- Active Movement Plan changes.
+- Explicit station-stop behavior.
+- Train station dwell.
+- Automatic return to yard.
+- Train retirement and despawning.
+- Train location tracking.
+- Movement authority.
+- Switch and signal control.
+- Track failures and maintenance.
+- Passenger boarding and disembarking.
 - Pause and resume.
-- System reset and reset-time configuration.
-- Station ticket sales.
-- Failure handling.
-- Maintenance and block closure handling.
-- Existing named-pipe communication architecture.
+- Simulation time acceleration.
+- System reset.
 
-CTC must not gain access to privileged physical train positions simply to make retirement easier.
+Ticket sales belong to stations and lines, not individual train instances.
 
-Physical retirement confirmation is a legitimate lifecycle event, not a replacement for occupancy-based CTC train tracking.
+Retiring a train must not clear or modify the line's ticket sales history.
 
-Do not bypass the Track Controller when issuing movement commands.
+The ticket generation and publication implementation must not introduce noticeable simulation lag, excessive named-pipe communication, or blocking work on the WPF UI thread.
 
-Do not use arbitrary timers, UI delays, or hardcoded test-specific behavior to simulate successful operation.
+## 10. Automated tests
 
-Protect against:
+Add or extend comprehensive automated tests within the appropriate existing test projects.
 
-- Duplicate return-to-yard requests.
-- Duplicate retirement messages.
-- Out-of-order messages.
-- Failed route updates.
-- Late acknowledgements.
-- Stale movement authority.
-- Concurrent dispatcher actions.
-- Reset occurring during retirement or yard-return planning.
+### Track Model ticket generation tests
 
-Ensure that reset cancels pending yard-return and retirement operations and leaves the system in a genuinely clean state.
+Verify:
 
-# PART E – Testing and validation
+1. Every configured physical station can generate ticket sales.
+2. Stations on different lines maintain independent sales histories.
+3. Random ticket generation respects the configured range.
+4. Multiple blocks belonging to the same station do not generate duplicate ticket sales.
+5. Ticket generation works when no trains are dispatched.
+6. Repeated clock updates do not duplicate ticket purchases.
+7. Skipped clock intervals are processed correctly.
+8. Pausing the simulation prevents new sales.
+9. Accelerating simulation time generates the correct number of sales batches.
+10. Ticket sales older than one simulation hour expire correctly.
+11. Rolling-window boundary conditions are correct.
+12. Midnight rollover is handled correctly.
+13. Explicit clock configuration changes do not create artificial ticket purchases.
+14. Reset clears all ticket sales and generation state.
+15. Boarding and disembarking do not incorrectly duplicate ticket purchases.
 
-## 15. Add comprehensive automated regression tests
+Use deterministic random number generation in automated tests.
 
-Add or extend tests within the appropriate existing test projects.
+### Shared message and integration tests
 
-### Explicit station-stop tests
+Verify:
 
-Test at minimum:
+1. Track Model publishes complete station ticket-sales snapshots.
+2. Stations with zero sales are included.
+3. Line and station identifiers are correct.
+4. Messages reach CTC through the existing communication architecture.
+5. Duplicate snapshots do not accumulate ticket sales.
+6. Stale snapshots cannot restore outdated throughput.
+7. Lost intermediate snapshots do not prevent recovery.
+8. Reset messages correctly clear CTC ticket sales.
+9. Old messages from a previous simulation run cannot repopulate reset values.
 
-1. Scheduled train with one explicit destination and several intermediate stations.
-2. Scheduled train with multiple explicit station destinations and additional untimed stations.
-3. CSV schedule with untimed intermediate stations.
-4. Manual dispatch with intermediate stations.
-5. Active Movement Plan reroute with intermediate stations.
-6. Reroute that removes a previously designated station destination.
-7. Explicit station destination with default dwell.
-8. Explicit station destination with custom dwell.
-9. Explicit station destination with zero dwell.
-10. Two trains passing through the same station, where only one is scheduled to stop.
-11. A route that visits the same station block multiple times but only stops on a designated visit.
-12. A train required to stop at an untimed station for legitimate safety reasons.
+### CTC aggregation tests
 
-Verify not only CTC plan contents but also actual integrated train behavior, including braking, doors, dwell, announcements, and passenger exchange.
+Verify:
 
-### Yard-return tests
+1. Line throughput equals the sum of all valid unique station ticket sales.
+2. Red and Green Line throughput values are independent.
+3. Multiple snapshots correctly replace previous values.
+4. Unknown stations do not inflate throughput.
+5. Duplicate station identifiers are handled safely.
+6. Invalid or negative ticket-sales values are rejected.
+7. Conflicting incoming line totals do not override the calculated station sum.
+8. Throughput can decrease as older ticket sales expire.
+9. UI-bound throughput and station values update appropriately.
+10. Reset clears all line and station throughput values.
+11. Retiring a train does not change historical ticket sales.
 
-Test at minimum:
+Update existing tests where necessary to reflect the correct intended behavior, but do not weaken tests simply to make them pass.
 
-1. Scheduled train automatically returns to the yard after final dwell.
-2. Manually dispatched train automatically returns to the yard.
-3. Train with multiple destinations does not return prematurely.
-4. Train with zero final dwell initiates return appropriately.
-5. Train passes through intermediate stations while returning to the yard.
-6. Nearest legally reachable yard destination is selected correctly.
-7. Directionally invalid yard routes are rejected.
-8. Train cannot cross from Green to Red or Red to Green.
-9. Yard return is restricted by unsafe occupancy, maintenance, switches, and authority.
-10. Temporary obstructions can recover normally.
-11. Missing yard metadata is handled safely.
-12. Lost or ambiguous tracking prevents unsafe route generation.
-13. Repeated clock updates do not create duplicate yard movements.
+## 11. Integrated WP3 demonstration validation
 
-### Retirement tests
+Create a reproducible manual test procedure for demonstrating the throughput functionality.
 
-Test at minimum:
+The procedure should include:
 
-1. A train is not removed at its final passenger-service station.
-2. A train is not removed before reaching a valid yard retirement boundary.
-3. Valid yard arrival initiates retirement.
-4. Retirement clears all appropriate active subsystem state.
-5. Other trains' occupancy and authority remain intact.
-6. Retired trains no longer produce commands or telemetry.
-7. Duplicate retirement messages are harmless.
-8. Late messages do not recreate retired trains.
-9. Dispatcher rerouting cancels yard return before retirement.
-10. Invalid dispatcher reroute leaves the valid return plan intact.
-11. Concurrent retirement and rerouting are handled consistently.
-12. Reset during yard return and retirement leaves the system clean.
-13. Multiple trains can retire independently.
-14. Train ID reuse, if supported, does not inherit stale state.
+### Scenario A – Basic throughput
 
-## 16. Perform integrated validation
+1. Start the integrated TrainControlSystem.
+2. Confirm that the Red and Green lines initially display zero throughput.
+3. Start the simulation clock.
+4. Allow several simulated minutes to elapse.
+5. Observe ticket sales increasing at individual stations.
+6. Confirm that each line's throughput equals the sum of its station values.
 
-In addition to automated tests, create reproducible integrated test scenarios using the actual Red and Green Line topology.
+### Scenario B – Simulation acceleration
 
-Include at least the following:
+1. Increase the simulation clock multiplier.
+2. Observe ticket sales accumulating according to simulated time.
+3. Confirm that generation is not tied to real-world time.
+4. Allow more than one simulated hour to elapse.
+5. Verify that older sales expire from the rolling-hour calculation.
 
-### Scenario A – Single scheduled destination
+### Scenario C – Pause and resume
 
-Dispatch a Green Line train toward a distant station, with multiple intermediate stations.
+1. Pause the simulation.
+2. Record the displayed throughput values.
+3. Confirm that ticket generation and expiration stop.
+4. Resume the simulation.
+5. Confirm that normal ticket generation and expiration resume without duplication.
 
-Verify that it skips the intermediate stations, stops only at the destination, completes its dwell, returns to the yard, and disappears from active service.
+### Scenario D – Simultaneous train operation
 
-### Scenario B – Multiple scheduled destinations
+1. Dispatch trains on both the Red and Green lines.
+2. Confirm that throughput continues updating independently of train movement.
+3. Allow trains to complete their service and retire to the yard.
+4. Verify that train retirement does not clear ticket sales history.
 
-Dispatch a train with multiple explicitly timed destinations and additional untimed stations.
+### Scenario E – System reset
 
-Verify that only explicitly designated stations receive service stops.
+1. Allow nonzero throughput to accumulate.
+2. Reset the system using the existing reset control.
+3. Confirm that all station ticket sales and line throughput values return to zero.
+4. Resume the simulation.
+5. Verify that ticket sales begin accumulating normally from the new simulation run.
 
-Verify that yard return occurs only after the final destination and dwell.
+## 12. Build, test, and report
 
-### Scenario C – Manual dispatch
+After implementing the changes:
 
-Manually dispatch a train toward a distant destination.
+- Build the complete solution.
+- Run the existing automated test suite.
+- Run all newly added tests.
+- Run available integration tests.
+- Investigate and resolve regressions introduced by these changes.
 
-Verify pass-through behavior, the final stop, automatic return, and retirement.
+Provide a final implementation report containing:
 
-### Scenario D – Yard-return override
+1. The root cause of the existing throughput problem.
+2. How ticket sales were previously generated, if at all.
+3. The implemented ticket generation interval and random range.
+4. How the rolling one-hour calculation works.
+5. How the shared simulation clock is used.
+6. How station ticket sales are transmitted to CTC.
+7. How CTC calculates line throughput.
+8. How duplicate physical stations are handled.
+9. How pause, acceleration, clock configuration, and reset are handled.
+10. Any shared contract changes.
+11. All files added or modified.
+12. Build results.
+13. Automated test results, including pass/fail counts.
+14. A concise WP3 manual demonstration procedure.
+15. Any remaining limitations or unresolved issues.
 
-Allow a train to finish service and begin returning to the yard.
+Clearly distinguish tests that were actually executed from tests that require manual validation.
 
-Use the existing CTC Active Movement Plan interface to assign a new destination.
+The final implementation must provide real, continuously updated ticket-sales throughput throughout the integrated system rather than merely displaying randomized values in the CTC UI.
 
-Verify that the return movement is canceled, the train completes its newly assigned service, and it subsequently returns to the yard.
-
-### Scenario E – Simultaneous operation
-
-Operate multiple trains on the Red and Green lines concurrently.
-
-Allow trains to independently complete their service and retire.
-
-Verify that retirement does not interfere with other active trains or cause cross-line routing.
-
-Where useful, create sample schedule CSVs in the existing sample-data directory to reproduce these scenarios.
-
-Use real topology information when generating these schedules.
-
-## 17. Build and run the existing test suite
-
-After implementation:
-
-- Build the entire solution.
-- Run all existing automated tests.
-- Run all new regression tests.
-- Run the available integration tests.
-- Investigate and fix regressions caused by these changes.
-- Do not delete or weaken existing tests merely to obtain passing results.
-- Clearly distinguish tests that were executed from tests that could not be executed in the current environment.
-- Do not claim successful manual WPF testing unless it was actually performed.
-
-# PART F – Final deliverables
-
-## 18. Implementation summary
-
-After completing the changes, provide a detailed report containing:
-
-1. The original root cause of unwanted intermediate station stops.
-2. Whether CTC was already correctly distinguishing timed and untimed blocks.
-3. Changes made to each affected subsystem.
-4. Any new or modified shared contracts.
-5. How explicit stop intent is communicated throughout the system.
-6. How yard-return locations are identified.
-7. How the nearest legal yard is selected.
-8. How automatic yard return is initiated.
-9. How dispatcher overrides cancel yard return.
-10. How physical retirement is confirmed.
-11. How active subsystem state is cleaned up.
-12. Files added or modified.
-13. Build results.
-14. Automated test results, including pass/fail counts.
-15. Remaining limitations or unresolved issues.
-16. A concise manual WP3 demonstration checklist for validating the new behavior.
-
-The goal is a complete, integrated implementation suitable for demonstrating actual train operation.
-
-Do not stop after fixing CTC alone if the actual behavior requires changes elsewhere.
-
-Prioritize correctness, safety, reliability, and preservation of existing functionality over unnecessary architectural refactoring.
+Prioritize correctness, simplicity, reliable integration, and preservation of existing functionality over unnecessary architectural refactoring.

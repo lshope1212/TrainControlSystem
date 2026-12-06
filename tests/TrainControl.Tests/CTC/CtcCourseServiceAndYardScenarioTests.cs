@@ -266,6 +266,55 @@ public sealed class CtcCourseServiceAndYardScenarioTests
         Assert.HasCount(2, loop.Ctc.State.RetiredTrains);
     }
 
+    // ---- Ticket sales belong to stations, not trains ----
+
+    [TestMethod]
+    public async Task TicketSales_KeepAccumulatingWhileTrainsRun_AndARetirementLeavesThemUntouched()
+    {
+        var loop = new CourseLoop();
+        var events = Record(loop);
+        loop.Track.EnableSimulatedTicketSales(new Random(31));
+        var minute = 0;
+        void ClockMinutes(int minutes)
+        {
+            // The Track Model follows the shared clock's elapsed simulation time; CTC receives its complete snapshots.
+            for (int i = 0; i < minutes; i++)
+            {
+                minute++;
+                loop.Track.ApplySystemTime(new SystemTimeMessage { SystemTime = new TimeSpan(12, minute, 0), ClockId = "clock", TimelineVersion = 1 });
+            }
+
+            foreach (var line in new[] { "Red", "Green", "Blue" }) loop.Ctc.ApplyTicketSales(loop.Track.CreateTicketSales(line));
+        }
+
+        loop.Track.ApplySystemTime(new SystemTimeMessage { SystemTime = new TimeSpan(12, 0, 0), ClockId = "clock", TimelineVersion = 1 });
+        ClockMinutes(10);
+        int redBefore = loop.Ctc.State.FindLine("Red")!.TicketSalesPerHour;
+        Assert.IsGreaterThan(0, redBefore, "Setup: Red stations sold tickets before any train ran.");
+
+        await ManualDispatchAsync(loop, "003", "Red", "RED-9", "RED-7");
+        var red = loop.Ctc.State.FindDispatchedTrain("003")!;
+        await loop.DriveToBlockAsync("003", "RED-7");
+        await TickUntilAsync(loop, () => red.Purpose == TrainMovementPurpose.ReturnToYard, 60);
+
+        var historyBefore = loop.Track.TicketLedger.History.ToArray();
+        var salesBefore = loop.Ctc.State.Lines.ToDictionary(l => l.LineId, l => l.TicketSalesPerHour);
+        await DriveIntoTheYardAsync(loop, "003");
+        AssertRetiredCleanly(loop, "003", "Red", "RED-9", events);
+        foreach (var line in new[] { "Red", "Green", "Blue" }) loop.Ctc.ApplyTicketSales(loop.Track.CreateTicketSales(line));
+
+        CollectionAssert.AreEqual(historyBefore, loop.Track.TicketLedger.History.ToArray(), "The retirement changed no station's sales history.");
+        foreach (var line in loop.Ctc.State.Lines)
+        {
+            Assert.AreEqual(salesBefore[line.LineId], line.TicketSalesPerHour, $"{line.LineId} throughput is unchanged by the retirement.");
+        }
+
+        ClockMinutes(5);
+        Assert.AreEqual(15, loop.Track.TicketLedger.ProcessedIntervals, "Sales continue after the retirement.");
+        var redLine = loop.Ctc.State.FindLine("Red")!;
+        Assert.AreEqual(redLine.StationNames.Sum(redLine.StationTicketSales), redLine.TicketSalesPerHour);
+    }
+
     // ---- sample schedules for the WP3 demonstration ----
 
     private static string SampleCsv(string name)

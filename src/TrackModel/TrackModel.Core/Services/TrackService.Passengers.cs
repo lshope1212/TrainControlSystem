@@ -13,7 +13,8 @@ public partial class TrackService
     // recognizing reports delayed until a different stop. This is not an exactly-once protocol.
     private readonly Dictionary<string, (TrackBlock Block, int Boarded, int Alighted, int LeftBehind)> _passengerStops = [];
 
-    /// <summary>New customers entering a station: one ticket per arrival, independent of boarding.
+    /// <summary>New customers entering a station: one ticket per arrival, independent of boarding. The sale is
+    /// recorded in the station's rolling-hour history now (in elapsed simulation time), like a generated sale.
     /// Initial layout populations and replacement demand snapshots are not new arrival events.</summary>
     public void RecordStationArrivals(string blockId, int count)
     {
@@ -26,7 +27,8 @@ public partial class TrackService
 
         station.WaitingPassengers += count;
         station.TicketsSold += count;
-        _sales.Enqueue((SystemTime, station.LineId, StationId(station), count));
+        _tickets.Record(station.LineId, StationId(station), count);
+        RefreshStationTickets();
         Changed();
     }
 

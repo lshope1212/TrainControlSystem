@@ -963,14 +963,14 @@
                                 <TextBlock Text="{Binding LineSummaryTitle}"
                                            Style="{StaticResource SectionHeaderStyle}"/>
 
-                                <Grid>
+                                <Grid ToolTip="Throughput: tickets sold at all of this line's stations during the preceding simulation hour, as reported by the Track Model. It is the sum of the station values below and follows simulated time (it stops while the clock is paused).">
 
                                     <Grid.ColumnDefinitions>
                                         <ColumnDefinition Width="*"/>
                                         <ColumnDefinition Width="Auto"/>
                                     </Grid.ColumnDefinitions>
 
-                                    <TextBlock Text="Simulated Ticket Sales"
+                                    <TextBlock Text="Throughput (tickets/hour)"
                                                Style="{StaticResource FieldLabelStyle}"/>
 
                                     <TextBlock Grid.Column="1"
@@ -988,7 +988,8 @@
                                         <ColumnDefinition Width="Auto"/>
                                     </Grid.ColumnDefinitions>
                                     <TextBlock Text="Station" FontWeight="SemiBold" Foreground="#374151"/>
-                                        <TextBlock Grid.Column="1" Text="Tickets (simulated)" FontWeight="SemiBold" Foreground="#374151"/>
+                                        <TextBlock Grid.Column="1" Text="Tickets/hour" FontWeight="SemiBold" Foreground="#374151"
+                                                   ToolTip="Tickets sold at the station during the preceding simulation hour."/>
                                 </Grid>
 
                                 <ScrollViewer MaxHeight="180"
@@ -1016,7 +1017,7 @@
                                             <ColumnDefinition Width="*"/>
                                             <ColumnDefinition Width="Auto"/>
                                         </Grid.ColumnDefinitions>
-                                        <TextBlock Text="Total" FontWeight="Bold" Foreground="#111827"/>
+                                        <TextBlock Text="Line total (tickets/hour)" FontWeight="Bold" Foreground="#111827"/>
                                         <TextBlock Grid.Column="1" Text="{Binding CurrentLineTicketSalesPerHour}" FontWeight="Bold" Foreground="#111827" Margin="8,0,4,0"/>
                                     </Grid>
                                 </Border>

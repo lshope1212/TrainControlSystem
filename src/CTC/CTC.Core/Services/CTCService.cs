@@ -148,6 +148,10 @@ public class CTCService : ICTCService
 
         foreach (var line in State.Lines)
         {
+            // The Track Model's run ends with this reset: snapshots of it still in flight must not repopulate the zeros.
+            RetireTicketSalesRun(line.TicketSalesRunId);
+            line.TicketSalesRunId = string.Empty;
+            line.TicketSalesSequence = 0;
             line.TicketSalesPerHour = 0;
             line.StationTicketSalesPerHour.Clear();
             foreach (var block in line.Blocks)
@@ -999,7 +1003,8 @@ public class CTCService : ICTCService
             ? movementEnd
             : MovementSegmentation.SegmentEnd(LineTopology.From(line), route, start, movementEnd, string.IsNullOrEmpty(enteredFrom) ? null : enteredFrom);
 
-    public void ApplyTicketSales(TicketSalesMessage message)
+    /// <inheritdoc />
+    public bool ApplyTicketSales(TicketSalesMessage message)
     {
         ArgumentNullException.ThrowIfNull(message);
         Guard.NotNullOrWhiteSpace(message.LineId, nameof(message));
@@ -1009,6 +1014,8 @@ public class CTCService : ICTCService
 
         if (message.TicketsPerHour < 0)
             throw new ArgumentException("Tickets per hour cannot be negative.", nameof(message));
+        if (message.Sequence < 0)
+            throw new ArgumentException("A ticket-sales sequence cannot be negative.", nameof(message));
 
         // The message is a complete snapshot of the line's stations: validate it all before replacing any value.
         var known = line.StationNames.ToHashSet(StringComparer.OrdinalIgnoreCase);
@@ -1024,13 +1031,54 @@ public class CTCService : ICTCService
                 throw new ArgumentException($"Station '{id}' is listed more than once.", nameof(message));
         }
 
-        line.TicketSalesPerHour = message.TicketsPerHour;
+        // Ordering: snapshots replace each other, so only a newer one of the current run may be applied. A run that
+        // ended with a system reset is over: its delayed or re-sent snapshots must not restore pre-reset throughput.
+        string runId = message.RunId ?? string.Empty;
+        if (runId.Length > 0
+            && (State.RetiredTicketSalesRuns.Contains(runId)
+                || (runId == line.TicketSalesRunId && message.Sequence <= line.TicketSalesSequence)))
+        {
+            return false;
+        }
+
         line.StationTicketSalesPerHour.Clear();
-        // A station this layout does not know (e.g. sent just before a layout change) is ignored.
-        foreach (var (id, tickets) in incoming.Where(pair => known.Contains(pair.Key)))
-            line.StationTicketSalesPerHour[id] = tickets;
+        if (incoming.Count == 0 && runId.Length == 0)
+        {
+            // Compatibility path: a line-level total from a sender that reports no stations (an older sender, a TestUI).
+            line.TicketSalesPerHour = message.TicketsPerHour;
+        }
+        else
+        {
+            // Throughput = the sum of the line's own physical stations. A station this layout does not know (e.g. sent
+            // just before a layout change, or another line's) is ignored and never inflates it; the sender's line
+            // total is not used.
+            long total = 0;
+            foreach (var (id, tickets) in incoming.Where(pair => known.Contains(pair.Key)))
+            {
+                line.StationTicketSalesPerHour[id] = tickets;
+                total += tickets;
+            }
+
+            line.TicketSalesPerHour = (int)Math.Min(int.MaxValue, total);
+        }
+
+        if (runId.Length > 0)
+        {
+            line.TicketSalesRunId = runId;
+            line.TicketSalesSequence = message.Sequence;
+        }
 
         OnStateChanged(CtcStateChangeKind.TicketSales);
+        return true;
+    }
+
+    /// <summary>Remembers a Track Model run that ended with a system reset (a few recent ones are enough).</summary>
+    private void RetireTicketSalesRun(string runId)
+    {
+        const int Kept = 16;
+        if (runId.Length == 0 || State.RetiredTicketSalesRuns.Contains(runId)) return;
+        State.RetiredTicketSalesRuns.Add(runId);
+        if (State.RetiredTicketSalesRuns.Count > Kept) State.RetiredTicketSalesRuns.RemoveAt(0);
     }
 
     /// <summary>

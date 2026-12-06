@@ -19,7 +19,6 @@ namespace TrackModel.Core.Services;
 public partial class TrackService : ITrackService
 {
     private readonly HashSet<(string TrainId, string ExchangeId)> _exchanges = [];
-    private readonly Queue<(TimeSpan Time, string LineId, string StationId, int Count)> _sales = [];
     public TrackLayout Layout { get; private set; } = new();
     public TimeSpan SystemTime { get; private set; }
     public int LayoutRevision { get; private set; }
@@ -75,13 +74,12 @@ public partial class TrackService : ITrackService
             b.Switch = SwitchPosition.Normal; b.Signal = SignalState.Red; b.Crossing = CrossingState.Open;
             b.BrokenRail = b.TrackCircuitFailure = b.PowerFailure = false;
             b.WaitingPassengers = b.InitialWaitingPassengers;
-            b.BoardingPassengers = b.DisembarkingPassengers = b.TicketsSold = 0;
+            b.BoardingPassengers = b.DisembarkingPassengers = b.TicketsSold = b.StationTicketsPerHour = 0;
         }
         Layout = layout;
         LayoutRevision++;
         _exchanges.Clear();
-        _sales.Clear();
-        _ticketEstimateMargins.Clear();
+        StartTicketSalesRun(); // a new run: no sales history, zero throughput, no generation interval processed
         Changed();
     }
 
@@ -325,15 +323,6 @@ public partial class TrackService : ITrackService
         Changed();
     }
 
-    public void SetSystemTime(TimeSpan time)
-    {
-        if (time < TimeSpan.Zero) throw new ArgumentException("System time cannot be negative.");
-        if (time < SystemTime) _sales.Clear();
-        SystemTime = time;
-        while (_sales.TryPeek(out var sale) && sale.Time <= time - TimeSpan.FromHours(1)) _sales.Dequeue();
-        Changed();
-    }
-
     public void ApplyPassengerDemand(TrackModelPassengerDemandMessage message)
     {
         ArgumentNullException.ThrowIfNull(message);
@@ -404,37 +393,6 @@ public partial class TrackService : ITrackService
             NextBlockId = b.NextBlockId };
     }
 
-    public TicketSalesMessage CreateTicketSales(string lineId)
-    {
-        // Throughput is the number of tickets sold during the preceding simulation hour, per station.
-        var perStation = new Dictionary<string, long>(StringComparer.OrdinalIgnoreCase);
-        if (_ticketEstimateRandom is not null)
-        {
-            foreach (var block in Layout.Blocks.Where(b => b.LineId == lineId && !string.IsNullOrWhiteSpace(b.StationName)))
-                perStation[StationId(block)] = perStation.GetValueOrDefault(StationId(block)) + block.TicketsSold;
-        }
-        else
-        {
-            foreach (var sale in _sales.Where(s => s.LineId == lineId))
-                perStation[sale.StationId] = perStation.GetValueOrDefault(sale.StationId) + sale.Count;
-        }
-        var stations = StationsOf(lineId).Select(s => new StationTicketSales
-        {
-            StationId = s.Id, StationName = s.Name,
-            TicketsPerHour = (int)Math.Min(int.MaxValue, perStation.GetValueOrDefault(s.Id)),
-        }).ToList();
-        var tickets = stations.Sum(s => (long)s.TicketsPerHour);
-        return new() { LineId = lineId, TicketsPerHour = (int)Math.Min(int.MaxValue, tickets), Stations = stations };
-    }
-
-    /// <summary>The line's physical stations in layout order. Blocks that share a station name are one station.</summary>
-    private List<(string Id, string Name)> StationsOf(string lineId) =>
-        Layout.Blocks.Where(b => b.LineId == lineId && !string.IsNullOrWhiteSpace(b.StationName))
-            .Select(b => (Id: StationId(b), Name: b.StationName.Trim()))
-            .DistinctBy(s => s.Id, StringComparer.OrdinalIgnoreCase).ToList();
-
-    private static string StationId(TrackBlock station) => station.StationName.Trim();
-
     private TrackBlock RequireBlock(string id) => FindBlock(id) ?? throw new ArgumentException($"Unknown block '{id}'.");
     private static void Nonnegative(double value, string name)
     {
@@ -443,7 +401,6 @@ public partial class TrackService : ITrackService
     private void Changed()
     {
         ForgetCompletedPassengerStops();
-        RefreshSimulatedTicketSales();
         StateChanged?.Invoke(this, EventArgs.Empty);
     }
 }
