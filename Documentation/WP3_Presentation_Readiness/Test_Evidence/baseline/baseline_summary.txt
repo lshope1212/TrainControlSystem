@@ -1,0 +1,53 @@
+=== TrainControl.Tests start 2026-12-06T14:54:55-05:00
+=== TrainControl.Tests rc=1 16s
+Failed!  - Failed:     3, Passed:  1155, Skipped:     0, Total:  1158, Duration: 9 s - TrainControl.Tests.dll (net10.0)
+  Failed CourseLayout_LoadsTheThreeLinesTogether_WithBlueUnchanged [114 ms]
+  Failed WorkbookImport_OfTheVf5Format_ReproducesTheBundledLayout [299 ms]
+  Failed BeaconRequiresExplicitStoppingMetadata_AndKeepsLightColorSeparate [4 ms]
+=== TrackController.Tests start 2026-12-06T14:55:12-05:00
+=== TrackController.Tests rc=1 20s
+Failed!  - Failed:     8, Passed:   336, Skipped:     0, Total:   344, Duration: 15 s - TrackController.Tests.dll (net10.0)
+  Failed Read_BlueLineMap_MatchesCourseWorkbook [40 ms]
+  Failed UnconfirmedThrow_IsReported_AndNeverGrantsAuthority (True) [224 ms]
+  Failed Reroute_AfterAGrant_IsApproachLocked_ThenSetsTheNewBranch (True) [157 ms]
+  Failed BlueLineMap_TrackModelLayout_AgreesOnBlocksAndEquipment [33 ms]
+  Failed ToStationB_WithheldMessage_SaysTheProceedAspectIsCommandedAndAwaitingItsReport [16 ms]
+  Failed AfterTheGrant_AnUnsafeCondition_RevokesAuthorityAndRestrictsSignal6 ("block 6 broken rail") [21 ms]
+  Failed UnsignalledRoute_IsGrantedOnTheFirstCycleAsBefore [18 ms]
+  Failed ReplacementPlcWithoutTheClearanceInput_FailsSafe_ByNeverClearingTheSignal [132 ms]
+=== TrackController.Wpf.Tests start 2026-12-06T14:55:32-05:00
+=== TrackController.Wpf.Tests rc=1 68s
+Failed!  - Failed:     1, Passed:    59, Skipped:     0, Total:    60, Duration: 1 m 3 s - TrackController.Wpf.Tests.dll (net10.0)
+  Failed SendMovementCommand_BlueLine_UsesBlueDraftsAndSwitchRoute [1 s]
+=== TrainController.Wpf.Tests start 2026-12-06T14:56:40-05:00
+=== TrainController.Wpf.Tests rc=1 5s
+Failed!  - Failed:     1, Passed:    15, Skipped:     0, Total:    16, Duration: 2 s - TrainController.Wpf.Tests.dll (net10.0)
+  Failed MainUi_EngineerGains_ArePerTrain_AndValidated [31 ms]
+=== CTC.Wpf.Tests start 2026-12-06T14:56:46-05:00
+=== CTC.Wpf.Tests rc=0 9s
+Passed!  - Failed:     0, Passed:   125, Skipped:     0, Total:   125, Duration: 3 s - CTC.Wpf.Tests.dll (net10.0)
+=== TrackModel.Wpf.Tests start 2026-12-06T14:56:55-05:00
+=== TrackModel.Wpf.Tests rc=0 13s
+Passed!  - Failed:     0, Passed:    38, Skipped:     0, Total:    38, Duration: 7 s - TrackModel.Wpf.Tests.dll (net10.0)
+=== Integration.Tests start 2026-12-06T14:57:08-05:00
+=== Integration.Tests rc=1 2655s
+Failed!  - Failed:    18, Passed:    98, Skipped:     0, Total:   116, Duration: 44 m 7 s - Integration.Tests.dll (net10.0)
+  Failed MovingTrain_CrossesABlockBoundaryWithoutAFalseZero_AndAGenuineRevocationStopsItAtOnce [16 s]
+  Failed StationDeparture_UsesCtcReplacementAndProductionTrackModelFeedback [16 s]
+  Failed CtcSpeedOnlyReplan_CancelAndReissueDoesNotLeaveTheMovingTrainAtZero [16 s]
+  Failed FaultAheadDuringPreparation_WithdrawsTheGrantAtOnce_AndThePreparedSuccessorNeverOverridesIt [16 s]
+  Failed CtcStops_TheWatchdogWithdrawsTheGrantAndItsSuccessor_SoTheTransitionGetsNoAuthority [16 s]
+  Failed SilentTrackController_ItsCodesLapseToZeroOnTheTrack [16 s]
+  Failed UnavailableTrainModel_DoesNotHoldUpTheHandoff_AndReceivesTheCurrentCodeWhenItReturns [16 s]
+  Failed UnsafeProtectionZone_HoldsTheSwitch_WithholdsAuthority_AndRecoversWhenItClears ("occupied","block 6 is occupied") [16 s]
+  Failed UnsafeProtectionZone_HoldsTheSwitch_WithholdsAuthority_AndRecoversWhenItClears ("broken rail","block 6 reports a fault or closure") [16 s]
+  Failed UnsafeProtectionZone_HoldsTheSwitch_WithholdsAuthority_AndRecoversWhenItClears ("track circuit failure","block 6 is of unknown occupancy") [16 s]
+  Failed UnsafeProtectionZone_HoldsTheSwitch_WithholdsAuthority_AndRecoversWhenItClears ("closed by the dispatcher","block 6 is closed for maintenance") [16 s]
+  Failed RerouteWhileApproaching_RealignsTheSwitch_AndTheOldRouteCanNeverGrantAgain [47 s]
+  Failed TrackModelCourseLayout_HasAllThreeLinesWithUniqueIds [25 ms]
+  Failed TrackModelCourseLayout_AgreesWithTheIndependentCtcFixture [23 ms]
+  Failed RouteWithoutSignals_IsAuthorizedEndToEnd_AndCtcReportsExactlyTheCommandedAuthority [13 s]
+  Failed AfterTheGrant_BrokenRailBeyondSignal6_RevokesAuthority_RestrictsTheSignal_AndTheTrainBrakes [1 s]
+  Failed ExistingTrainModelReceivesDemandAndConfiguredBeacon_AndItsExchangeReachesTrackModel (30) [12 s]
+  Failed ExistingTrainModelReceivesDemandAndConfiguredBeacon_AndItsExchangeReachesTrackModel (500) [12 s]
+ALL DONE 2026-12-06T15:41:24-05:00

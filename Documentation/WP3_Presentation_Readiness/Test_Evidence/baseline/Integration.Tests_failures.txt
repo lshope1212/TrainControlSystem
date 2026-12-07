@@ -1,0 +1,141 @@
+  Failed MovingTrain_CrossesABlockBoundaryWithoutAFalseZero_AndAGenuineRevocationStopsItAtOnce [16 s]
+  Error Message:
+   Assert.Fail failed. Timed out: 001's grant reaches 2 and its successor is prepared.
+     at Microsoft.VisualStudio.TestTools.UnitTesting.Assert.Fail(String message) in /_/src/TestFramework/TestFramework/Assertions/Assert.Fail.cs:line 25
+   at TrainControl.Integration.Tests.LiveSystem.UntilAsync(Func`1 condition, String because, Nullable`1 timeout) in C:\Users\lshop\source\repos\TrainControlSystem\tests\Integration.Tests\LiveSystem.cs:line 221
+   at TrainControl.Integration.Tests.AuthorityContinuityIntegrationTests.PreparedAsync(LiveSystem system, TrainRun run) in C:\Users\lshop\source\repos\TrainControlSystem\tests\Integration.Tests\AuthorityContinuityIntegrationTests.cs:line 70
+   at TrainControl.Integration.Tests.AuthorityContinuityIntegrationTests.MovingTrain_CrossesABlockBoundaryWithoutAFalseZero_AndAGenuineRevocationStopsItAtOnce() in C:\Users\lshop\source\repos\TrainControlSystem\tests\Integration.Tests\AuthorityContinuityIntegrationTests.cs:line 144
+   at TrainControl.Integration.Tests.AuthorityContinuityIntegrationTests.MovingTrain_CrossesABlockBoundaryWithoutAFalseZero_AndAGenuineRevocationStopsItAtOnce() in C:\Users\lshop\source\repos\TrainControlSystem\tests\Integration.Tests\AuthorityContinuityIntegrationTests.cs:line 189
+   at TrainControl.Integration.Tests.AuthorityContinuityIntegrationTests.MovingTrain_CrossesABlockBoundaryWithoutAFalseZero_AndAGenuineRevocationStopsItAtOnce() in C:\Users\lshop\source\repos\TrainControlSystem\tests\Integration.Tests\AuthorityContinuityIntegrationTests.cs:line 189
+  Failed StationDeparture_UsesCtcReplacementAndProductionTrackModelFeedback [16 s]
+  Error Message:
+   Assert.Fail failed. Timed out: 001's grant reaches 2 and its successor is prepared.
+     at Microsoft.VisualStudio.TestTools.UnitTesting.Assert.Fail(String message) in /_/src/TestFramework/TestFramework/Assertions/Assert.Fail.cs:line 25
+   at TrainControl.Integration.Tests.LiveSystem.UntilAsync(Func`1 condition, String because, Nullable`1 timeout) in C:\Users\lshop\source\repos\TrainControlSystem\tests\Integration.Tests\LiveSystem.cs:line 221
+   at TrainControl.Integration.Tests.AuthorityContinuityIntegrationTests.PreparedAsync(LiveSystem system, TrainRun run) in C:\Users\lshop\source\repos\TrainControlSystem\tests\Integration.Tests\AuthorityContinuityIntegrationTests.cs:line 70
+   at TrainControl.Integration.Tests.AuthorityContinuityIntegrationTests.StationDeparture_UsesCtcReplacementAndProductionTrackModelFeedback() in C:\Users\lshop\source\repos\TrainControlSystem\tests\Integration.Tests\AuthorityContinuityIntegrationTests.cs:line 199
+   at TrainControl.Integration.Tests.AuthorityContinuityIntegrationTests.StationDeparture_UsesCtcReplacementAndProductionTrackModelFeedback() in C:\Users\lshop\source\repos\TrainControlSystem\tests\Integration.Tests\AuthorityContinuityIntegrationTests.cs:line 220
+   at TrainControl.Integration.Tests.AuthorityContinuityIntegrationTests.StationDeparture_UsesCtcReplacementAndProductionTrackModelFeedback() in C:\Users\lshop\source\repos\TrainControlSystem\tests\Integration.Tests\AuthorityContinuityIntegrationTests.cs:line 220
+  Failed CtcSpeedOnlyReplan_CancelAndReissueDoesNotLeaveTheMovingTrainAtZero [16 s]
+  Error Message:
+   Assert.Fail failed. Timed out: 001's grant reaches 2 and its successor is prepared.
+     at Microsoft.VisualStudio.TestTools.UnitTesting.Assert.Fail(String message) in /_/src/TestFramework/TestFramework/Assertions/Assert.Fail.cs:line 25
+   at TrainControl.Integration.Tests.LiveSystem.UntilAsync(Func`1 condition, String because, Nullable`1 timeout) in C:\Users\lshop\source\repos\TrainControlSystem\tests\Integration.Tests\LiveSystem.cs:line 221
+   at TrainControl.Integration.Tests.AuthorityContinuityIntegrationTests.PreparedAsync(LiveSystem system, TrainRun run) in C:\Users\lshop\source\repos\TrainControlSystem\tests\Integration.Tests\AuthorityContinuityIntegrationTests.cs:line 70
+   at TrainControl.Integration.Tests.AuthorityContinuityIntegrationTests.CtcSpeedOnlyReplan_CancelAndReissueDoesNotLeaveTheMovingTrainAtZero() in C:\Users\lshop\source\repos\TrainControlSystem\tests\Integration.Tests\AuthorityContinuityIntegrationTests.cs:line 230
+   at TrainControl.Integration.Tests.AuthorityContinuityIntegrationTests.CtcSpeedOnlyReplan_CancelAndReissueDoesNotLeaveTheMovingTrainAtZero() in C:\Users\lshop\source\repos\TrainControlSystem\tests\Integration.Tests\AuthorityContinuityIntegrationTests.cs:line 250
+   at TrainControl.Integration.Tests.AuthorityContinuityIntegrationTests.CtcSpeedOnlyReplan_CancelAndReissueDoesNotLeaveTheMovingTrainAtZero() in C:\Users\lshop\source\repos\TrainControlSystem\tests\Integration.Tests\AuthorityContinuityIntegrationTests.cs:line 250
+  Failed FaultAheadDuringPreparation_WithdrawsTheGrantAtOnce_AndThePreparedSuccessorNeverOverridesIt [16 s]
+  Error Message:
+   Assert.Fail failed. Timed out: 001's grant reaches 2 and its successor is prepared.
+     at Microsoft.VisualStudio.TestTools.UnitTesting.Assert.Fail(String message) in /_/src/TestFramework/TestFramework/Assertions/Assert.Fail.cs:line 25
+   at TrainControl.Integration.Tests.LiveSystem.UntilAsync(Func`1 condition, String because, Nullable`1 timeout) in C:\Users\lshop\source\repos\TrainControlSystem\tests\Integration.Tests\LiveSystem.cs:line 221
+   at TrainControl.Integration.Tests.AuthorityContinuityIntegrationTests.PreparedAsync(LiveSystem system, TrainRun run) in C:\Users\lshop\source\repos\TrainControlSystem\tests\Integration.Tests\AuthorityContinuityIntegrationTests.cs:line 70
+   at TrainControl.Integration.Tests.AuthorityContinuityIntegrationTests.FaultAheadDuringPreparation_WithdrawsTheGrantAtOnce_AndThePreparedSuccessorNeverOverridesIt() in C:\Users\lshop\source\repos\TrainControlSystem\tests\Integration.Tests\AuthorityContinuityIntegrationTests.cs:line 260
+   at TrainControl.Integration.Tests.AuthorityContinuityIntegrationTests.FaultAheadDuringPreparation_WithdrawsTheGrantAtOnce_AndThePreparedSuccessorNeverOverridesIt() in C:\Users\lshop\source\repos\TrainControlSystem\tests\Integration.Tests\AuthorityContinuityIntegrationTests.cs:line 294
+   at TrainControl.Integration.Tests.AuthorityContinuityIntegrationTests.FaultAheadDuringPreparation_WithdrawsTheGrantAtOnce_AndThePreparedSuccessorNeverOverridesIt() in C:\Users\lshop\source\repos\TrainControlSystem\tests\Integration.Tests\AuthorityContinuityIntegrationTests.cs:line 294
+  Failed CtcStops_TheWatchdogWithdrawsTheGrantAndItsSuccessor_SoTheTransitionGetsNoAuthority [16 s]
+  Error Message:
+   Assert.Fail failed. Timed out: 001's grant reaches 2 and its successor is prepared.
+     at Microsoft.VisualStudio.TestTools.UnitTesting.Assert.Fail(String message) in /_/src/TestFramework/TestFramework/Assertions/Assert.Fail.cs:line 25
+   at TrainControl.Integration.Tests.LiveSystem.UntilAsync(Func`1 condition, String because, Nullable`1 timeout) in C:\Users\lshop\source\repos\TrainControlSystem\tests\Integration.Tests\LiveSystem.cs:line 221
+   at TrainControl.Integration.Tests.AuthorityContinuityIntegrationTests.PreparedAsync(LiveSystem system, TrainRun run) in C:\Users\lshop\source\repos\TrainControlSystem\tests\Integration.Tests\AuthorityContinuityIntegrationTests.cs:line 70
+   at TrainControl.Integration.Tests.AuthorityContinuityIntegrationTests.CtcStops_TheWatchdogWithdrawsTheGrantAndItsSuccessor_SoTheTransitionGetsNoAuthority() in C:\Users\lshop\source\repos\TrainControlSystem\tests\Integration.Tests\AuthorityContinuityIntegrationTests.cs:line 341
+   at TrainControl.Integration.Tests.AuthorityContinuityIntegrationTests.CtcStops_TheWatchdogWithdrawsTheGrantAndItsSuccessor_SoTheTransitionGetsNoAuthority() in C:\Users\lshop\source\repos\TrainControlSystem\tests\Integration.Tests\AuthorityContinuityIntegrationTests.cs:line 356
+   at TrainControl.Integration.Tests.AuthorityContinuityIntegrationTests.CtcStops_TheWatchdogWithdrawsTheGrantAndItsSuccessor_SoTheTransitionGetsNoAuthority() in C:\Users\lshop\source\repos\TrainControlSystem\tests\Integration.Tests\AuthorityContinuityIntegrationTests.cs:line 356
+  Failed SilentTrackController_ItsCodesLapseToZeroOnTheTrack [16 s]
+  Error Message:
+   Assert.Fail failed. Timed out: 001's grant reaches 2 and its successor is prepared.
+     at Microsoft.VisualStudio.TestTools.UnitTesting.Assert.Fail(String message) in /_/src/TestFramework/TestFramework/Assertions/Assert.Fail.cs:line 25
+   at TrainControl.Integration.Tests.LiveSystem.UntilAsync(Func`1 condition, String because, Nullable`1 timeout) in C:\Users\lshop\source\repos\TrainControlSystem\tests\Integration.Tests\LiveSystem.cs:line 221
+   at TrainControl.Integration.Tests.AuthorityContinuityIntegrationTests.PreparedAsync(LiveSystem system, TrainRun run) in C:\Users\lshop\source\repos\TrainControlSystem\tests\Integration.Tests\AuthorityContinuityIntegrationTests.cs:line 70
+   at TrainControl.Integration.Tests.AuthorityContinuityIntegrationTests.SilentTrackController_ItsCodesLapseToZeroOnTheTrack() in C:\Users\lshop\source\repos\TrainControlSystem\tests\Integration.Tests\AuthorityContinuityIntegrationTests.cs:line 366
+   at TrainControl.Integration.Tests.AuthorityContinuityIntegrationTests.SilentTrackController_ItsCodesLapseToZeroOnTheTrack() in C:\Users\lshop\source\repos\TrainControlSystem\tests\Integration.Tests\AuthorityContinuityIntegrationTests.cs:line 373
+   at TrainControl.Integration.Tests.AuthorityContinuityIntegrationTests.SilentTrackController_ItsCodesLapseToZeroOnTheTrack() in C:\Users\lshop\source\repos\TrainControlSystem\tests\Integration.Tests\AuthorityContinuityIntegrationTests.cs:line 373
+  Failed UnavailableTrainModel_DoesNotHoldUpTheHandoff_AndReceivesTheCurrentCodeWhenItReturns [16 s]
+  Error Message:
+   Assert.Fail failed. Timed out: 001's grant reaches 2 and its successor is prepared.
+     at Microsoft.VisualStudio.TestTools.UnitTesting.Assert.Fail(String message) in /_/src/TestFramework/TestFramework/Assertions/Assert.Fail.cs:line 25
+   at TrainControl.Integration.Tests.LiveSystem.UntilAsync(Func`1 condition, String because, Nullable`1 timeout) in C:\Users\lshop\source\repos\TrainControlSystem\tests\Integration.Tests\LiveSystem.cs:line 221
+   at TrainControl.Integration.Tests.AuthorityContinuityIntegrationTests.PreparedAsync(LiveSystem system, TrainRun run) in C:\Users\lshop\source\repos\TrainControlSystem\tests\Integration.Tests\AuthorityContinuityIntegrationTests.cs:line 70
+   at TrainControl.Integration.Tests.AuthorityContinuityIntegrationTests.UnavailableTrainModel_DoesNotHoldUpTheHandoff_AndReceivesTheCurrentCodeWhenItReturns() in C:\Users\lshop\source\repos\TrainControlSystem\tests\Integration.Tests\AuthorityContinuityIntegrationTests.cs:line 381
+   at TrainControl.Integration.Tests.AuthorityContinuityIntegrationTests.UnavailableTrainModel_DoesNotHoldUpTheHandoff_AndReceivesTheCurrentCodeWhenItReturns() in C:\Users\lshop\source\repos\TrainControlSystem\tests\Integration.Tests\AuthorityContinuityIntegrationTests.cs:line 395
+  Failed UnsafeProtectionZone_HoldsTheSwitch_WithholdsAuthority_AndRecoversWhenItClears ("occupied","block 6 is occupied") [16 s]
+  Error Message:
+   Assert.Fail failed. Timed out: the Track Controller withholds the movement: switch 5 must be Reverse for this route, but it cannot move now: block 6 is occupied.
+     at Microsoft.VisualStudio.TestTools.UnitTesting.Assert.Fail(String message) in /_/src/TestFramework/TestFramework/Assertions/Assert.Fail.cs:line 25
+   at TrainControl.Integration.Tests.LiveSystem.UntilAsync(Func`1 condition, String because, Nullable`1 timeout) in C:\Users\lshop\source\repos\TrainControlSystem\tests\Integration.Tests\LiveSystem.cs:line 221
+   at TrainControl.Integration.Tests.AutomaticSwitchAlignmentIntegrationTests.UnsafeProtectionZone_HoldsTheSwitch_WithholdsAuthority_AndRecoversWhenItClears(String condition, String reason) in C:\Users\lshop\source\repos\TrainControlSystem\tests\Integration.Tests\AutomaticSwitchAlignmentIntegrationTests.cs:line 79
+   at TrainControl.Integration.Tests.AutomaticSwitchAlignmentIntegrationTests.UnsafeProtectionZone_HoldsTheSwitch_WithholdsAuthority_AndRecoversWhenItClears(String condition, String reason) in C:\Users\lshop\source\repos\TrainControlSystem\tests\Integration.Tests\AutomaticSwitchAlignmentIntegrationTests.cs:line 106
+  Failed UnsafeProtectionZone_HoldsTheSwitch_WithholdsAuthority_AndRecoversWhenItClears ("broken rail","block 6 reports a fault or closure") [16 s]
+  Error Message:
+   Assert.Fail failed. Timed out: the Track Controller withholds the movement: switch 5 must be Reverse for this route, but it cannot move now: block 6 reports a fault or closure.
+     at Microsoft.VisualStudio.TestTools.UnitTesting.Assert.Fail(String message) in /_/src/TestFramework/TestFramework/Assertions/Assert.Fail.cs:line 25
+   at TrainControl.Integration.Tests.LiveSystem.UntilAsync(Func`1 condition, String because, Nullable`1 timeout) in C:\Users\lshop\source\repos\TrainControlSystem\tests\Integration.Tests\LiveSystem.cs:line 221
+   at TrainControl.Integration.Tests.AutomaticSwitchAlignmentIntegrationTests.UnsafeProtectionZone_HoldsTheSwitch_WithholdsAuthority_AndRecoversWhenItClears(String condition, String reason) in C:\Users\lshop\source\repos\TrainControlSystem\tests\Integration.Tests\AutomaticSwitchAlignmentIntegrationTests.cs:line 79
+   at TrainControl.Integration.Tests.AutomaticSwitchAlignmentIntegrationTests.UnsafeProtectionZone_HoldsTheSwitch_WithholdsAuthority_AndRecoversWhenItClears(String condition, String reason) in C:\Users\lshop\source\repos\TrainControlSystem\tests\Integration.Tests\AutomaticSwitchAlignmentIntegrationTests.cs:line 106
+  Failed UnsafeProtectionZone_HoldsTheSwitch_WithholdsAuthority_AndRecoversWhenItClears ("track circuit failure","block 6 is of unknown occupancy") [16 s]
+  Error Message:
+   Assert.Fail failed. Timed out: the Track Controller withholds the movement: switch 5 must be Reverse for this route, but it cannot move now: block 6 is of unknown occupancy.
+     at Microsoft.VisualStudio.TestTools.UnitTesting.Assert.Fail(String message) in /_/src/TestFramework/TestFramework/Assertions/Assert.Fail.cs:line 25
+   at TrainControl.Integration.Tests.LiveSystem.UntilAsync(Func`1 condition, String because, Nullable`1 timeout) in C:\Users\lshop\source\repos\TrainControlSystem\tests\Integration.Tests\LiveSystem.cs:line 221
+   at TrainControl.Integration.Tests.AutomaticSwitchAlignmentIntegrationTests.UnsafeProtectionZone_HoldsTheSwitch_WithholdsAuthority_AndRecoversWhenItClears(String condition, String reason) in C:\Users\lshop\source\repos\TrainControlSystem\tests\Integration.Tests\AutomaticSwitchAlignmentIntegrationTests.cs:line 79
+   at TrainControl.Integration.Tests.AutomaticSwitchAlignmentIntegrationTests.UnsafeProtectionZone_HoldsTheSwitch_WithholdsAuthority_AndRecoversWhenItClears(String condition, String reason) in C:\Users\lshop\source\repos\TrainControlSystem\tests\Integration.Tests\AutomaticSwitchAlignmentIntegrationTests.cs:line 106
+  Failed UnsafeProtectionZone_HoldsTheSwitch_WithholdsAuthority_AndRecoversWhenItClears ("closed by the dispatcher","block 6 is closed for maintenance") [16 s]
+  Error Message:
+   Assert.Fail failed. Timed out: the Track Controller withholds the movement: switch 5 must be Reverse for this route, but it cannot move now: block 6 is closed for maintenance.
+     at Microsoft.VisualStudio.TestTools.UnitTesting.Assert.Fail(String message) in /_/src/TestFramework/TestFramework/Assertions/Assert.Fail.cs:line 25
+   at TrainControl.Integration.Tests.LiveSystem.UntilAsync(Func`1 condition, String because, Nullable`1 timeout) in C:\Users\lshop\source\repos\TrainControlSystem\tests\Integration.Tests\LiveSystem.cs:line 221
+   at TrainControl.Integration.Tests.AutomaticSwitchAlignmentIntegrationTests.UnsafeProtectionZone_HoldsTheSwitch_WithholdsAuthority_AndRecoversWhenItClears(String condition, String reason) in C:\Users\lshop\source\repos\TrainControlSystem\tests\Integration.Tests\AutomaticSwitchAlignmentIntegrationTests.cs:line 79
+   at TrainControl.Integration.Tests.AutomaticSwitchAlignmentIntegrationTests.UnsafeProtectionZone_HoldsTheSwitch_WithholdsAuthority_AndRecoversWhenItClears(String condition, String reason) in C:\Users\lshop\source\repos\TrainControlSystem\tests\Integration.Tests\AutomaticSwitchAlignmentIntegrationTests.cs:line 106
+  Failed RerouteWhileApproaching_RealignsTheSwitch_AndTheOldRouteCanNeverGrantAgain [47 s]
+  Error Message:
+   Assert.IsTrue failed. 'condition' expression: 'reasons.Any(reason => reason.Contains("approach locked", StringComparison.Ordinal))'. The switch waited out its approach locking.
+     at Microsoft.VisualStudio.TestTools.UnitTesting.Assert.ThrowAssertIsTrueFailed(String message) in /_/src/TestFramework/TestFramework/Assertions/Assert.IsTrue.cs:line 161
+   at Microsoft.VisualStudio.TestTools.UnitTesting.Assert.IsTrue(Nullable`1 condition, String message, String conditionExpression) in /_/src/TestFramework/TestFramework/Assertions/Assert.IsTrue.cs:line 153
+   at TrainControl.Integration.Tests.AutomaticSwitchAlignmentIntegrationTests.RerouteWhileApproaching_RealignsTheSwitch_AndTheOldRouteCanNeverGrantAgain() in C:\Users\lshop\source\repos\TrainControlSystem\tests\Integration.Tests\AutomaticSwitchAlignmentIntegrationTests.cs:line 174
+   at TrainControl.Integration.Tests.AutomaticSwitchAlignmentIntegrationTests.RerouteWhileApproaching_RealignsTheSwitch_AndTheOldRouteCanNeverGrantAgain() in C:\Users\lshop\source\repos\TrainControlSystem\tests\Integration.Tests\AutomaticSwitchAlignmentIntegrationTests.cs:line 178
+  Failed TrackModelCourseLayout_HasAllThreeLinesWithUniqueIds [25 ms]
+  Error Message:
+   Assert.AreEqual failed. Expected string length 8470 but was 8469. 'expected' expression: 'JsonSerializer.Serialize(BlueLineTrackLayout.Create().Blocks)', 'actual' expression: 'JsonSerializer.Serialize(Course.Blocks.Where(block => block.LineId == "Blue").ToList())'.
+     at Microsoft.VisualStudio.TestTools.UnitTesting.Assert.ThrowAssertAreEqualFailed(Object expected, Object actual, String userMessage) in /_/src/TestFramework/TestFramework/Assertions/Assert.AreEqual.cs:line 665
+   at Microsoft.VisualStudio.TestTools.UnitTesting.Assert.AreEqual[T](T expected, T actual, IEqualityComparer`1 comparer, String message, String expectedExpression, String actualExpression) in /_/src/TestFramework/TestFramework/Assertions/Assert.AreEqual.cs:line 492
+   at Microsoft.VisualStudio.TestTools.UnitTesting.Assert.AreEqual[T](T expected, T actual, String message, String expectedExpression, String actualExpression) in /_/src/TestFramework/TestFramework/Assertions/Assert.AreEqual.cs:line 405
+   at TrainControl.Integration.Tests.CourseNetworkDataTests.TrackModelCourseLayout_HasAllThreeLinesWithUniqueIds() in C:\Users\lshop\source\repos\TrainControlSystem\tests\Integration.Tests\CourseNetworkDataTests.cs:line 35
+  Failed TrackModelCourseLayout_AgreesWithTheIndependentCtcFixture [23 ms]
+  Error Message:
+   Assert.AreEqual failed. Expected:<False>. Actual:<True>. 'expected' expression: 'expected.HasSignal', 'actual' expression: 'actual.HasSignal'. RED-11
+     at Microsoft.VisualStudio.TestTools.UnitTesting.Assert.ThrowAssertAreEqualFailed(Object expected, Object actual, String userMessage) in /_/src/TestFramework/TestFramework/Assertions/Assert.AreEqual.cs:line 665
+   at Microsoft.VisualStudio.TestTools.UnitTesting.Assert.AreEqual[T](T expected, T actual, IEqualityComparer`1 comparer, String message, String expectedExpression, String actualExpression) in /_/src/TestFramework/TestFramework/Assertions/Assert.AreEqual.cs:line 492
+   at Microsoft.VisualStudio.TestTools.UnitTesting.Assert.AreEqual[T](T expected, T actual, String message, String expectedExpression, String actualExpression) in /_/src/TestFramework/TestFramework/Assertions/Assert.AreEqual.cs:line 405
+   at TrainControl.Integration.Tests.CourseNetworkDataTests.TrackModelCourseLayout_AgreesWithTheIndependentCtcFixture() in C:\Users\lshop\source\repos\TrainControlSystem\tests\Integration.Tests\CourseNetworkDataTests.cs:line 82
+  Failed RouteWithoutSignals_IsAuthorizedEndToEnd_AndCtcReportsExactlyTheCommandedAuthority [13 s]
+  Error Message:
+   Assert.Fail failed. Timed out: the Track Controller grants the movement.
+     at Microsoft.VisualStudio.TestTools.UnitTesting.Assert.Fail(String message) in /_/src/TestFramework/TestFramework/Assertions/Assert.Fail.cs:line 25
+   at TrainControl.Integration.Tests.LiveSystem.UntilAsync(Func`1 condition, String because, Nullable`1 timeout) in C:\Users\lshop\source\repos\TrainControlSystem\tests\Integration.Tests\LiveSystem.cs:line 221
+   at TrainControl.Integration.Tests.LiveMovementIntegrationTests.RouteWithoutSignals_IsAuthorizedEndToEnd_AndCtcReportsExactlyTheCommandedAuthority() in C:\Users\lshop\source\repos\TrainControlSystem\tests\Integration.Tests\LiveMovementIntegrationTests.cs:line 113
+   at TrainControl.Integration.Tests.LiveMovementIntegrationTests.RouteWithoutSignals_IsAuthorizedEndToEnd_AndCtcReportsExactlyTheCommandedAuthority() in C:\Users\lshop\source\repos\TrainControlSystem\tests\Integration.Tests\LiveMovementIntegrationTests.cs:line 117
+  Failed AfterTheGrant_BrokenRailBeyondSignal6_RevokesAuthority_RestrictsTheSignal_AndTheTrainBrakes [1 s]
+  Error Message:
+   Assert.AreEqual failed. Expected:<Red>. Actual:<Yellow>. 'expected' expression: 'SignalState.Red', 'actual' expression: 'system.WaysideBlock("6").CommandedSignal'. Signal 6 is re-evaluated and commanded Red.
+     at Microsoft.VisualStudio.TestTools.UnitTesting.Assert.ThrowAssertAreEqualFailed(Object expected, Object actual, String userMessage) in /_/src/TestFramework/TestFramework/Assertions/Assert.AreEqual.cs:line 665
+   at Microsoft.VisualStudio.TestTools.UnitTesting.Assert.AreEqual[T](T expected, T actual, IEqualityComparer`1 comparer, String message, String expectedExpression, String actualExpression) in /_/src/TestFramework/TestFramework/Assertions/Assert.AreEqual.cs:line 492
+   at Microsoft.VisualStudio.TestTools.UnitTesting.Assert.AreEqual[T](T expected, T actual, String message, String expectedExpression, String actualExpression) in /_/src/TestFramework/TestFramework/Assertions/Assert.AreEqual.cs:line 405
+   at TrainControl.Integration.Tests.SignalledRouteIntegrationTests.AfterTheGrant_BrokenRailBeyondSignal6_RevokesAuthority_RestrictsTheSignal_AndTheTrainBrakes() in C:\Users\lshop\source\repos\TrainControlSystem\tests\Integration.Tests\SignalledRouteIntegrationTests.cs:line 167
+   at TrainControl.Integration.Tests.SignalledRouteIntegrationTests.AfterTheGrant_BrokenRailBeyondSignal6_RevokesAuthority_RestrictsTheSignal_AndTheTrainBrakes() in C:\Users\lshop\source\repos\TrainControlSystem\tests\Integration.Tests\SignalledRouteIntegrationTests.cs:line 174
+  Failed ExistingTrainModelReceivesDemandAndConfiguredBeacon_AndItsExchangeReachesTrackModel (30) [12 s]
+  Error Message:
+   Assert.Fail failed. Timed out: the unchanged Train Model beacon handler accepts the typed beacon after the demand input.
+     at Microsoft.VisualStudio.TestTools.UnitTesting.Assert.Fail(String message) in /_/src/TestFramework/TestFramework/Assertions/Assert.Fail.cs:line 25
+   at TrainControl.Integration.Tests.LiveSystem.UntilAsync(Func`1 condition, String because, Nullable`1 timeout) in C:\Users\lshop\source\repos\TrainControlSystem\tests\Integration.Tests\LiveSystem.cs:line 221
+   at TrainControl.Integration.Tests.TrackModelPassengerIntegrationTests.ExistingTrainModelReceivesDemandAndConfiguredBeacon_AndItsExchangeReachesTrackModel(Int32 arrivals) in C:\Users\lshop\source\repos\TrainControlSystem\tests\Integration.Tests\TrackModelPassengerIntegrationTests.cs:line 98
+   at TrainControl.Integration.Tests.TrackModelPassengerIntegrationTests.ExistingTrainModelReceivesDemandAndConfiguredBeacon_AndItsExchangeReachesTrackModel(Int32 arrivals) in C:\Users\lshop\source\repos\TrainControlSystem\tests\Integration.Tests\TrackModelPassengerIntegrationTests.cs:line 125
+  Failed ExistingTrainModelReceivesDemandAndConfiguredBeacon_AndItsExchangeReachesTrackModel (500) [12 s]
+  Error Message:
+   Assert.Fail failed. Timed out: the unchanged Train Model beacon handler accepts the typed beacon after the demand input.
+     at Microsoft.VisualStudio.TestTools.UnitTesting.Assert.Fail(String message) in /_/src/TestFramework/TestFramework/Assertions/Assert.Fail.cs:line 25
+   at TrainControl.Integration.Tests.LiveSystem.UntilAsync(Func`1 condition, String because, Nullable`1 timeout) in C:\Users\lshop\source\repos\TrainControlSystem\tests\Integration.Tests\LiveSystem.cs:line 221
+   at TrainControl.Integration.Tests.TrackModelPassengerIntegrationTests.ExistingTrainModelReceivesDemandAndConfiguredBeacon_AndItsExchangeReachesTrackModel(Int32 arrivals) in C:\Users\lshop\source\repos\TrainControlSystem\tests\Integration.Tests\TrackModelPassengerIntegrationTests.cs:line 98
+   at TrainControl.Integration.Tests.TrackModelPassengerIntegrationTests.ExistingTrainModelReceivesDemandAndConfiguredBeacon_AndItsExchangeReachesTrackModel(Int32 arrivals) in C:\Users\lshop\source\repos\TrainControlSystem\tests\Integration.Tests\TrackModelPassengerIntegrationTests.cs:line 125
+Failed!  - Failed:    18, Passed:    98, Skipped:     0, Total:   116, Duration: 44 m 7 s - Integration.Tests.dll (net10.0)

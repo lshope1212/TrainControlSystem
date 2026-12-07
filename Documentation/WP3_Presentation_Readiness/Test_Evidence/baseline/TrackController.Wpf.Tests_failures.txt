@@ -1,0 +1,6 @@
+  Failed SendMovementCommand_BlueLine_UsesBlueDraftsAndSwitchRoute [1 s]
+  Error Message:
+   CollectionAssert.AreEqual failed. Different number of elements.
+     at Microsoft.VisualStudio.TestTools.UnitTesting.CollectionAssert.AreEqual(ICollection expected, ICollection actual, String message) in /_/src/TestFramework/TestFramework/Assertions/CollectionAssert.cs:line 819
+   at Microsoft.VisualStudio.TestTools.UnitTesting.CollectionAssert.AreEqual(ICollection expected, ICollection actual) in /_/src/TestFramework/TestFramework/Assertions/CollectionAssert.cs:line 788
+Failed!  - Failed:     1, Passed:    59, Skipped:     0, Total:    60, Duration: 1 m 3 s - TrackController.Wpf.Tests.dll (net10.0)

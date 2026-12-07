@@ -1,0 +1,1 @@
+Passed!  - Failed:     0, Passed:   125, Skipped:     0, Total:   125, Duration: 3 s - CTC.Wpf.Tests.dll (net10.0)

@@ -1,493 +1,457 @@
-# TrainControlSystem – Fix Ticket Sales and Line Throughput
+# WP3 Final Presentation — Full System Acceptance Testing and Dry Run
 
-## Objective
+## Background
 
-Fully implement and validate the ticket sales and throughput functionality across the integrated TrainControlSystem solution in preparation for the WP3 demonstration.
+We are approaching the final Work Package 3 presentation for the Train Control System. Development is nearly complete, and our team is preparing to record a video demonstrating all required presentation rubric items.
 
-Throughput is defined as:
+Our presentation strategy is documented in `WP3_plan.pdf`. The presentation consists of a series of interconnected scenarios representing one continuous day of operation on the Green Line.
 
-**Throughput (tickets/hour) = Sum of tickets sold at every unique physical station on a line during the preceding simulation hour.**
+The goal of this task is to perform a comprehensive pre-presentation dry run, verify that the current implementation can successfully execute every planned scenario, identify any remaining defects, and prepare the materials necessary to make the actual presentation reliable and repeatable.
 
-The intended division of responsibilities is:
+This is primarily a system acceptance testing and integration verification task, not a feature development task.
 
-- Track Model generates and records ticket sales at each station.
-- Track Model transmits station-level ticket sales information to CTC through the existing communication architecture.
-- CTC calculates the total throughput for each line using the received station-level information.
-- CTC displays both individual station ticket sales and total line throughput.
+## 1. Understand the current system
 
-This functionality must work independently for the Red, Green, and any other configured lines.
+Before making any changes:
 
-Before making changes, thoroughly inspect the current repository and determine what is already implemented. Reuse existing functionality wherever possible.
+- Read the entirety of `WP3_plan.pdf`, including the scenario descriptions, rubric coverage tables, setup instructions, open issues, and fallback procedures.
+- Inspect the current repository and understand the latest implementation of all modules.
+- Identify the current communication interfaces, shared services, simulation clock, track layouts, routing algorithms, schedule formats, PLC logic, hardware communication, and reset mechanisms.
+- Inspect all existing unit, integration, and end-to-end tests.
+- Identify existing test harnesses that can exercise the actual production module implementations.
+- Record the current branch and commit used for testing.
+- Preserve all existing uncommitted teammate changes.
 
-## 1. Investigate the current implementation
+Do not assume that the presentation document accurately reflects the current implementation. Some of the issues mentioned in the document may have already been resolved, and some planned demonstration steps may not match the actual UI.
 
-Inspect the relevant code within:
+Build the entire solution and run all existing automated tests before proceeding. Record the baseline results.
 
-- Track Model Core and WPF projects.
-- CTC.Core.
-- CTC.Wpf.
-- Shared TrainControl.Contracts.
-- Shared communication infrastructure.
-- Shared simulation clock.
-- Launcher and system reset infrastructure.
-- Existing unit and integration tests.
+## 2. Establish a rubric verification matrix
+
+Create a verification matrix covering every rubric item listed in the presentation plan.
+
+For each rubric item, identify:
+
+- Rubric item number.
+- Description and point value.
+- Associated presentation scenario.
+- Responsible module.
+- Relevant implementation files.
+- Existing test coverage.
+- Required UI interaction.
+- Expected observable behavior.
+- Actual observed behavior.
+- Verification method.
+- Pass, fail, partial, or unverified status.
+
+Distinguish between functionality that:
+
+- Exists in the source code.
+- Passes an isolated unit test.
+- Passes a production-path integration test.
+- Has been verified through the actual UI.
+- Requires physical hardware verification.
+
+Do not mark a rubric item as fully verified merely because its implementation exists or an isolated test passes.
+
+## 3. Scenario 0 — System startup
+
+Verify the complete system startup sequence.
+
+Test:
+
+- Starting all modules through the Launcher.
+- Availability of all five module UIs.
+- Shared simulation clock initialization.
+- Wall-clock operation at 1x speed.
+- Successful initialization of all required module communication.
+- Loading the Green Line track layout.
+- Loading and assigning Track Controller territories.
+- Initialization of both software and hardware controller configurations.
+- System reset immediately before beginning operation.
+
+Determine the exact startup and loading order required.
+
+Verify whether the Launcher, reset, and hardware initialization issues identified in the presentation document still exist.
+
+## 4. Scenario 1 — Morning service: dispatch and schedule
+
+Execute the complete CTC scenario.
+
+Test the following:
+
+1. Manually dispatch Train 001 using a destination station and desired arrival time.
+2. Verify that CTC generates a valid route, suggested speed, and authority.
+3. Verify that speed and authority are transmitted to the Track Controller and remain within applicable safety limits.
+4. Track the train as it leaves the yard.
+5. Verify occupancy propagation from the Train Model through the Track Model and Track Controller to the CTC.
+6. Manually dispatch a separate train to a specific destination block.
+7. Switch from manual to automatic dispatch mode.
+8. Load a valid demonstration schedule.
+9. Verify automatic dispatch of scheduled trains.
+10. Verify that Train 002 is assigned to the hardware Train Controller as intended.
+11. Verify throughput calculation and display.
+12. Pause the system and verify that simulation time and train movement stop consistently across modules.
+13. Resume operation.
+14. Enable 10x simulation speed and verify that the system continues functioning correctly.
+15. Return to 1x simulation speed.
 
 Pay particular attention to:
 
-- TicketSalesMessage.cs
-- StationTicketSales
-- CTCService.ApplyTicketSales()
-- CtcLineState.cs
-- StationTicketSalesViewModel.cs
-- MainWindowViewModel.cs
-- MainWindow.xaml
-- TrackModelPassengerDemandMessage.cs
-- StationPassengerMessage.cs
-- Track Model station and passenger models.
-- Existing random passenger or ticket generation logic.
-- Existing ticket-sales message publishers and receivers.
-- Existing clock and reset handlers.
-
-The following observations were made during a repository review:
-
-1. TicketSalesMessage already supports both line-level and station-level hourly ticket sales.
-2. CTCService.ApplyTicketSales currently assigns the line throughput directly from message.TicketsPerHour rather than calculating the sum of station-level values.
-3. CtcLineState already maintains a dictionary of station ticket sales and a property for total line throughput.
-4. Existing CTC station identification accounts for multiple blocks representing the same physical station.
-5. TicketSalesMessage documentation already defines throughput using the preceding simulation hour.
-6. TrackModelPassengerDemandMessage explicitly distinguishes waiting passenger demand from selling tickets.
-
-Verify these observations against the current working branch.
-
-Determine whether the current issue originates from ticket generation, calculation, message publication, communication, CTC aggregation, UI updates, or a combination of these.
-
-Do not assume the existing implementation is entirely missing.
-
-## 2. Track Model ticket generation
-
-The Track Model must be the authoritative source of ticket sales.
-
-Each physical station should independently generate a randomized number of new ticket purchases at regular simulation-time intervals.
-
-Unless the existing project requirements specify a different appropriate interval or range, use the following configurable defaults:
-
-- Ticket generation interval: 60 simulation seconds.
-- Minimum new tickets per station per interval: 0.
-- Maximum new tickets per station per interval: 3, inclusive.
-
-Centralize these configuration values so that they can easily be adjusted later.
-
-Do not create separate ticket generation logic for the Red and Green lines. Use a common implementation driven by the configured track layout.
-
-Each physical station should generate tickets independently.
-
-Do not generate tickets independently for every block representing a station.
-
-For example, if two adjacent blocks represent the same physical station, that station must have only one ticket generation process and one sales history.
-
-Use a persistent random number generator rather than creating a new random generator on every simulation tick.
-
-Provide a mechanism for deterministic testing, such as an injectable random number source or configurable seed.
-
-## 3. Ticket sales history and rolling hourly calculation
-
-Maintain a timestamped history of ticket sales for every physical station.
-
-Each sales record should logically contain:
-
-- Line identifier.
-- Unique station identifier.
-- Simulation timestamp or elapsed simulation time.
-- Number of newly sold tickets.
-
-For example:
-
-Station A:
-
-- 12:01 – 2 tickets sold.
-- 12:02 – 1 ticket sold.
-- 12:03 – 3 tickets sold.
-- 12:04 – 0 tickets sold.
-
-The station's hourly ticket sales must equal the sum of ticket sales occurring during the preceding 60 simulation minutes.
-
-Use a consistent rolling-window boundary convention, such as:
-
-Current simulation time minus 60 minutes, exclusive, through current simulation time, inclusive.
-
-Older sales must expire from the rolling calculation as simulation time progresses.
-
-Do not:
-
-- Replace the existing hourly ticket count with a new random number every update.
-- Clear all sales at the beginning of every clock hour.
-- Treat cumulative lifetime ticket sales as hourly throughput.
-- Extrapolate a partial hour into an estimated full-hour value.
-- Count the same sales event multiple times.
-- Allow sales history to grow indefinitely.
-
-A newly started simulation should begin with zero ticket sales and gradually accumulate them.
-
-Reuse existing rolling-window logic if it already exists and behaves correctly.
-
-An efficient queue, timestamped bucket collection, or equivalent data structure is acceptable. Avoid scanning unnecessarily large historical collections on every simulation tick.
-
-## 4. Shared simulation clock integration
-
-Ticket generation and hourly expiration must use the existing shared simulation clock.
-
-Do not introduce a separate wall-clock timer for ticket generation.
-
-The behavior must correctly support:
-
-### Normal simulation operation
-
-Generate a new random batch of ticket purchases for every elapsed ticket generation interval.
-
-### Paused simulation
-
-No new ticket purchases should be generated while the simulation clock is paused.
-
-Existing ticket sales must not expire while simulation time is paused.
-
-Repeated clock messages containing the same time must not generate additional ticket sales.
-
-### Accelerated simulation
-
-Ticket generation and expiration must follow simulated time, not real-world elapsed time.
-
-For example, if five simulation minutes elapse between clock updates, process all five elapsed generation intervals exactly once.
-
-Do not generate only one batch simply because only one clock message was received.
-
-### System start and reset
-
-Starting a new simulation or resetting the system must initialize:
-
-- Station ticket sales history.
-- Rolling hourly station totals.
-- Last processed generation interval.
-- Line throughput.
-- Relevant pending publication state.
-
-CTC must display zero throughput after a successful system reset.
-
-### Clock discontinuities
-
-Inspect how the existing simulation handles setting the start time, backward clock changes, and midnight rollover.
-
-Do not interpret a dispatcher setting the starting time as several hours of elapsed passenger activity.
-
-Distinguish actual elapsed simulation time from explicit clock configuration changes.
-
-Prefer a monotonic elapsed-simulation-time basis within each simulation run if supported by the existing architecture.
-
-Prevent duplicate ticket generation or invalid expiration when the clock moves backward or crosses midnight.
-
-## 5. Distinguish ticket purchases from passenger boarding
-
-Ticket sales and passenger boarding are related but distinct events.
-
-For this implementation, randomized ticket purchases are the source of throughput.
-
-Ticket sales should not depend on whether a train currently occupies a station or whether a train has arrived there.
-
-A station must be capable of selling tickets while no trains are operating on its line.
-
-Inspect the existing passenger demand, boarding, and disembarking logic.
-
-If randomized ticket generation can naturally be integrated with the existing passenger waiting population, reuse that infrastructure where appropriate.
-
-However:
-
-- Do not count passenger boarding as an additional ticket sale if the passenger already purchased a ticket.
-- Do not count passenger disembarking as a ticket sale.
-- Do not treat the current waiting passenger population as the number of tickets sold.
-- Do not decrease historical ticket sales when passengers board.
-- Do not introduce a second independent ticket-sales generator if one already exists.
-
-Passenger demand and throughput must not accidentally double-count the same activity.
-
-Preserve existing passenger exchange, train capacity, station dwell, and train movement behavior.
-
-Do not unnecessarily expand this task into a complete redesign of the passenger simulation.
-
-## 6. Transmit station ticket sales to CTC
-
-Reuse the existing TicketSalesMessage and StationTicketSales shared contracts wherever possible.
-
-The Track Model should publish a complete station ticket-sales snapshot for each configured line.
-
-Each message should include:
-
-- LineId.
-- All unique physical stations belonging to that line.
-- Unique station identifiers.
-- Station display names.
-- Tickets sold at each station during the preceding simulation hour.
-
-Include stations that currently have zero ticket sales.
-
-Publish updated information at an appropriate interval, preferably every simulated minute or through the existing periodic Track Model snapshot infrastructure when ticket sales change.
-
-Ensure that CTC receives initial zero-value snapshots, updated snapshots after ticket generation or expiration, and reset snapshots.
-
-If CTC starts after the Track Model, reconnects, or temporarily misses messages, it must be able to recover from a subsequent complete snapshot.
-
-Do not require CTC to receive every individual ticket purchase event.
-
-Maintain the existing module communication architecture. Do not introduce direct project dependencies between subsystem WPF applications.
-
-If the existing message's TicketsPerHour property is needed for backward compatibility, retain it.
-
-However, the authoritative CTC line throughput calculation must be performed using the individual station values for a complete station snapshot.
-
-Where necessary, add compatible snapshot sequencing, simulation-run identification, or timestamps to prevent stale messages from overwriting newer values, especially after reset.
-
-Do not unnecessarily introduce new message types if the existing contracts can support the required functionality.
-
-## 7. CTC throughput calculation
-
-Update the existing CTC ticket-sales processing logic so that CTC calculates line throughput from the station-level ticket sales received from the Track Model.
-
-The calculation should be equivalent to:
-
-Line throughput = Sum of rolling hourly ticket sales at every unique station belonging to the line.
-
-For example:
-
-Green Line:
-
-- Station A: 45 tickets/hour.
-- Station B: 72 tickets/hour.
-- Station C: 38 tickets/hour.
-
-Green Line throughput = 155 tickets/hour.
-
-Red Line:
-
-- Station D: 24 tickets/hour.
-- Station E: 36 tickets/hour.
-- Station F: 52 tickets/hour.
-
-Red Line throughput = 112 tickets/hour.
-
-These values must remain independent.
-
-CTC should not:
-
-- Generate random ticket sales.
-- Sum ticket sales from unrelated lines.
-- Multiply the received hourly station counts by 60.
-- Add a newly received snapshot to the previous snapshot.
-- Count the same physical station multiple times.
-- Include unknown stations or stations belonging to another line.
-- Use a conflicting incoming line total instead of the calculated station sum.
-
-Treat incoming complete snapshots as replacements of the previous station state, not incremental updates.
-
-For example:
-
-First snapshot:
-
-- Station A: 10
-- Station B: 20
-- Total: 30
-
-Second snapshot:
-
-- Station A: 12
-- Station B: 23
-- Total: 35
-
-CTC must display 35, not 65.
-
-Preserve existing message validation and station identification behavior.
-
-If legacy line-only messages must remain supported, clearly separate that compatibility path from normal station-based aggregation. Ensure the integrated Track Model publishes complete station snapshots.
-
-## 8. CTC UI behavior
-
-Reuse the existing CTC throughput display and station ticket-sales table.
-
-Avoid unnecessary UI redesign.
-
-Ensure that:
-
-- The line summary displays the calculated throughput.
-- The unit is clearly labeled as tickets/hour.
-- The individual station table displays each station's rolling hourly sales.
-- Stations with zero ticket sales remain visible.
-- The line throughput equals the sum of the displayed station values.
-- Changing the selected line displays the correct line's throughput and station information.
-- Both Red and Green Line values continue updating independently, even when one line is not selected.
-- The combined territory view does not mix or incorrectly aggregate the two lines.
-- Property change notifications correctly refresh the displayed values.
-- System reset clears the displayed throughput and station sales.
-
-If appropriate, add a concise tooltip explaining that throughput represents ticket sales during the preceding simulation hour.
-
-Do not add an unnecessary new window or separate throughput dashboard.
-
-## 9. Preserve existing train operation
-
-This functionality must not interfere with:
-
-- Automatic or manual dispatch.
-- Active Movement Plan changes.
-- Explicit station-stop behavior.
-- Train station dwell.
-- Automatic return to yard.
-- Train retirement and despawning.
-- Train location tracking.
-- Movement authority.
-- Switch and signal control.
-- Track failures and maintenance.
-- Passenger boarding and disembarking.
-- Pause and resume.
-- Simulation time acceleration.
-- System reset.
-
-Ticket sales belong to stations and lines, not individual train instances.
-
-Retiring a train must not clear or modify the line's ticket sales history.
-
-The ticket generation and publication implementation must not introduce noticeable simulation lag, excessive named-pipe communication, or blocking work on the WPF UI thread.
-
-## 10. Automated tests
-
-Add or extend comprehensive automated tests within the appropriate existing test projects.
-
-### Track Model ticket generation tests
+- Train ID uniqueness.
+- Potential conflicts between manually dispatched and scheduled trains.
+- Invalid or conflicting routes.
+- Dispatch queue behavior.
+- Starting block availability.
+- Authority gaps during block transitions.
+- Incorrect or stale occupancy information.
+- Schedule timing.
+- Throughput calculation.
+- Train behavior when switching simulation speed.
+- Hardware timing limitations.
+
+Throughput is defined as ticket sales per line per hour. Ticket sales originate in the Track Model at individual stations, are communicated to the CTC, and are aggregated by the CTC. Verify correct line separation, simulation-time handling, reset behavior, and absence of duplicate counting. Determine and document the implemented hourly calculation convention.
+
+Identify the exact destination stations, blocks, train IDs, arrival times, and schedule entries necessary for a reliable demonstration.
+
+## 5. Scenario 2 — Wayside safety
+
+Execute the Track Controller scenario using the trains dispatched during Scenario 1.
 
 Verify:
 
-1. Every configured physical station can generate ticket sales.
-2. Stations on different lines maintain independent sales histories.
-3. Random ticket generation respects the configured range.
-4. Multiple blocks belonging to the same station do not generate duplicate ticket sales.
-5. Ticket generation works when no trains are dispatched.
-6. Repeated clock updates do not duplicate ticket purchases.
-7. Skipped clock intervals are processed correctly.
-8. Pausing the simulation prevents new sales.
-9. Accelerating simulation time generates the correct number of sales batches.
-10. Ticket sales older than one simulation hour expire correctly.
-11. Rolling-window boundary conditions are correct.
-12. Midnight rollover is handled correctly.
-13. Explicit clock configuration changes do not create artificial ticket purchases.
-14. Reset clears all ticket sales and generation state.
-15. Boarding and disembarking do not incorrectly duplicate ticket purchases.
+- Successful loading of the demonstration PLC file.
+- Compliance with the Boolean-only PLC requirement.
+- Automatic switch positioning for an approaching train.
+- Correct switch positions displayed in the Track Model.
+- Correct traffic signal behavior.
+- Consistency of traffic signal states across modules.
+- Crossing light and gate activation as a train approaches.
+- Crossing deactivation after the train passes.
+- Operation of PLC logic and independent safety checks.
+- Authority withholding when safe movement cannot be established.
+- Closing a block for maintenance through CTC.
+- Safe stopping before a closed block.
+- Manual switch commands originating from CTC and passing through the Track Controller.
+- Manual switch commands originating from the Track Controller UI.
+- Reopening blocks and returning the affected territory to normal operation.
 
-Use deterministic random number generation in automated tests.
+Specifically investigate the GREEN-19 and GREEN-108 crossings identified in the presentation document.
 
-### Shared message and integration tests
+Identify the exact switches, crossings, signals, blocks, and train routes that should be used during the presentation.
 
-Verify:
+Ensure that the maintenance demonstration does not leave the trains permanently stranded or prevent subsequent scenarios from being completed.
 
-1. Track Model publishes complete station ticket-sales snapshots.
-2. Stations with zero sales are included.
-3. Line and station identifiers are correct.
-4. Messages reach CTC through the existing communication architecture.
-5. Duplicate snapshots do not accumulate ticket sales.
-6. Stale snapshots cannot restore outdated throughput.
-7. Lost intermediate snapshots do not prevent recovery.
-8. Reset messages correctly clear CTC ticket sales.
-9. Old messages from a previous simulation run cannot repopulate reset values.
+## 6. Scenario 3 — Track and environment
 
-### CTC aggregation tests
+Execute the Track Model scenario.
 
 Verify:
 
-1. Line throughput equals the sum of all valid unique station ticket sales.
-2. Red and Green Line throughput values are independent.
-3. Multiple snapshots correctly replace previous values.
-4. Unknown stations do not inflate throughput.
-5. Duplicate station identifiers are handled safely.
-6. Invalid or negative ticket-sales values are rejected.
-7. Conflicting incoming line totals do not override the calculated station sum.
-8. Throughput can decrease as older ticket sales expire.
-9. UI-bound throughput and station values update appropriately.
-10. Reset clears all line and station throughput values.
-11. Retiring a train does not change historical ticket sales.
+- Loading and displaying the Green Line layout.
+- Display of track properties including length, grade, elevation, speed limit, direction, crossing information, heaters, and beacons.
+- Transmission of track circuit speed and authority to the Train Model.
+- Consistency between transmitted and received track circuit data.
+- Ticket sales generation at stations.
+- Waiting passenger counts.
+- Passenger boarding and disembarking during station stops.
+- Appropriate updates to train passenger counts.
+- Environmental temperature changes.
+- Track heater activation below the configured temperature threshold.
+- Broken rail failure.
+- Track circuit failure.
+- Power failure.
 
-Update existing tests where necessary to reflect the correct intended behavior, but do not weaken tests simply to make them pass.
+For each failure:
 
-## 11. Integrated WP3 demonstration validation
+- Inject the failure using the actual supported mechanism.
+- Verify the appropriate indication in the Track Model.
+- Verify propagation to other affected modules.
+- Verify safe authority and train behavior.
+- Clear the failure.
+- Verify that normal operation can resume.
 
-Create a reproducible manual test procedure for demonstrating the throughput functionality.
+Determine which specific blocks should be used for each failure demonstration so that the main presentation trains remain available for later scenarios.
 
-The procedure should include:
+## 7. Scenario 4 — Inside the train
 
-### Scenario A – Basic throughput
+Execute the Train Model scenario.
 
-1. Start the integrated TrainControlSystem.
-2. Confirm that the Red and Green lines initially display zero throughput.
-3. Start the simulation clock.
-4. Allow several simulated minutes to elapse.
-5. Observe ticket sales increasing at individual stations.
-6. Confirm that each line's throughput equals the sum of its station values.
+Verify:
 
-### Scenario B – Simulation acceleration
+- Power command effects on force, acceleration, and velocity.
+- Consistency with the implemented physical equations and units.
+- Grade and passenger mass effects.
+- Display of train properties and dimensions.
+- Crew and passenger counts.
+- Track circuit speed and authority reception.
+- Beacon information reception.
+- Cabin temperature behavior.
+- Exterior light commands.
+- Door commands.
+- Appropriate door-side behavior at stations.
+- Passenger emergency brake activation.
+- Passenger emergency brake reset behavior.
+- Service brake operation.
+- Engine failure.
+- Signal pickup failure.
+- Brake failure.
 
-1. Increase the simulation clock multiplier.
-2. Observe ticket sales accumulating according to simulated time.
-3. Confirm that generation is not tied to real-world time.
-4. Allow more than one simulated hour to elapse.
-5. Verify that older sales expire from the rolling-hour calculation.
+For each failure, verify the actual detection, indication, fail-safe response, clearing procedure, and recovery behavior across the Train Model and Train Controller.
 
-### Scenario C – Pause and resume
+Pay particular attention to whether a train can resume movement after the failure is cleared and the Train Controller is reset.
 
-1. Pause the simulation.
-2. Record the displayed throughput values.
-3. Confirm that ticket generation and expiration stop.
-4. Resume the simulation.
-5. Confirm that normal ticket generation and expiration resume without duplication.
+Determine the exact sequence of operations necessary to demonstrate these features without leaving Train 001 unusable for Scenario 5.
 
-### Scenario D – Simultaneous train operation
+## 8. Scenario 5 — Driver and engineer
 
-1. Dispatch trains on both the Red and Green lines.
-2. Confirm that throughput continues updating independently of train movement.
-3. Allow trains to complete their service and retire to the yard.
-4. Verify that train retirement does not clear ticket sales history.
+Execute the Train Controller scenario.
 
-### Scenario E – System reset
+Verify:
 
-1. Allow nonzero throughput to accumulate.
-2. Reset the system using the existing reset control.
-3. Confirm that all station ticket sales and line throughput values return to zero.
-4. Resume the simulation.
-5. Verify that ticket sales begin accumulating normally from the new simulation run.
+- Automatic speed regulation.
+- Compliance with commanded speed and authority.
+- Display and interpretation of remaining authority.
+- Manual speed regulation.
+- Increasing and decreasing driver-requested speed.
+- Enforcement of safety limits in manual mode.
+- Engineer adjustment of Kp and Ki.
+- Restoration of the original controller gains.
+- Driver service brake.
+- Driver emergency brake.
+- Emergency brake reset.
+- Cabin temperature setpoint.
+- Light controls.
+- Door controls.
+- Prevention of unsafe door opening while moving.
+- Station announcements.
+- Station approach braking.
+- Correct station stopping behavior.
+- Correct platform-side door operation.
+- Station dwell and departure.
+- Software and hardware controller safety-critical architecture.
+- Fail-safe behavior following loss of hardware communication.
+- Recovery after hardware communication is restored.
 
-## 12. Build, test, and report
+Verify that Train 002 is actually being controlled by the Raspberry Pi controller rather than silently using the software controller.
 
-After implementing the changes:
+Verify that a hardware failure affecting Train 002 does not unnecessarily interrupt Train 001.
 
-- Build the complete solution.
-- Run the existing automated test suite.
-- Run all newly added tests.
-- Run available integration tests.
-- Investigate and resolve regressions introduced by these changes.
+Where the physical Raspberry Pi is unavailable, use the existing integration harnesses or appropriate simulated communication failures. Clearly distinguish simulated verification from actual hardware verification.
 
-Provide a final implementation report containing:
+Do not claim that hardware behavior has been physically verified unless it has actually been tested on the hardware.
 
-1. The root cause of the existing throughput problem.
-2. How ticket sales were previously generated, if at all.
-3. The implemented ticket generation interval and random range.
-4. How the rolling one-hour calculation works.
-5. How the shared simulation clock is used.
-6. How station ticket sales are transmitted to CTC.
-7. How CTC calculates line throughput.
-8. How duplicate physical stations are handled.
-9. How pause, acceleration, clock configuration, and reset are handled.
-10. Any shared contract changes.
-11. All files added or modified.
-12. Build results.
-13. Automated test results, including pass/fail counts.
-14. A concise WP3 manual demonstration procedure.
-15. Any remaining limitations or unresolved issues.
+## 9. Continuous end-to-end presentation dry run
 
-Clearly distinguish tests that were actually executed from tests that require manual validation.
+After testing the individual scenarios, perform the complete operational presentation in the intended order:
 
-The final implementation must provide real, continuously updated ticket-sales throughput throughout the integrated system rather than merely displaying randomized values in the CTC UI.
+Scenario 0 → Scenario 1 → Scenario 2 → Scenario 3 → Scenario 4 → Scenario 5.
 
-Prioritize correctness, simplicity, reliable integration, and preservation of existing functionality over unnecessary architectural refactoring.
+Unlike the independent scenario tests, this run must preserve system state between scenarios.
+
+Do not reset the system between scenarios unless the presentation plan explicitly requires it or a failure makes continuation impossible.
+
+Track the following throughout the run:
+
+- Simulation time.
+- Train IDs.
+- Train locations.
+- Train destinations.
+- Active movement plans.
+- Schedule state.
+- Block occupancies.
+- Suggested and granted authority.
+- Suggested and commanded speeds.
+- Switch positions.
+- Signal states.
+- Maintenance closures.
+- Active failures.
+- Passenger counts.
+- Ticket sales and throughput.
+- Hardware connection states.
+
+Verify that each scenario leaves the system in an appropriate state for the next scenario.
+
+If the proposed presentation sequence is not practically executable, determine the smallest necessary adjustments to the presentation procedure.
+
+For example:
+
+- Changing the initial destination of a train.
+- Selecting a different switch or maintenance block.
+- Adjusting schedule dispatch times.
+- Changing when simulation speed is increased or decreased.
+- Using the second train for a particular demonstration.
+- Performing a specific recovery procedure between failure demonstrations.
+
+Preserve the rubric coverage and overall continuous-day-of-operation storyline.
+
+Run the complete sequence multiple times from a clean system reset if possible. Record any nondeterministic or intermittent behavior.
+
+## 10. Create demonstration-specific assets
+
+Create any necessary input files to make the presentation repeatable.
+
+These should include, where applicable:
+
+- Green Line demonstration schedule CSV.
+- Compatible demonstration PLC file.
+- Any required territory or configuration files.
+- A documented initial system configuration.
+- Automated scenario integration tests.
+- A repeatable end-to-end demonstration test harness.
+
+Use existing production file formats and interfaces.
+
+Do not create an artificial implementation that makes the tests pass while bypassing the actual module communication or production safety logic.
+
+Do not introduce presentation-specific shortcuts that compromise normal system behavior.
+
+The schedule should support the intended Train 001 and Train 002 storyline without conflicting train IDs, dispatch times, or starting blocks.
+
+## 11. Investigate system reset and failure recovery
+
+Explicitly test the following sequences:
+
+**Normal reset:**
+
+Startup → Dispatch trains → Run system → Reset System → Reload required inputs → Dispatch trains again.
+
+**Failure reset:**
+
+Startup → Dispatch trains → Inject failures → Reset System → Reload required inputs → Dispatch trains again.
+
+**Repeated presentation:**
+
+Complete presentation scenarios → Reset System → Complete presentation scenarios again.
+
+Verify that reset correctly handles all relevant state, including:
+
+- Active trains.
+- Dispatch queues.
+- Schedule state.
+- Occupancies.
+- Authority.
+- Switches.
+- Signals.
+- Maintenance state.
+- Failures.
+- Ticket sales.
+- Throughput.
+- Simulation clock.
+- Controller state.
+- Hardware communication and assignments.
+
+Determine which configuration values should persist across reset and which operational values should be cleared.
+
+Document the exact recovery procedure for every failure demonstrated in the presentation.
+
+## 12. Handle discovered defects
+
+The primary goal of this task is to identify and verify presentation readiness, not to immediately redesign the system.
+
+If defects are discovered:
+
+- Reproduce the defect.
+- Identify the root cause.
+- Identify the responsible module and affected interfaces.
+- Determine which rubric items and scenarios are affected.
+- Add regression tests where practical.
+- Recommend the smallest appropriate fix.
+- Estimate its implementation complexity.
+
+Classify each defect as:
+
+- P0 — Prevents the presentation or compromises safety behavior.
+- P1 — Prevents earning a rubric point.
+- P2 — Makes the presentation unreliable, confusing, or difficult.
+- P3 — Cosmetic or nonessential improvement.
+
+Do not make major architectural changes or broad production-code fixes during this task. Keep production fixes separate from the acceptance testing effort so that the team can review and prioritize them afterward.
+
+You may add test code, documentation, and demonstration assets.
+
+Never weaken safety logic simply to make a presentation scenario pass.
+
+## 13. Create a presentation readiness folder
+
+Create the following folder, or use an equivalent location consistent with the existing repository organization:
+
+`Documentation/WP3_Presentation_Readiness/`
+
+Include the following deliverables:
+
+### README.md
+
+Explain the purpose of the folder and how to use its contents.
+
+### Rubric_Verification_Matrix.md
+
+Include every rubric item, associated scenario, point value, verification status, evidence, and remaining work.
+
+### Scenario_Test_Results.md
+
+Provide detailed results for each independently executed scenario, including expected versus actual behavior and relevant logs.
+
+### Continuous_Dry_Run_Results.md
+
+Document the complete continuous scenario run, including any failed transitions, timing issues, interruptions, and state inconsistencies.
+
+### Remaining_Issues.md
+
+List all discovered defects by priority, responsible module, root cause, affected rubric items, and recommended fix.
+
+### Presentation_Runbook.md
+
+Create an actionable, step-by-step guide that the team can follow while recording the presentation.
+
+For every demonstration step, specify:
+
+- Which module UI to open.
+- Which control to select.
+- Exact values to enter.
+- Which train, block, station, or switch to select.
+- Required simulation speed.
+- Expected visible result.
+- Which rubric item is being demonstrated.
+- How to recover if the expected result does not occur.
+- How to transition into the next demonstration step.
+
+Do not simply reproduce the existing presentation document. Convert it into a precise, implementation-verified operator procedure.
+
+### Hardware_Verification_Checklist.md
+
+Document everything that must still be physically verified on the presentation laptop and Raspberry Pi, including networking, service availability, hardware train assignment, disconnection behavior, reconnection, and reset recovery.
+
+### Demo_Assets/
+
+Include all required schedules, PLC files, configuration files, and supporting demonstration inputs.
+
+### Test_Evidence/
+
+Include relevant build results, test results, integration logs, and other available evidence.
+
+## 14. Final readiness report
+
+At the conclusion of the task, provide a concise executive summary containing:
+
+1. Overall presentation readiness assessment.
+2. Number of rubric items fully verified.
+3. Number of rubric items partially verified.
+4. Number of rubric items failed or unverified.
+5. Verified rubric points versus total applicable points.
+6. Results of the continuous end-to-end dry run.
+7. Remaining presentation blockers.
+8. Remaining physical hardware verification requirements.
+9. Recommended next development tasks, ordered by priority.
+10. Exact instructions for running the presentation verification tests again.
+11. List of all files created or modified.
+
+Classify the overall system as one of the following:
+
+- READY — All operational scenarios verified and no known presentation blockers.
+- CONDITIONALLY READY — Operational scenarios mostly verified, but specific issues or physical verification requirements remain.
+- NOT READY — One or more essential scenarios cannot be completed reliably.
+
+Treat slide content, presentation organization, project metrics, advertisements, and other non-software rubric items as separately requiring team verification. Do not invent project metrics or claim those items are satisfied through software testing.
+
+Be thorough. The purpose of this task is to eliminate surprises during the final WP3 recording and establish evidence that the complete integrated system can satisfy the planned presentation requirements.
