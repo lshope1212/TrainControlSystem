@@ -39,6 +39,12 @@ public class TrainState
     public string BeaconStationName { get; set; } = string.Empty;
     public double BeaconDistanceToStopMeters { get; set; }
     public string BeaconPlatformSide { get; set; } = "None";
+
+    /// <summary>The beacon's station is an explicit service stop for this train (otherwise it passes through).</summary>
+    public bool BeaconServiceStop { get; set; }
+
+    /// <summary>Instructed dwell at that service stop, in seconds.</summary>
+    public double BeaconDwellSeconds { get; set; }
     public string StationAnnouncement { get; set; } = string.Empty;
 
     // ---- Terrain (from Track Model, simulation) ----

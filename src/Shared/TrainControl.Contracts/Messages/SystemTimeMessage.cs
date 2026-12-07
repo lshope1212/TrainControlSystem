@@ -3,7 +3,7 @@ namespace TrainControl.Contracts.Messages;
 /// <summary>
 /// Authoritative simulation-clock state, distributed system-wide.
 /// Direction: shared simulation clock (hosted by the Launcher) -> every subscribed module
-/// (currently CTC and Train Model). During isolated testing a module's TestUI may send it
+/// (currently CTC, Train Model and Track Model). During isolated testing a module's TestUI may send it
 /// instead, standing in for the shared clock.
 /// </summary>
 /// <remarks>

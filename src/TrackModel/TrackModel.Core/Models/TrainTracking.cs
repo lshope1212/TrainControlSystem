@@ -35,7 +35,17 @@ public sealed record TrainTrackingSnapshot(
     IReadOnlyList<string> OccupiedBlockIds,
     long LastSequence,
     TrainTrackingStatus Status,
-    string Fault);
+    string Fault)
+{
+    /// <summary>Planned-route indices of the train's explicit service stops (every other station is passed through).</summary>
+    public IReadOnlyList<int> ServiceStopRouteIndices { get; init; } = [];
+
+    /// <summary>The planned route is a yard return ending at a yard exit.</summary>
+    public bool RetireAtRouteEnd { get; init; }
+
+    /// <summary>The front passed the yard boundary; retirement is committed.</summary>
+    public bool EnteringYard { get; init; }
+}
 
 /// <summary>What <see cref="Services.TrackService.RequestTrainPlacement"/> decided.</summary>
 public enum TrainPlacementOutcome
@@ -75,6 +85,9 @@ public enum TrainPositionOutcome
 
     /// <summary>The initial report arrived but the start block is no longer safe; the placement was withdrawn.</summary>
     PlacementFailed,
+
+    /// <summary>Applied: the train on a yard return cleared the main line at its yard exit and was retired.</summary>
+    Retired,
 }
 
 public sealed record TrainPositionResult(TrainPositionOutcome Outcome, string Detail, string TrainId = "", string DispatchRequestId = "");
@@ -108,10 +121,16 @@ public enum TrainTrackingEventKind
 
     /// <summary>A pending placement was dropped before the train reached the track (superseded, undeliverable, start block unsafe).</summary>
     PlacementWithdrawn,
+
+    /// <summary>A train on a yard return passed its yard boundary: its retirement is committed.</summary>
+    EnteringYard,
 }
 
-public sealed class TrainTrackingEventArgs(TrainTrackingEventKind kind, string trainId, string lineId, string dispatchRequestId, string startBlockId, string detail) : EventArgs
+/// <param name="yardBlockId">For <see cref="TrainTrackingEventKind.EnteringYard"/> and a yard retirement: the yard exit block; empty otherwise.</param>
+public sealed class TrainTrackingEventArgs(TrainTrackingEventKind kind, string trainId, string lineId, string dispatchRequestId, string startBlockId, string detail, string yardBlockId = "") : EventArgs
 {
+    public string YardBlockId { get; } = yardBlockId;
+
     public TrainTrackingEventKind Kind { get; } = kind;
     public string TrainId { get; } = trainId;
     public string LineId { get; } = lineId;

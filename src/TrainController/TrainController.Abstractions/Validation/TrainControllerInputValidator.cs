@@ -61,6 +61,10 @@ public static class TrainControllerInputValidator
         else if (model.Beacon.IsValid)
         {
             NonNegative(errors, model.Beacon.DistanceToStationMeters, "Model.Beacon.DistanceToStationMeters");
+            if (model.Beacon.DwellSeconds is { } dwell)
+            {
+                NonNegative(errors, dwell, "Model.Beacon.DwellSeconds");
+            }
         }
 
         var driver = input.Driver;

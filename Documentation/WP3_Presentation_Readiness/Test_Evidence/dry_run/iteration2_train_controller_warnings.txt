@@ -1,0 +1,15 @@
+  41453  [TrainController Error] Execution TRAIN-002: Hardware controller communication failure: Hardware link failure latched for TRAIN-002: link is up again — press Reset failures to resume Hardware control.
+   1297  [TrainController Warning] Execution TRAIN-001: Invalid controller input: Model.ActualSpeedMetersPerSecond must be finite and >= 0.
+     24  [TrainController Warning] Safety TRAIN-003: Authority protection activated.
+     21  [TrainController Warning] Safety TRAIN-003: Emergency brake activated (AuthorityViolation).
+     15  [TrainController Warning] Safety TRAIN-001: Authority protection activated.
+      8  [TrainController Warning] Safety TRAIN-001: Emergency brake activated (AuthorityViolation).
+      7  [TrainController Warning] Safety TRAIN-002: Authority protection activated.
+      3  [TrainController Warning] Safety TRAIN-002: Emergency brake activated (AuthorityViolation).
+      1  [TrainController Warning] Safety TRAIN-001: Track signal lost.
+      1  [TrainController Warning] Safety TRAIN-001: Passenger emergency brake request: emergency brake applied.
+      1  [TrainController Warning] Safety TRAIN-001: Emergency brake activated (Passenger, AuthorityViolation).
+      1  [TrainController Warning] Safety TRAIN-001: Emergency brake activated (Driver).
+      1  [TrainController Error] Safety TRAIN-002: Hardware link failure detected (latched; Reset failures required).
+      1  [TrainController Error] Safety TRAIN-001: Signal pickup failure detected (latched; Reset failures required).
+      1  [TrainController Error] Safety TRAIN-001: Engine failure detected (latched; Reset failures required).

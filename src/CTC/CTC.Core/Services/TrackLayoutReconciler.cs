@@ -218,6 +218,7 @@ internal static class TrackLayoutReconciler
                 && block.HasSignal == incoming.HasSignal
                 && block.HasCrossing == incoming.HasCrossing
                 && block.IsYardEntry == incoming.IsYardEntry
+                && block.IsYardExit == incoming.IsYardExit
                 && block.TravelDirection == Direction(incoming)
                 && block.NormalNextBlockId == (incoming.NormalNextBlockId ?? string.Empty)
                 && block.ReverseNextBlockId == (incoming.ReverseNextBlockId ?? string.Empty);
@@ -356,6 +357,7 @@ internal static class TrackLayoutReconciler
         block.HasSignal = definition.HasSignal;
         block.HasCrossing = definition.HasCrossing;
         block.IsYardEntry = definition.IsYardEntry;
+        block.IsYardExit = definition.IsYardExit;
         block.TravelDirection = Direction(definition);
         block.NormalNextBlockId = definition.NormalNextBlockId ?? string.Empty;
         block.ReverseNextBlockId = definition.ReverseNextBlockId ?? string.Empty;

@@ -36,6 +36,18 @@ public enum TrainDispatchStage
     /// </summary>
     TrackingFault,
 
-    /// <summary>The Track Model removed the train from the track and cleared its footprint.</summary>
+    /// <summary>
+    /// The Track Model removed the train from the track and cleared its footprint. When
+    /// <see cref="Messages.TrainDispatchStatusMessage.YardBlockId"/> is set, the train physically left the main line
+    /// into the yard at that yard exit (an automatic yard return completed); otherwise it was removed for another
+    /// reason (manual removal, layout reload).
+    /// </summary>
     Retired,
+
+    /// <summary>
+    /// A train on a yard return has passed its yard boundary (its front left the main line at
+    /// <see cref="Messages.TrainDispatchStatusMessage.YardBlockId"/>): its retirement is committed and the Track Model
+    /// refuses any further route update. It is retired (<see cref="Retired"/>) once its rear has cleared the main line.
+    /// </summary>
+    EnteringYard,
 }

@@ -93,6 +93,35 @@ public class SoftwareHardwareEquivalenceTests
     }
 
     [TestMethod]
+    public void Automatic_PassThroughStation_NoStationBrakingDwellOrDoors_OnBothControllers()
+    {
+        // The beacon announces PIONEER, but this train is not instructed to stop there.
+        var outputs = RunBoth("pass-through", 1_500, (tick, v, l, r) => (
+            Moving(v, 15.0, 10_000.0, l, r, beacon: tick == 1 ? Beacon(400.0, "PIONEER", PlatformSide.Left, serviceStop: false) : null),
+            Automatic()));
+
+        Assert.IsFalse(outputs.Any(o => o.Display.StationBrakingActive), "No station braking for a pass-through station.");
+        Assert.IsFalse(outputs.Any(o => o.Display.TargetLimitedBy == TargetSpeedConstraint.StationStop));
+        Assert.IsFalse(outputs.Any(o => o.Display.StationEvent == StationEvent.Arrived), "No arrival, dwell or service-stop announcement.");
+        Assert.IsFalse(outputs.Any(o => o.Commands.LeftDoorsOpenCommand || o.Commands.RightDoorsOpenCommand), "Doors stay closed.");
+        Assert.IsTrue(outputs.Any(o => o.Display.StationEvent == StationEvent.PassedThrough), "It passes through the station.");
+        Assert.IsFalse(outputs.Any(o => o.Display.Alerts.Any(a => a.Contains("without stopping"))), "Passing a pass-through station is not an alert.");
+    }
+
+    [TestMethod]
+    public void Automatic_InstructedDwell_IsTheDwellBothControllersApply()
+    {
+        var outputs = RunBoth("instructed dwell", 3_000, (tick, v, l, r) => (
+            Moving(v, 15.0, 10_000.0, l, r, beacon: tick == 1 ? Beacon(400.0, "PIONEER", PlatformSide.Left, dwellSeconds: 12.0) : null),
+            Automatic()));
+
+        int opened = outputs.FindIndex(o => o.Commands.LeftDoorsOpenCommand);
+        int closed = outputs.FindIndex(opened, o => !o.Commands.LeftDoorsOpenCommand);
+        Assert.IsTrue(opened > 0 && closed > opened);
+        Assert.AreEqual(12.0, (closed - opened) * Dt, 0.15, "Doors open for the dispatcher's 12 s dwell, not the 30 s policy default.");
+    }
+
+    [TestMethod]
     public void Manual_NoDriverRequest_FollowsCommandedSpeed()
     {
         var outputs = RunBoth("manual follow", 50, (tick, v, l, r) => (

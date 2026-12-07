@@ -1,0 +1,15 @@
+    681  [TrainController Error] Execution TRAIN-002: Hardware controller communication failure: Raspberry Pi not connected (127.0.0.1:58999 — timeout: connect to 127.0.0.1:58999 timed out after 500 ms); next attempt shortly.
+    140  [TrainController Error] Execution TRAIN-002: Hardware controller communication failure: Hardware link failure latched for TRAIN-002: link is up again — press Reset failures to resume Hardware control.
+     25  [TrainController Warning] Safety TRAIN-003: Authority protection activated.
+     24  [TrainController Warning] Safety TRAIN-003: Emergency brake activated (AuthorityViolation).
+     18  [TrainController Warning] Safety TRAIN-001: Authority protection activated.
+     14  [TrainController Warning] Safety TRAIN-001: Emergency brake activated (AuthorityViolation).
+     11  [TrainController Warning] Safety TRAIN-002: Authority protection activated.
+      7  [TrainController Warning] Safety TRAIN-002: Emergency brake activated (AuthorityViolation).
+      7  [TrainController Error] Execution TRAIN-002: Hardware controller communication failure: Raspberry Pi unreachable at 127.0.0.1:58999: timeout: connect to 127.0.0.1:58999 timed out after 500 ms
+      2  [TrainController Error] Safety TRAIN-001: Engine failure detected (latched; Reset failures required).
+      1  [TrainController Warning] Safety TRAIN-001: Track signal lost.
+      1  [TrainController Warning] Safety TRAIN-001: Passenger emergency brake request: emergency brake applied.
+      1  [TrainController Warning] Safety TRAIN-001: Emergency brake activated (Driver).
+      1  [TrainController Warning] Safety TRAIN-001: Emergency brake activated (BrakeFailure).
+      1  [TrainController Error] Safety TRAIN-002: Hardware link failure detected (latched; Reset failures required).

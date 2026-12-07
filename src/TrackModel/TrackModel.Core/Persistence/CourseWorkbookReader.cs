@@ -37,6 +37,9 @@ namespace TrackModel.Core.Persistence;
 ///   9, the row of the only yard switch, "SWITCH TO/FROM YARD (75-yard)". Its leg text names 75,
 ///   which contradicts its own row (block 75 is nowhere near 9), so the entry rests on the switch
 ///   row alone; see the integration guide. Nothing else is ever marked.</item>
+///   <item>Yard exits (<see cref="TrackBlock.IsYardExit"/>), the main-line blocks from which a train may
+///   return INTO the yard, are derived the same way: Green 57 ("SWITCH TO YARD (57-yard)" on row 58) and
+///   Red 9 (its TO/FROM YARD switch row). Green 63 and 58/62 are not exits.</item>
 ///   <item>The worksheets have no signal ("Light") or transponder entries for Red and Green, so
 ///   none are modelled; station side and "UNDERGROUND" are not part of this model.</item>
 ///   <item>Direction of travel is taken from the workbook's Track Layout drawing: Red is
@@ -54,13 +57,13 @@ internal static class CourseWorkbookReader
     private static readonly Regex SwitchLegs = new(@"SWITCH\s*\(\s*(\d+)\s*-\s*(\d+)\s*;\s*(\d+)\s*-\s*(\d+)\s*\)", RegexOptions.IgnoreCase | RegexOptions.Compiled);
 
     /// <summary>Course data for a Red or Green worksheet: expected size, ID prefix, and the vF5 switches (switch, Normal, Reverse).</summary>
-    private sealed record LineSheet(string Sheet, string LineId, string IdPrefix, int Blocks, (int Switch, int Normal, int Reverse)[] Switches, int[] YardSwitchRows, int[] YardEntries, Func<int, string> Direction);
+    private sealed record LineSheet(string Sheet, string LineId, string IdPrefix, int Blocks, (int Switch, int Normal, int Reverse)[] Switches, int[] YardSwitchRows, int[] YardEntries, int[] YardExits, Func<int, string> Direction);
 
     private static readonly LineSheet Red = new("Red Line", "Red", "RED-", 76,
-        [(16, 15, 1), (27, 28, 76), (33, 32, 72), (38, 39, 71), (44, 43, 67), (52, 53, 66)], [9], [9], _ => "Bidirectional");
+        [(16, 15, 1), (27, 28, 76), (33, 32, 72), (38, 39, 71), (44, 43, 67), (52, 53, 66)], [9], [9], [9], _ => "Bidirectional");
 
     private static readonly LineSheet Green = new("Green Line", "Green", "GREEN-", 150,
-        [(13, 12, 1), (28, 29, 150), (77, 76, 101), (85, 86, 100)], [58, 62], [63],
+        [(13, 12, 1), (28, 29, 150), (77, 76, 101), (85, 86, 100)], [58, 62], [63], [57],
         n => n <= 12 ? "Reverse" : n <= 28 ? "Bidirectional" : n <= 76 ? "Forward" : n <= 85 ? "Bidirectional" : "Forward");
 
     public static TrackLayout Load(string path)
@@ -226,6 +229,13 @@ internal static class CourseWorkbookReader
             byNumber[entry].IsYardEntry = true;
         }
 
+        foreach (var exit in line.YardExits)
+        {
+            if (!IsStatedYardExit(exit, yardTexts))
+                throw new InvalidDataException($"{line.Sheet} yard switches do not state block {exit} as a way into the yard (course vF5).");
+            byNumber[exit].IsYardExit = true;
+        }
+
         TrackBlock Block(int n) => byNumber[n];
         void Connect(int a, int b)
         {
@@ -273,6 +283,29 @@ internal static class CourseWorkbookReader
             if ((fromYard || bothWays) && named == entry) return true;
             // A both-ways yard switch whose leg contradicts its own row (Red 9's "75-yard"): its row is the entry.
             if (bothWays && Math.Abs(named - row) > 1 && row == entry) return true;
+        }
+
+        return false;
+    }
+
+    /// <summary>
+    /// Whether the workbook's yard text supports <paramref name="exit"/> as a yard exit (a way from the main line
+    /// INTO the yard): a "n-yard" leg on a "TO YARD" switch (Green 58's "57-yard"), or the row of a "TO/FROM YARD"
+    /// switch whose leg text contradicts its own row (Red 9, as for its entry). A "yard-n" leg leads out of the yard
+    /// and never makes n an exit.
+    /// </summary>
+    private static bool IsStatedYardExit(int exit, IReadOnlyDictionary<int, string> yardTexts)
+    {
+        foreach (var (row, text) in yardTexts)
+        {
+            var leg = YardLeg.Match(text);
+            if (!leg.Success) continue;
+            bool intoYard = leg.Groups[2].Value.Equals("yard", StringComparison.OrdinalIgnoreCase);
+            string namedText = intoYard ? leg.Groups[1].Value : leg.Groups[2].Value;
+            if (!int.TryParse(namedText, NumberStyles.Integer, CultureInfo.InvariantCulture, out var named)) continue;
+            bool bothWays = text.Contains("TO/FROM", StringComparison.OrdinalIgnoreCase);
+            if (intoYard && named == exit && Math.Abs(named - row) <= 1) return true;
+            if (bothWays && Math.Abs(named - row) > 1 && row == exit) return true;
         }
 
         return false;

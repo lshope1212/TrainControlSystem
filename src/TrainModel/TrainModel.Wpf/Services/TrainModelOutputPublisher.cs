@@ -89,6 +89,8 @@ public sealed class TrainModelOutputPublisher
             NextStationName = s.BeaconStationName,
             DistanceToNextStationMeters = s.BeaconDistanceToStopMeters,
             PlatformSide = ParsePlatformSide(s.BeaconPlatformSide),
+            BeaconServiceStop = s.BeaconServiceStop,
+            BeaconDwellSeconds = s.BeaconDwellSeconds,
             PassengerEmergencyBrakeRequested = passengerRequested,
             CabinTemperatureCelsius = s.CabinTemperatureCelsius,
         });

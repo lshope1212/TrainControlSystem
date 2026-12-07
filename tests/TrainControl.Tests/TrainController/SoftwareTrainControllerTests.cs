@@ -316,7 +316,7 @@ public class SoftwareTrainControllerTests
 
         var update = Model(speed: 8.0, commanded: 15.0, authority: 500.0) with { AuthorityUpdateReceived = true };
         var t4 = Step(c, Input(update, tick: 4));
-        Assert.AreEqual(500.0, t4.Display.RemainingAuthorityMeters, 1e-9, "New authority replaces the estimate.");
+        Assert.AreEqual(500.0 - 0.8, t4.Display.RemainingAuthorityMeters, 1e-9, "New authority replaces the estimate (less this period's travel, 8 m/s × 0.1 s: it is measured from the block entry already passed).");
         Assert.IsTrue(t4.Display.AuthorityRecalibrated);
     }
 
@@ -343,7 +343,7 @@ public class SoftwareTrainControllerTests
         Assert.IsFalse(t4.Display.AuthorityRecalibrated);
 
         var t5 = Step(c, Input(Tick(700.0, update: true, signal: true), tick: 5));
-        Assert.AreEqual(700.0, t5.Display.RemainingAuthorityMeters, 1e-9, "Update with valid signal recalibrates.");
+        Assert.AreEqual(700.0 - 1.0, t5.Display.RemainingAuthorityMeters, 1e-9, "Update with valid signal recalibrates (less this period's travel, 10 m/s × 0.1 s).");
         Assert.IsTrue(t5.Display.AuthorityRecalibrated);
     }
 
@@ -379,8 +379,11 @@ public class SoftwareTrainControllerTests
             }
         }
 
-        // service stop 41.67 m + v·dt 1 m = 42.67 m; estimate after tick n is 50 − (n − 1).
-        Assert.AreEqual(9, firstBrakeTick);
+        // service stop 41.67 m + v·dt 1 m + authority margin = brake distance; estimate after tick n is 50 − (n − 1).
+        // (9 with the former 0 m margin; the margin is the provisional ControllerPolicy default.)
+        double margin = ControllerPolicy.Default.AuthorityBrakingMarginMeters;
+        int expectedTick = (int)Math.Ceiling(50.0 - (41.0 + 2.0 / 3.0 + 1.0 + margin) - 1e-9) + 1;
+        Assert.AreEqual(expectedTick, firstBrakeTick);
 
         var clamp = NewController();
         Step(clamp, Input(Model(speed: 0.0, authority: 1.0), tick: 1));
@@ -539,9 +542,10 @@ public class SoftwareTrainControllerTests
     [TestMethod]
     public void AuthorityBrakePoint_IsWhereAuthorityProtectionStartsBraking()
     {
-        // v = 10 m/s: service stop 10²/(2·1.2) = 41.667 m, v·dt = 1 m, margin 0 → brake point at 42.667 m.
+        // v = 10 m/s: service stop 10²/(2·1.2) = 41.667 m, v·dt = 1 m, plus the authority margin → brake point at 42.667 m + margin.
+        double margin = ControllerPolicy.Default.AuthorityBrakingMarginMeters;
         var far = Step(NewController(), Input(Model(speed: 10.0, commanded: 15.0, authority: 500.0), Manual(requested: 15.0)));
-        Assert.AreEqual(500.0 - 42.0 - 2.0 / 3.0, far.Display.DistanceToAuthorityBrakePointMeters!.Value, 1e-9);
+        Assert.AreEqual(500.0 - 42.0 - 2.0 / 3.0 - margin, far.Display.DistanceToAuthorityBrakePointMeters!.Value, 1e-9);
         Assert.IsFalse(far.Display.AuthorityProtectionActive);
 
         var due = Step(NewController(), Input(Model(speed: 10.0, commanded: 15.0, authority: 42.0), Manual(requested: 15.0)));
@@ -549,7 +553,7 @@ public class SoftwareTrainControllerTests
         Assert.IsTrue(due.Display.AuthorityProtectionActive, "Brake point reached ⇔ authority protection active.");
 
         var stopped = Step(NewController(), Input(Model(speed: 0.0, commanded: 15.0, authority: 120.0), Manual(requested: 15.0)));
-        Assert.AreEqual(120.0, stopped.Display.DistanceToAuthorityBrakePointMeters!.Value, 1e-9);
+        Assert.AreEqual(120.0 - margin, stopped.Display.DistanceToAuthorityBrakePointMeters!.Value, 1e-9);
     }
 
     [TestMethod]
@@ -644,8 +648,8 @@ public class SoftwareTrainControllerTests
     [TestMethod]
     public void RemainingAuthority_LimitsTargetToBrakingCurve_InBothModes()
     {
-        // √(2 · 1.2 · 50) = 10.954 m/s < 15 m/s authorized.
-        var expected = Math.Sqrt(2.0 * 1.2 * 50.0);
+        // √(2 · 1.2 · (50 − authority margin)) < 15 m/s authorized (10.954 m/s with the former 0 m margin).
+        var expected = Math.Sqrt(2.0 * 1.2 * (50.0 - ControllerPolicy.Default.AuthorityBrakingMarginMeters));
 
         foreach (var driver in new[] { Manual(requested: 15.0), Automatic() })
         {
@@ -712,7 +716,7 @@ public class SoftwareTrainControllerTests
 
         // 2. Both: train already faster than the curve allows -> target limited AND backstop brakes.
         var both = Step(NewController(), Input(Model(speed: 10.0, commanded: 15.0, authority: 30.0), Automatic()));
-        Assert.AreEqual(Math.Sqrt(2.0 * 1.2 * 30.0), both.Display.SetpointSpeedMetersPerSecond, 1e-9);
+        Assert.AreEqual(Math.Sqrt(2.0 * 1.2 * (30.0 - ControllerPolicy.Default.AuthorityBrakingMarginMeters)), both.Display.SetpointSpeedMetersPerSecond, 1e-9);
         Assert.AreEqual(TargetSpeedConstraint.RemainingAuthority, both.Display.TargetLimitedBy);
         Assert.IsTrue(both.Display.AuthorityProtectionActive);
         Assert.IsTrue(both.Commands.ServiceBrakeCommand);

@@ -1,0 +1,8 @@
+  Failed MainUi_EngineerGains_ArePerTrain_AndValidated [31 ms]
+  Error Message:
+   Assert.AreEqual failed. Expected:<1>. Actual:<100000>. 'expected' expression: '1.0', 'actual' expression: 'subsystem.Registry.Get("TRAIN-005").Engineer.Kp'. Invalid gains rejected.
+     at Microsoft.VisualStudio.TestTools.UnitTesting.Assert.ThrowAssertAreEqualFailed(Object expected, Object actual, String userMessage) in /_/src/TestFramework/TestFramework/Assertions/Assert.AreEqual.cs:line 665
+   at Microsoft.VisualStudio.TestTools.UnitTesting.Assert.AreEqual[T](T expected, T actual, IEqualityComparer`1 comparer, String message, String expectedExpression, String actualExpression) in /_/src/TestFramework/TestFramework/Assertions/Assert.AreEqual.cs:line 492
+   at Microsoft.VisualStudio.TestTools.UnitTesting.Assert.AreEqual[T](T expected, T actual, String message, String expectedExpression, String actualExpression) in /_/src/TestFramework/TestFramework/Assertions/Assert.AreEqual.cs:line 405
+   at TrainController.Wpf.Tests.MainAndTestViewModelTests.MainUi_EngineerGains_ArePerTrain_AndValidated() in C:\Users\lshop\source\repos\TrainControlSystem\tests\TrainController.Wpf.Tests\MainAndTestViewModelTests.cs:line 98
+Failed!  - Failed:     1, Passed:    15, Skipped:     0, Total:    16, Duration: 2 s - TrainController.Wpf.Tests.dll (net10.0)

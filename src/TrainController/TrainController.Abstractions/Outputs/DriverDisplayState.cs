@@ -30,6 +30,9 @@ public sealed record DriverDisplayState
 
     public PlatformSide PlatformSide { get; init; } = PlatformSide.None;
 
+    /// <summary>The next station is an explicit service stop (false: the train passes through it).</summary>
+    public bool NextStationIsServiceStop { get; init; }
+
     /// <summary>
     /// Controller's remaining-authority estimate: recalibrated on each authority update and
     /// decreased by v·dt between updates (clamped at 0).

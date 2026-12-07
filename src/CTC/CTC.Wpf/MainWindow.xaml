@@ -134,6 +134,50 @@
             </Setter>
         </Style>
 
+        <!-- Compact variant for the Territory Overview header's display selector. -->
+        <Style x:Key="CompactSegmentStyle"
+               TargetType="RadioButton"
+               BasedOn="{StaticResource ModeSegmentStyle}">
+            <Setter Property="MinWidth" Value="0"/>
+            <Setter Property="MinHeight" Value="28"/>
+            <Setter Property="FontSize" Value="11"/>
+            <Setter Property="Margin" Value="0,2"/>
+        </Style>
+
+        <!-- Shown only while the read-only Red + Green overview is displayed. -->
+        <Style x:Key="OverviewOnlyStyle"
+               TargetType="FrameworkElement">
+            <Setter Property="Visibility" Value="Collapsed"/>
+            <Style.Triggers>
+                <DataTrigger Binding="{Binding IsRedGreenOverview}" Value="True">
+                    <Setter Property="Visibility" Value="Visible"/>
+                </DataTrigger>
+            </Style.Triggers>
+        </Style>
+
+        <!-- Shown only while the interactive selected-line map is displayed. -->
+        <Style x:Key="SelectedLineOnlyStyle"
+               TargetType="FrameworkElement">
+            <Setter Property="Visibility" Value="Visible"/>
+            <Style.Triggers>
+                <DataTrigger Binding="{Binding IsRedGreenOverview}" Value="True">
+                    <Setter Property="Visibility" Value="Collapsed"/>
+                </DataTrigger>
+            </Style.Triggers>
+        </Style>
+
+        <!-- Map toolbar buttons act on whichever map is displayed. -->
+        <Style x:Key="MapCommandButtonStyle"
+               TargetType="Button"
+               BasedOn="{StaticResource {x:Type Button}}">
+            <Setter Property="CommandTarget" Value="{Binding ElementName=TerritoryMap}"/>
+            <Style.Triggers>
+                <DataTrigger Binding="{Binding IsRedGreenOverview}" Value="True">
+                    <Setter Property="CommandTarget" Value="{Binding ElementName=OverviewMap}"/>
+                </DataTrigger>
+            </Style.Triggers>
+        </Style>
+
     </Window.Resources>
 
 
@@ -424,67 +468,132 @@
                                            FontSize="16"
                                            FontWeight="SemiBold"/>
 
-                                <TextBlock Text="{Binding SelectedLine.Name,
-                                                         StringFormat={}{0} Track Layout}"
+                                <TextBlock Text="{Binding TerritorySubtitle}"
                                            Foreground="#6B7280"
                                            FontSize="10"/>
 
                             </StackPanel>
 
-                            <!-- Legend: the territory map's visual language -->
-                            <StackPanel Grid.Column="1"
-                                        Orientation="Horizontal"
-                                        HorizontalAlignment="Center"
-                                        VerticalAlignment="Center"
-                                        TextElement.FontSize="11">
+                            <!-- Legend: the territory map's visual language. Entries wrap onto a second
+                                 row when the overview adds its own, so they never run under the title or
+                                 the map controls. -->
+                            <WrapPanel Grid.Column="1"
+                                       Orientation="Horizontal"
+                                       HorizontalAlignment="Center"
+                                       VerticalAlignment="Center"
+                                       Margin="8,0"
+                                       TextElement.FontSize="11">
+                                <WrapPanel.Resources>
+                                    <Style TargetType="StackPanel">
+                                        <Setter Property="Orientation" Value="Horizontal"/>
+                                        <Setter Property="Margin" Value="5,1"/>
+                                    </Style>
+                                    <Style x:Key="OverviewLegendEntryStyle"
+                                           TargetType="StackPanel"
+                                           BasedOn="{StaticResource OverviewOnlyStyle}">
+                                        <Setter Property="Orientation" Value="Horizontal"/>
+                                        <Setter Property="Margin" Value="5,1"/>
+                                    </Style>
+                                </WrapPanel.Resources>
 
-                                <Rectangle Width="14" Height="5" Fill="#368653" Margin="6,0,3,0" VerticalAlignment="Center"/>
-                                <TextBlock Text="Clear"/>
+                                <StackPanel>
+                                    <Rectangle Width="14" Height="5" Fill="#368653" Margin="0,0,3,0" VerticalAlignment="Center"/>
+                                    <TextBlock Text="Clear"/>
+                                </StackPanel>
 
-                                <Rectangle Width="14" Height="5" Fill="#C84036" Margin="10,0,3,0" VerticalAlignment="Center"/>
-                                <TextBlock Text="Occupied"/>
+                                <StackPanel>
+                                    <Rectangle Width="14" Height="5" Fill="#C84036" Margin="0,0,3,0" VerticalAlignment="Center"/>
+                                    <TextBlock Text="Occupied"/>
+                                </StackPanel>
 
-                                <Rectangle Width="14" Height="5" Fill="#9BA8B8" Margin="10,0,3,0" VerticalAlignment="Center"/>
-                                <TextBlock Text="Unknown"/>
+                                <StackPanel>
+                                    <Rectangle Width="14" Height="5" Fill="#9BA8B8" Margin="0,0,3,0" VerticalAlignment="Center"/>
+                                    <TextBlock Text="Unknown"/>
+                                </StackPanel>
 
-                                <Rectangle Width="16" Height="9" Fill="#9BA8B8" Stroke="#D97706" StrokeThickness="2" Margin="10,0,3,0" VerticalAlignment="Center"/>
-                                <TextBlock Text="Maintenance"/>
+                                <StackPanel>
+                                    <Rectangle Width="16" Height="9" Fill="#9BA8B8" Stroke="#D97706" StrokeThickness="2" Margin="0,0,3,0" VerticalAlignment="Center"/>
+                                    <TextBlock Text="Maintenance"/>
+                                </StackPanel>
 
-                                <TextBlock Text="&#x25C6;" Foreground="#1D4ED8" Margin="10,0,3,0"/>
-                                <TextBlock Text="Switch"/>
+                                <StackPanel>
+                                    <TextBlock Text="&#x25C6;" Foreground="#1D4ED8" Margin="0,0,3,0"/>
+                                    <TextBlock Text="Switch"/>
+                                </StackPanel>
 
-                                <TextBlock Text="&#x25CF;" Foreground="#368653" Margin="10,0,3,0"/>
-                                <TextBlock Text="Signal"/>
+                                <StackPanel>
+                                    <TextBlock Text="&#x25CF;" Foreground="#368653" Margin="0,0,3,0"/>
+                                    <TextBlock Text="Signal"/>
+                                </StackPanel>
 
-                                <TextBlock Text="&#x2715;" Foreground="#7C3AED" Margin="10,0,3,0"/>
-                                <TextBlock Text="Crossing"/>
+                                <StackPanel>
+                                    <TextBlock Text="&#x2715;" Foreground="#7C3AED" Margin="0,0,3,0"/>
+                                    <TextBlock Text="Crossing"/>
+                                </StackPanel>
 
-                                <Rectangle Width="14" Height="3" Fill="#4B5563" Margin="10,0,3,0" VerticalAlignment="Center"/>
-                                <TextBlock Text="Station"/>
+                                <StackPanel>
+                                    <Rectangle Width="14" Height="3" Fill="#4B5563" Margin="0,0,3,0" VerticalAlignment="Center"/>
+                                    <TextBlock Text="Station"/>
+                                </StackPanel>
 
-                            </StackPanel>
+                                <!-- Overview only: line casings and train labels. -->
+                                <StackPanel Style="{StaticResource OverviewLegendEntryStyle}">
+                                    <Rectangle Width="14" Height="9" Fill="#F3C4BF" RadiusX="3" RadiusY="3" Margin="0,0,1,0" VerticalAlignment="Center"/>
+                                    <Rectangle Width="14" Height="9" Fill="#C3E6CE" RadiusX="3" RadiusY="3" Margin="0,0,3,0" VerticalAlignment="Center"/>
+                                    <TextBlock Text="Red / Green Line route"
+                                               ToolTip="Faint casing under each line's track. Track colour still shows occupancy: a clear Red Line block is green."/>
+                                </StackPanel>
+
+                                <StackPanel Style="{StaticResource OverviewLegendEntryStyle}">
+                                    <Border Background="#1F2937" CornerRadius="5" Padding="4,0" Margin="0,0,3,0" VerticalAlignment="Center">
+                                        <TextBlock Text="001" Foreground="White" FontSize="9" FontWeight="SemiBold"/>
+                                    </Border>
+                                    <TextBlock Text="Train (CTC-tracked)"
+                                               ToolTip="CTC-inferred train location. Hollow dashed labels mark a last supported (uncertain) or last known (lost) block, not a confirmed position."/>
+                                </StackPanel>
+
+                            </WrapPanel>
 
                             <!-- Map controls -->
                             <StackPanel Grid.Column="2"
                                         Orientation="Horizontal">
 
-                                <!-- View-only commands handled by the map itself. -->
+                                <!-- Territory display mode: presentation only. It never changes the
+                                     Current Line, which keeps scoping every operational panel. -->
+                                <StackPanel Orientation="Horizontal"
+                                            VerticalAlignment="Center"
+                                            Margin="0,0,8,0">
+                                    <RadioButton Content="Selected Line"
+                                                 GroupName="TerritoryDisplayMode"
+                                                 Style="{StaticResource CompactSegmentStyle}"
+                                                 Tag="Left"
+                                                 ToolTip="Interactive map of the Current Line: click blocks to select them"
+                                                 IsChecked="{Binding IsSelectedLineTerritory, Mode=TwoWay}"/>
+                                    <RadioButton Content="Red + Green Overview"
+                                                 GroupName="TerritoryDisplayMode"
+                                                 Style="{StaticResource CompactSegmentStyle}"
+                                                 Tag="Right"
+                                                 ToolTip="Read-only map of the Red and Green Lines together, with their shared yard. Operational controls stay on the Current Line."
+                                                 IsChecked="{Binding IsRedGreenOverview, Mode=TwoWay}"/>
+                                </StackPanel>
+
+                                <!-- View-only commands handled by the displayed map itself. -->
                                 <Button Content="Fit"
-                                        ToolTip="Fit the whole line in view"
-                                        Command="{x:Static controls:CtcTerritoryMap.FitCommand}"
-                                        CommandTarget="{Binding ElementName=TerritoryMap}"/>
+                                        ToolTip="Fit the whole territory in view"
+                                        Style="{StaticResource MapCommandButtonStyle}"
+                                        Command="{x:Static controls:CtcTerritoryMap.FitCommand}"/>
 
                                 <Button Content="+"
                                         Width="34"
                                         ToolTip="Zoom in (Ctrl+wheel)"
-                                        Command="{x:Static controls:CtcTerritoryMap.ZoomInCommand}"
-                                        CommandTarget="{Binding ElementName=TerritoryMap}"/>
+                                        Style="{StaticResource MapCommandButtonStyle}"
+                                        Command="{x:Static controls:CtcTerritoryMap.ZoomInCommand}"/>
 
                                 <Button Content="-"
                                         Width="34"
                                         ToolTip="Zoom out (Ctrl+wheel)"
-                                        Command="{x:Static controls:CtcTerritoryMap.ZoomOutCommand}"
-                                        CommandTarget="{Binding ElementName=TerritoryMap}"/>
+                                        Style="{StaticResource MapCommandButtonStyle}"
+                                        Command="{x:Static controls:CtcTerritoryMap.ZoomOutCommand}"/>
 
                             </StackPanel>
 
@@ -497,7 +606,8 @@
                     <ScrollViewer Grid.Row="1"
                                   HorizontalScrollBarVisibility="Auto"
                                   VerticalScrollBarVisibility="Auto"
-                                  Background="#FAFAFA">
+                                  Background="#FAFAFA"
+                                  Style="{StaticResource SelectedLineOnlyStyle}">
 
                         <!-- Schematic of the selected line. Clicking a block sets SelectedBlock,
                              the same selection the block selector and inspector use. -->
@@ -507,6 +617,26 @@
                                                   LineId="{Binding SelectedLine.LineId}"/>
 
                     </ScrollViewer>
+
+                    <!-- Read-only Red + Green overview. A separate map instance, so each keeps its own
+                         cached geometry, zoom and scroll position across mode switches. It has no
+                         SelectedBlock binding and block selection is disabled: clicks never change the
+                         operational selection, while zoom, scroll, fit and hover tooltips still work. -->
+                    <ScrollViewer Grid.Row="1"
+                                  HorizontalScrollBarVisibility="Auto"
+                                  VerticalScrollBarVisibility="Auto"
+                                  Background="#FAFAFA"
+                                  Style="{StaticResource OverviewOnlyStyle}">
+
+                        <controls:CtcTerritoryMap x:Name="OverviewMap"
+                                                  DisplayMode="RedGreenOverview"
+                                                  IsBlockSelectionEnabled="False"
+                                                  Blocks="{Binding OverviewBlocks}"
+                                                  TrainMarkers="{Binding OverviewTrainMarkers}"
+                                                  EmptyMessage="{Binding OverviewEmptyMessage}"/>
+
+                    </ScrollViewer>
+
 
 
                     <!-- Territory footer -->
@@ -541,10 +671,45 @@
                                        Text="Occupied Blocks:"
                                        Style="{StaticResource FieldLabelStyle}"/>
 
+                            <!-- The selected line's count, or both lines' in the overview. -->
                             <TextBlock Grid.Column="4"
                                        Text="{Binding OccupiedBlockCount}"
                                        FontWeight="SemiBold"
-                                       Margin="6,0,0,0"/>
+                                       Margin="6,0,0,0"
+                                       Style="{StaticResource SelectedLineOnlyStyle}"/>
+
+                            <TextBlock Grid.Column="4"
+                                       Text="{Binding OverviewOccupiedBlockCount,
+                                                      StringFormat={}{0} (Red + Green)}"
+                                       FontWeight="SemiBold"
+                                       Margin="6,0,0,0"
+                                       Style="{StaticResource OverviewOnlyStyle}"/>
+
+                            <!-- Overview: which line the operational panels act on, and any line missing from it. -->
+                            <StackPanel Grid.Column="5"
+                                        Orientation="Horizontal"
+                                        Margin="20,0,8,0"
+                                        VerticalAlignment="Center"
+                                        Style="{StaticResource OverviewOnlyStyle}">
+                                <TextBlock Text="{Binding OperationalLineText}"
+                                           FontSize="11"
+                                           FontWeight="SemiBold"
+                                           Foreground="#1F2937"/>
+                                <TextBlock Text="{Binding OverviewAvailabilityText,
+                                                          StringFormat=  ·  {0}}"
+                                           FontSize="11"
+                                           Foreground="#B45309">
+                                    <TextBlock.Style>
+                                        <Style TargetType="TextBlock">
+                                            <Style.Triggers>
+                                                <DataTrigger Binding="{Binding OverviewAvailabilityText}" Value="">
+                                                    <Setter Property="Visibility" Value="Collapsed"/>
+                                                </DataTrigger>
+                                            </Style.Triggers>
+                                        </Style>
+                                    </TextBlock.Style>
+                                </TextBlock>
+                            </StackPanel>
 
                             <TextBlock Grid.Column="6"
                                        Text="{Binding LastTerritoryUpdate,
@@ -798,14 +963,14 @@
                                 <TextBlock Text="{Binding LineSummaryTitle}"
                                            Style="{StaticResource SectionHeaderStyle}"/>
 
-                                <Grid>
+                                <Grid ToolTip="Throughput: tickets sold at all of this line's stations during the preceding simulation hour, as reported by the Track Model. It is the sum of the station values below and follows simulated time (it stops while the clock is paused).">
 
                                     <Grid.ColumnDefinitions>
                                         <ColumnDefinition Width="*"/>
                                         <ColumnDefinition Width="Auto"/>
                                     </Grid.ColumnDefinitions>
 
-                                    <TextBlock Text="Simulated Ticket Sales"
+                                    <TextBlock Text="Throughput (tickets/hour)"
                                                Style="{StaticResource FieldLabelStyle}"/>
 
                                     <TextBlock Grid.Column="1"
@@ -823,7 +988,8 @@
                                         <ColumnDefinition Width="Auto"/>
                                     </Grid.ColumnDefinitions>
                                     <TextBlock Text="Station" FontWeight="SemiBold" Foreground="#374151"/>
-                                        <TextBlock Grid.Column="1" Text="Tickets (simulated)" FontWeight="SemiBold" Foreground="#374151"/>
+                                        <TextBlock Grid.Column="1" Text="Tickets/hour" FontWeight="SemiBold" Foreground="#374151"
+                                                   ToolTip="Tickets sold at the station during the preceding simulation hour."/>
                                 </Grid>
 
                                 <ScrollViewer MaxHeight="180"
@@ -851,7 +1017,7 @@
                                             <ColumnDefinition Width="*"/>
                                             <ColumnDefinition Width="Auto"/>
                                         </Grid.ColumnDefinitions>
-                                        <TextBlock Text="Total" FontWeight="Bold" Foreground="#111827"/>
+                                        <TextBlock Text="Line total (tickets/hour)" FontWeight="Bold" Foreground="#111827"/>
                                         <TextBlock Grid.Column="1" Text="{Binding CurrentLineTicketSalesPerHour}" FontWeight="Bold" Foreground="#111827" Margin="8,0,4,0"/>
                                     </Grid>
                                 </Border>
@@ -1560,7 +1726,7 @@
                         </Grid.ColumnDefinitions>
 
                         <TextBlock Grid.ColumnSpan="3"
-                                   Text="Trains already released, from the queue (Automatic Mode) or by Manual Dispatch. No module confirms a physical release yet, so a released train is Awaiting Placement until its start block reports occupied; only then does CTC send it movement requests. Current Block is inferred from sequential track occupancy along the train's active route. Suggested Speed and Suggested Authority are the latest values CTC requested, toward the Destination at the Arrival Time; Track Controller shows what the wayside actually did with that request (accepted, rejected, authorized or withheld). Select a train, then a stop of its movement plan, to change its destination, arrival time or dwell time; CTC re-routes from the Current Block if the destination changes, recalculates the timing, and sends a new movement suggestion when the movement under way changes. A stop's departure is its arrival plus its dwell, so a longer dwell leaves less time for the next movement."
+                                   Text="Trains already released, from the queue (Automatic Mode) or by Manual Dispatch. No module confirms a physical release yet, so a released train is Awaiting Placement until its start block reports occupied; only then does CTC send it movement requests. Current Block is inferred from sequential track occupancy along the train's active route; Tracking says how well the evidence supports it (Uncertain or Tracking lost: Current Block is only the last supported or last known block, and the plan cannot be edited until tracking recovers). Suggested Speed and Suggested Authority are the latest values CTC requested, toward the Destination at the Arrival Time; Track Controller shows what the wayside actually did with that request (accepted, rejected, authorized or withheld). Select a train, then a stop of its movement plan, to change its destination, arrival time or dwell time; CTC re-routes from the Current Block if the destination changes, recalculates the timing, and sends a new movement suggestion when the movement under way changes. A stop's departure is its arrival plus its dwell, so a longer dwell leaves less time for the next movement."
                                    Foreground="#6B7280"
                                    FontSize="11"
                                    TextWrapping="Wrap"
@@ -1584,12 +1750,39 @@
                                                     Binding="{Binding CurrentBlock}"
                                                     Width="115"/>
 
+                                <!-- How well the evidence supports Current Block. Kept apart
+                                     from Release (physical dispatch) and Track Controller
+                                     (movement authorization). -->
+                                <DataGridTextColumn Header="Tracking"
+                                                    Binding="{Binding TrackingStatus}"
+                                                    Width="140">
+                                    <DataGridTextColumn.ElementStyle>
+                                        <Style TargetType="TextBlock">
+                                            <Setter Property="ToolTip" Value="{Binding TrackingExplanation}"/>
+                                            <Setter Property="Foreground" Value="#6B7280"/>
+                                            <Style.Triggers>
+                                                <DataTrigger Binding="{Binding TrackingState}" Value="Tracking">
+                                                    <Setter Property="Foreground" Value="#15803D"/>
+                                                </DataTrigger>
+                                                <DataTrigger Binding="{Binding TrackingState}" Value="Uncertain">
+                                                    <Setter Property="Foreground" Value="#B45309"/>
+                                                    <Setter Property="FontWeight" Value="SemiBold"/>
+                                                </DataTrigger>
+                                                <DataTrigger Binding="{Binding TrackingState}" Value="Lost">
+                                                    <Setter Property="Foreground" Value="#B91C1C"/>
+                                                    <Setter Property="FontWeight" Value="SemiBold"/>
+                                                </DataTrigger>
+                                            </Style.Triggers>
+                                        </Style>
+                                    </DataGridTextColumn.ElementStyle>
+                                </DataGridTextColumn>
+
                                 <DataGridTextColumn Header="Destination"
-                                                    Binding="{Binding TargetBlockId}"
+                                                    Binding="{Binding DestinationDisplay}"
                                                     Width="90"/>
 
                                 <DataGridTextColumn Header="Arrival Time"
-                                                    Binding="{Binding TargetArrivalTimeDisplay}"
+                                                    Binding="{Binding ArrivalDisplay}"
                                                     Width="90"/>
 
                                 <DataGridTextColumn Header="Dwell (sec)"
@@ -1648,11 +1841,11 @@
                                                     Width="45"/>
 
                                 <DataGridTextColumn Header="Destination"
-                                                    Binding="{Binding BlockId}"
+                                                    Binding="{Binding DestinationDisplay}"
                                                     Width="90"/>
 
                                 <DataGridTextColumn Header="Arrival Time"
-                                                    Binding="{Binding ArrivalTimeDisplay}"
+                                                    Binding="{Binding ArrivalDisplay}"
                                                     Width="90"/>
 
                                 <DataGridTextColumn Header="Dwell (sec)"
@@ -1701,6 +1894,7 @@
                                     <RowDefinition Height="Auto"/>
                                     <RowDefinition Height="Auto"/>
                                     <RowDefinition Height="Auto"/>
+                                    <RowDefinition Height="Auto"/>
                                     <RowDefinition Height="*"/>
                                 </Grid.RowDefinitions>
 
@@ -1736,31 +1930,56 @@
                                            Style="{StaticResource ValueStyle}"
                                            Margin="8,4,0,4"/>
 
-                                <TextBlock Grid.Row="3"
+                                <!-- Tracking explanation for the selected train, and why
+                                     plan editing is unavailable while its location is not
+                                     supported. -->
+                                <StackPanel Grid.Row="3"
+                                            Grid.ColumnSpan="2"
+                                            Margin="0,2,0,4">
+                                    <TextBlock Text="{Binding SelectedDispatchedTrain.TrackingStatus,
+                                                              StringFormat=Tracking: {0},
+                                                              FallbackValue=''}"
+                                               FontWeight="SemiBold"
+                                               FontSize="11"/>
+                                    <TextBlock Text="{Binding SelectedDispatchedTrain.TrackingExplanation,
+                                                              FallbackValue=''}"
+                                               Foreground="#6B7280"
+                                               FontSize="11"
+                                               TextWrapping="Wrap"/>
+                                    <TextBlock Text="{Binding SelectedDispatchedTrain.PlanEditBlockedReason,
+                                                              FallbackValue=''}"
+                                               Foreground="#B45309"
+                                               FontSize="11"
+                                               FontWeight="SemiBold"
+                                               TextWrapping="Wrap"
+                                               Margin="0,2,0,0"/>
+                                </StackPanel>
+
+                                <TextBlock Grid.Row="4"
                                            Text="Editing:"
                                            Style="{StaticResource FieldLabelStyle}"/>
 
-                                <TextBlock Grid.Row="3"
+                                <TextBlock Grid.Row="4"
                                            Grid.Column="1"
                                            Text="{Binding EditedStopLabel}"
                                            Style="{StaticResource ValueStyle}"
                                            Margin="8,4,0,4"/>
 
-                                <TextBlock Grid.Row="4"
+                                <TextBlock Grid.Row="5"
                                            Text="Destination:"
                                            Style="{StaticResource FieldLabelStyle}"/>
 
-                                <ComboBox Grid.Row="4"
+                                <ComboBox Grid.Row="5"
                                           Grid.Column="1"
                                           ItemsSource="{Binding DestinationBlockIds}"
                                           SelectedItem="{Binding EditedDestinationBlockId}"
                                           Margin="8,4,0,4"/>
 
-                                <TextBlock Grid.Row="5"
+                                <TextBlock Grid.Row="6"
                                            Text="Arrival Time:"
                                            Style="{StaticResource FieldLabelStyle}"/>
 
-                                <TextBox Grid.Row="5"
+                                <TextBox Grid.Row="6"
                                          Grid.Column="1"
                                          Text="{Binding EditedArrivalTime,
                                                         UpdateSourceTrigger=PropertyChanged}"
@@ -1771,11 +1990,11 @@
                                 <!-- Reset to the destination's default (45 s at a
                                      station, otherwise 0 s) when the destination
                                      changes; editable afterwards. -->
-                                <TextBlock Grid.Row="6"
+                                <TextBlock Grid.Row="7"
                                            Text="Dwell (sec):"
                                            Style="{StaticResource FieldLabelStyle}"/>
 
-                                <TextBox Grid.Row="6"
+                                <TextBox Grid.Row="7"
                                          Grid.Column="1"
                                          Text="{Binding EditedDwellTime,
                                                         UpdateSourceTrigger=PropertyChanged}"
@@ -1783,7 +2002,7 @@
                                          VerticalContentAlignment="Center"
                                          Margin="8,4,0,4"/>
 
-                                <Button Grid.Row="7"
+                                <Button Grid.Row="8"
                                         Grid.ColumnSpan="2"
                                         Content="Apply Changes"
                                         FontWeight="SemiBold"

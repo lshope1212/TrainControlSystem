@@ -65,7 +65,21 @@ public sealed class TrainDispatchCoordinator
         }
 
         int start = Math.Clamp(train.ActiveRouteIndex, 0, train.ActiveRouteBlockIds.Count - 1);
-        return new TrainDispatchPlan(train.TrainId, train.LineId, train.ActiveRouteBlockIds.Skip(start).ToList());
+        return new TrainDispatchPlan(train.TrainId, train.LineId, train.ActiveRouteBlockIds.Skip(start).ToList(), ServiceStopsOf(train, start));
+    }
+
+    /// <summary>
+    /// The train's explicit service stops (its Active Movement Plan's stops, never a generated yard return), indexed
+    /// into its active route from <paramref name="routeStart"/>: the stop instructions the track receives. Stops
+    /// before <paramref name="routeStart"/> are behind the train and left out.
+    /// </summary>
+    public static IReadOnlyList<TrainDispatchStop> ServiceStopsOf(DispatchedTrainState train, int routeStart)
+    {
+        ArgumentNullException.ThrowIfNull(train);
+        return train.Stops
+            .Where(stop => stop.IsServiceStop && stop.RouteIndex >= routeStart && stop.RouteIndex < train.ActiveRouteBlockIds.Count)
+            .Select(stop => new TrainDispatchStop(stop.RouteIndex - routeStart, stop.BlockId, stop.DwellTime))
+            .ToList();
     }
 
     /// <summary>
@@ -100,7 +114,9 @@ public sealed class TrainDispatchCoordinator
     /// Records that <paramref name="train"/>, already on the track, now runs <paramref name="routeFromCurrentBlock"/>
     /// (from the block CTC places it in); the route update is sent on the next pass.
     /// </summary>
-    public void QueueRouteUpdate(DispatchedTrainState train, IReadOnlyList<string> routeFromCurrentBlock)
+    /// <param name="serviceStops">The explicit service stops on the new route (indexed into it); they replace every stop instruction ahead of the train.</param>
+    /// <param name="retireAtRouteEnd">The route is a yard return ending at a yard exit.</param>
+    public void QueueRouteUpdate(DispatchedTrainState train, IReadOnlyList<string> routeFromCurrentBlock, IReadOnlyList<TrainDispatchStop>? serviceStops = null, bool retireAtRouteEnd = false)
     {
         ArgumentNullException.ThrowIfNull(train);
         ArgumentNullException.ThrowIfNull(routeFromCurrentBlock);
@@ -109,8 +125,10 @@ public sealed class TrainDispatchCoordinator
             return;
         }
 
-        var plan = new TrainDispatchPlan(train.TrainId, train.LineId, routeFromCurrentBlock.ToList());
-        if (train.RouteUpdate is { } pending && pending.Plan.Matches(plan))
+        var plan = new TrainDispatchPlan(train.TrainId, train.LineId, routeFromCurrentBlock.ToList(), serviceStops ?? [], retireAtRouteEnd);
+        // The same plan is not sent twice, unless the track refused it for good (a retry of a refused yard return
+        // must reach the Track Model again, under a new request ID).
+        if (train.RouteUpdate is { } pending && pending.Plan.Matches(plan) && !(pending.Stage == TrainDispatchStage.Rejected && !pending.IsRetryable))
         {
             return;
         }
@@ -133,12 +151,19 @@ public sealed class TrainDispatchCoordinator
 
         foreach (var train in state.DispatchedTrains)
         {
-            if (status.Stage is TrainDispatchStage.TrackingFault or TrainDispatchStage.Retired)
+            if (status.Stage is TrainDispatchStage.TrackingFault or TrainDispatchStage.Retired or TrainDispatchStage.EnteringYard)
             {
-                // Lifecycle reports name the placement the train runs under.
+                // Lifecycle reports name the placement the train runs under, so a report from an earlier lifecycle of
+                // a reused train ID never matches the current one.
                 if (train.DispatchRequest?.RequestId == status.RequestId)
                 {
-                    train.TrackingStatus = $"{status.Stage}: {status.Detail}";
+                    string tracking = $"{status.Stage}: {status.Detail}";
+                    if (train.TrackingStatus == tracking)
+                    {
+                        return null; // a repeated report
+                    }
+
+                    train.TrackingStatus = tracking;
                     return train;
                 }
 
@@ -211,6 +236,7 @@ public sealed class TrainDispatchCoordinator
                 TrainDispatchStage.ForwardedToTrackModel => "forwarded to the Track Model",
                 TrainDispatchStage.ActivationRequested => "Train Model activation requested; awaiting the train's initial position",
                 TrainDispatchStage.Placed => "placed by the Track Model; awaiting start-block occupancy",
+                TrainDispatchStage.RouteUpdated when request.Plan.RetireAtRouteEnd => "yard return accepted by the Track Model",
                 TrainDispatchStage.RouteUpdated => "accepted by the Track Model",
                 TrainDispatchStage.Rejected when request.IsRetryable => $"refused by the {request.StageReportedBy} ({request.StageDetail}); retrying",
                 TrainDispatchStage.Rejected => $"refused by the {request.StageReportedBy}: {request.StageDetail}",

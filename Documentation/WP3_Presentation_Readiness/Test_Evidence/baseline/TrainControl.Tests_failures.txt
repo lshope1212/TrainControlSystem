@@ -1,0 +1,23 @@
+  Failed CourseLayout_LoadsTheThreeLinesTogether_WithBlueUnchanged [114 ms]
+  Error Message:
+   Assert.AreEqual failed. Expected string length 8470 but was 8469. 'expected' expression: 'JsonSerializer.Serialize(BlueLineTrackLayout.Create().Blocks)', 'actual' expression: 'JsonSerializer.Serialize(layout.Blocks.Where(b => b.LineId == "Blue").ToList())'.
+     at Microsoft.VisualStudio.TestTools.UnitTesting.Assert.ThrowAssertAreEqualFailed(Object expected, Object actual, String userMessage) in /_/src/TestFramework/TestFramework/Assertions/Assert.AreEqual.cs:line 665
+   at Microsoft.VisualStudio.TestTools.UnitTesting.Assert.AreEqual[T](T expected, T actual, IEqualityComparer`1 comparer, String message, String expectedExpression, String actualExpression) in /_/src/TestFramework/TestFramework/Assertions/Assert.AreEqual.cs:line 492
+   at Microsoft.VisualStudio.TestTools.UnitTesting.Assert.AreEqual[T](T expected, T actual, String message, String expectedExpression, String actualExpression) in /_/src/TestFramework/TestFramework/Assertions/Assert.AreEqual.cs:line 405
+   at TrainControl.Tests.TrackModel.CourseLinesLayoutTests.CourseLayout_LoadsTheThreeLinesTogether_WithBlueUnchanged() in C:\Users\lshop\source\repos\TrainControlSystem\tests\TrainControl.Tests\TrackModel\CourseLinesLayoutTests.cs:line 36
+  Failed WorkbookImport_OfTheVf5Format_ReproducesTheBundledLayout [299 ms]
+  Error Message:
+   Assert.AreEqual failed. Expected string length 141285 but was 141276. 'expected' expression: 'JsonSerializer.Serialize(bundled.Blocks)', 'actual' expression: 'JsonSerializer.Serialize(imported.Blocks)'.
+     at Microsoft.VisualStudio.TestTools.UnitTesting.Assert.ThrowAssertAreEqualFailed(Object expected, Object actual, String userMessage) in /_/src/TestFramework/TestFramework/Assertions/Assert.AreEqual.cs:line 665
+   at Microsoft.VisualStudio.TestTools.UnitTesting.Assert.AreEqual[T](T expected, T actual, IEqualityComparer`1 comparer, String message, String expectedExpression, String actualExpression) in /_/src/TestFramework/TestFramework/Assertions/Assert.AreEqual.cs:line 492
+   at Microsoft.VisualStudio.TestTools.UnitTesting.Assert.AreEqual[T](T expected, T actual, String message, String expectedExpression, String actualExpression) in /_/src/TestFramework/TestFramework/Assertions/Assert.AreEqual.cs:line 405
+   at TrainControl.Tests.TrackModel.CourseLinesLayoutTests.<>c__DisplayClass5_0.<WorkbookImport_OfTheVf5Format_ReproducesTheBundledLayout>b__0(String path) in C:\Users\lshop\source\repos\TrainControlSystem\tests\TrainControl.Tests\TrackModel\CourseLinesLayoutTests.cs:line 119
+   at TrainControl.Tests.TrackModel.CourseLinesLayoutTests.WithWorkbook(Dictionary`2 sheets, Action`1 test) in C:\Users\lshop\source\repos\TrainControlSystem\tests\TrainControl.Tests\TrackModel\CourseLinesLayoutTests.cs:line 303
+   at TrainControl.Tests.TrackModel.CourseLinesLayoutTests.WorkbookImport_OfTheVf5Format_ReproducesTheBundledLayout() in C:\Users\lshop\source\repos\TrainControlSystem\tests\TrainControl.Tests\TrackModel\CourseLinesLayoutTests.cs:line 115
+  Failed BeaconRequiresExplicitStoppingMetadata_AndKeepsLightColorSeparate [4 ms]
+  Error Message:
+   Assert.IsNull failed. 'value' expression: 'track.CreateTrainBeacon("9")'. Do not invent a stopping point from a station name.
+     at Microsoft.VisualStudio.TestTools.UnitTesting.Assert.ThrowAssertIsNullFailed(String message) in /_/src/TestFramework/TestFramework/Assertions/Assert.IsNull.cs:line 162
+   at Microsoft.VisualStudio.TestTools.UnitTesting.Assert.IsNull(Object value, String message, String valueExpression) in /_/src/TestFramework/TestFramework/Assertions/Assert.IsNull.cs:line 155
+   at TrainControl.Tests.TrackModel.StationPassengerTests.BeaconRequiresExplicitStoppingMetadata_AndKeepsLightColorSeparate() in C:\Users\lshop\source\repos\TrainControlSystem\tests\TrainControl.Tests\TrackModel\StationPassengerTests.cs:line 139
+Failed!  - Failed:     3, Passed:  1155, Skipped:     0, Total:  1158, Duration: 9 s - TrainControl.Tests.dll (net10.0)

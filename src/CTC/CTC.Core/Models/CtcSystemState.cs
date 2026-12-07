@@ -1,3 +1,5 @@
+using CTC.Core.Tracking;
+
 namespace CTC.Core.Models;
 
 /// <summary>
@@ -16,6 +18,24 @@ public class CtcSystemState
     public IList<DispatchedTrainState> DispatchedTrains { get; } = new List<DispatchedTrainState>();
 
     /// <summary>
+    /// Trains that completed service and were retired into the yard (history, newest last). They are no longer
+    /// dispatched; kept for the dispatcher's record until a system reset.
+    /// </summary>
+    public IList<RetiredTrainRecord> RetiredTrains { get; } = new List<RetiredTrainRecord>();
+
+    /// <summary>
+    /// Movement requests of retired trains whose cancellation the Track Controller has not received yet; retried on
+    /// every synchronization pass until delivered (cancellations are idempotent).
+    /// </summary>
+    public List<MovementRequestState> RetiredTrainCancellations { get; } = [];
+
+    /// <summary>
+    /// Track Model runs that ended with a whole-system reset (newest last, a few kept): their ticket-sales
+    /// snapshots, still in flight or re-sent, can no longer repopulate the reset throughput.
+    /// </summary>
+    public List<string> RetiredTicketSalesRuns { get; } = [];
+
+    /// <summary>
     /// Current simulation time of day. Set externally from the shared simulation
     /// clock; CTC does not advance it on its own.
     /// </summary>
@@ -27,6 +47,12 @@ public class CtcSystemState
     /// value means the clock is unavailable and <see cref="SystemTime"/> is not a trustworthy "now".
     /// </summary>
     public DateTimeOffset? SystemTimeReceivedAtUtc { get; set; }
+
+    /// <summary>
+    /// <see cref="SystemTime"/> as train tracking uses it: its discontinuities (clock changes, resets) and how fast
+    /// it runs against wall time (see <see cref="Tracking.TrackingClock"/>).
+    /// </summary>
+    public TrackingClock TrackingClock { get; } = new TrackingClock();
 
     /// <summary>
     /// How trains are started: <see cref="CtcOperatingMode.Automatic"/> (the start-up default) releases
@@ -52,3 +78,8 @@ public class CtcSystemState
 
     public DispatchedTrainState? FindDispatchedTrain(string trainId) => DispatchedTrains.FirstOrDefault(train => train.TrainId == trainId);
 }
+
+/// <summary>One train that completed service and was retired into its line's yard.</summary>
+/// <param name="DispatchRequestId">The placement it ran under (its lifecycle).</param>
+/// <param name="RetiredAt">Simulation time CTC received the Track Model's confirmation.</param>
+public sealed record RetiredTrainRecord(string TrainId, string LineId, string YardBlockId, string DispatchRequestId, TimeSpan RetiredAt, string Summary);

@@ -26,4 +26,10 @@ public class ScheduledTrain
     /// route-start block. Not entered on its own; it is the first block's time.
     /// </summary>
     public TimeSpan DepartureTime => Route.Count > 0 ? Route[0].ArrivalTime ?? TimeSpan.Zero : TimeSpan.Zero;
+
+    /// <summary>
+    /// CTC has released this scheduled trip. Kept after the train retires (it is no longer dispatched), so the
+    /// completed trip is never queued and run again when the dispatch queue is rebuilt.
+    /// </summary>
+    public bool WasReleased { get; set; }
 }

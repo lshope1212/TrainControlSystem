@@ -31,6 +31,15 @@ public sealed class StationTracker
 
     public PlatformSide PlatformSide { get; private set; } = PlatformSide.None;
 
+    /// <summary>
+    /// The current station target is an explicit service stop for this train. False: the station is passed
+    /// through (it is tracked only for information). Kept up to date from the beacon data on every tick.
+    /// </summary>
+    public bool IsServiceStop { get; private set; }
+
+    /// <summary>Instructed dwell for the service stop (s); null = the policy default.</summary>
+    public double? DwellSeconds { get; private set; }
+
     /// <summary>True once the current station target has been served (stop + dwell, or manual arrival).</summary>
     public bool StationServiced { get; private set; }
 
@@ -49,10 +58,20 @@ public sealed class StationTracker
             DistanceToNextStationMeters = beacon.DistanceToStationMeters;
             NextStationName = beacon.NextStationName;
             PlatformSide = beacon.PlatformSide;
+            IsServiceStop = beacon.IsServiceStop;
+            DwellSeconds = beacon.DwellSeconds;
             StationServiced = false;
             IsDwelling = false;
             DwellElapsedSeconds = 0.0;
             return true;
+        }
+
+        // The stop instruction for the station already being approached may change after the beacon was read
+        // (the dispatcher re-planned): apply it without re-reading the distance.
+        if (HasEstimate && !StationServiced && beacon.IsValid && beacon.NextStationName == NextStationName)
+        {
+            IsServiceStop = beacon.IsServiceStop;
+            DwellSeconds = beacon.DwellSeconds;
         }
 
         if (HasEstimate)
@@ -86,6 +105,8 @@ public sealed class StationTracker
         DistanceToNextStationMeters = 0.0;
         NextStationName = string.Empty;
         PlatformSide = PlatformSide.None;
+        IsServiceStop = false;
+        DwellSeconds = null;
         StationServiced = false;
         IsDwelling = false;
         DwellElapsedSeconds = 0.0;

@@ -29,4 +29,19 @@ public class MovementPlanStop
 
     /// <summary>Why the movement ending here cannot be made on time (late or capped), or null.</summary>
     public string? TimingWarning { get; set; }
+
+    /// <summary>
+    /// CTC generated this stop as the train's automatic return to the yard (a yard exit block); it is an operational
+    /// destination, never a passenger-service stop, and the dispatcher did not enter its time.
+    /// </summary>
+    public bool IsYardReturn { get; set; }
+
+    /// <summary>
+    /// <see cref="ArrivalTime"/> is CTC's estimate (travel at the planned speed), not a dispatcher-entered scheduled
+    /// arrival: no lateness warning is ever derived from it.
+    /// </summary>
+    public bool IsArrivalEstimated { get; set; }
+
+    /// <summary>An explicit passenger-service stop (sent to the track as a stop instruction): every stop except a generated yard return.</summary>
+    public bool IsServiceStop => !IsYardReturn;
 }

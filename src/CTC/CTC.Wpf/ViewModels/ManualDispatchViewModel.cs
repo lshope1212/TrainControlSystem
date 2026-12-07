@@ -292,6 +292,7 @@ public sealed class ManualDispatchViewModel : ViewModelBase
             case CtcStateChangeKind.Schedule:
             case CtcStateChangeKind.DispatchQueue:
             case CtcStateChangeKind.TrainDispatched:
+            case CtcStateChangeKind.TrainRetired:
             case CtcStateChangeKind.SystemReset:
                 RebuildTrainIds();
                 UpdatePreview();

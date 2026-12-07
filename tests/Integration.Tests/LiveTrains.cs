@@ -56,6 +56,9 @@ internal sealed class LiveTrainModel : IAsyncDisposable
     /// <summary>The Train Model's event log, newest first.</summary>
     public Task<string[]> LogAsync() => _thread.GetAsync(() => ViewModel.EventLog.Select(item => $"{item.Severity} {item.Source}: {item.Message}").ToArray());
 
+    /// <summary>Runs an operator action or read on the Train Model's UI thread (e.g. a button's command, a displayed value).</summary>
+    public Task<T> OnUiAsync<T>(Func<MainWindowViewModel, T> action) => _thread.GetAsync(() => action(ViewModel));
+
     public async ValueTask DisposeAsync()
     {
         await _stop.CancelAsync();

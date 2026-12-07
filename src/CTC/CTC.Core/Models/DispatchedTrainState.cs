@@ -1,3 +1,5 @@
+using CTC.Core.Tracking;
+
 namespace CTC.Core.Models;
 
 /// <summary>
@@ -61,6 +63,14 @@ public class DispatchedTrainState
     /// not reset it, so the old block may clear before the next one is reported occupied.
     /// </summary>
     public bool CurrentBlockOccupancyObserved { get; set; }
+
+    /// <summary>
+    /// How well CTC's evidence supports <see cref="CurrentBlockId"/> (tracking, uncertain, lost), the observation
+    /// it could not resolve yet, and the bounded movement evidence behind it (see <see cref="TrainLocationTracker"/>).
+    /// Separate from <see cref="Phase"/>, <see cref="DispatchRequest"/> and <see cref="MovementRequest"/>.
+    /// While it is uncertain or lost, <see cref="CurrentBlockId"/> is the last SUPPORTED block, not a confirmed position.
+    /// </summary>
+    public TrainLocationTracking LocationTracking { get; } = new TrainLocationTracking();
 
     /// <summary>
     /// The Active Movement Plan: the stops the train has not yet left, in travel order. At
@@ -179,6 +189,52 @@ public class DispatchedTrainState
     /// on every synchronization pass. Cancellations are idempotent at the Track Controller.
     /// </summary>
     public List<MovementRequestState> UncancelledRequests { get; } = [];
+
+    /// <summary>
+    /// Why the train is moving: in passenger service toward the dispatcher's destinations, or on its automatic
+    /// return to the yard after completing them (a generated, non-service destination).
+    /// </summary>
+    public TrainMovementPurpose Purpose { get; set; }
+
+    /// <summary>The yard exit block of the current (or committed) yard return; empty when none.</summary>
+    public string YardExitBlockId { get; set; } = string.Empty;
+
+    /// <summary>
+    /// Why a train that completed its service has no yard return yet ("Awaiting Yard Route"): no yard exit on its
+    /// line, no legal route, tracking not supported, or the Track Model refused the route. Empty otherwise.
+    /// </summary>
+    public string YardReturnWaitReason { get; set; } = string.Empty;
+
+    /// <summary>Wall time before which a refused yard return is not planned again (so a refusal is not resent every tick).</summary>
+    public DateTimeOffset? YardReturnRetryAfterUtc { get; set; }
+
+    /// <summary>
+    /// The Track Model reported the train passing its yard boundary (<see cref="TrainControl.Contracts.Enums.TrainDispatchStage.EnteringYard"/>):
+    /// its retirement is committed, so no dispatcher re-plan is accepted any more.
+    /// </summary>
+    public bool RetirementCommitted { get; set; }
+
+    /// <summary>
+    /// The current service plan replaced a yard return the dispatcher cancelled; if the track refuses its route,
+    /// CTC goes back to returning the train to the yard.
+    /// </summary>
+    public bool ReplacedYardReturn { get; set; }
+
+    /// <summary>
+    /// The track refused the dispatcher's route that replaced a yard return: the yard return is planned again on the
+    /// next SystemTime update (from wherever the train is then), replacing the refused plan.
+    /// </summary>
+    public bool RestoreYardReturn { get; set; }
+}
+
+/// <summary>Why a dispatched train is moving (see <see cref="DispatchedTrainState.Purpose"/>).</summary>
+public enum TrainMovementPurpose
+{
+    /// <summary>Passenger service toward the dispatcher's explicit destinations.</summary>
+    Service = 0,
+
+    /// <summary>The automatic return to the yard after the final destination and dwell.</summary>
+    ReturnToYard,
 }
 
 /// <summary>Whether a released train has been seen on the track (see <see cref="DispatchedTrainState.ReleaseStatus"/>).</summary>

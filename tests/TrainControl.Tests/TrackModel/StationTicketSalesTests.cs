@@ -77,12 +77,17 @@ public class StationTicketSalesTests
     }
 
     [TestMethod]
-    public void RewindingTime_OrReloadingTheLayout_ClearsHourlySales()
+    public void RewindingTime_NeitherSellsNorExpires_AndReloadingTheLayoutClearsHourlySales()
     {
         var track = Course();
         track.RecordStationArrivals("10", 10);
+        // A rewind is a time setting, not elapsed time: the sale neither expires nor is it forgotten.
         track.SetSystemTime(track.SystemTime - TimeSpan.FromMinutes(1));
-        Assert.AreEqual(0, track.CreateTicketSales("Blue").TicketsPerHour);
+        Assert.AreEqual(10, track.CreateTicketSales("Blue").TicketsPerHour);
+        track.SetSystemTime(track.SystemTime + TimeSpan.FromMinutes(59));
+        Assert.AreEqual(10, track.CreateTicketSales("Blue").TicketsPerHour, "59 minutes elapsed since the sale.");
+        track.SetSystemTime(track.SystemTime + TimeSpan.FromMinutes(1));
+        Assert.AreEqual(0, track.CreateTicketSales("Blue").TicketsPerHour, "An hour elapsed since the sale.");
 
         track.RecordStationArrivals("10", 7);
         CourseTrackLayout.Load(track);

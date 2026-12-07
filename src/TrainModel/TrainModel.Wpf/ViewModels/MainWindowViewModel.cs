@@ -588,6 +588,18 @@ public sealed class MainWindowViewModel : ViewModelBase
             _dispatchRequestByTrain.Remove(trainId);
             if (_activeTrains.Remove(trainId) && _fleet.GetTrain(trainId) is { } retired)
             {
+                // Out of service (e.g. retired into the yard): no further physics, position or controller status; the
+                // track inputs of this run are dropped so a later dispatch of the same train ID starts clean.
+                retired.Train.OperatingStatus = TrainOperatingStatus.Yard;
+                if (_inputsByTrain.TryGetValue(trainId, out var retiredInputs))
+                {
+                    retiredInputs.Beacon = null;
+                    retiredInputs.PassengerDemand = 0;
+                    retiredInputs.CommandedSpeedMetersPerSecond = 0;
+                    retiredInputs.CommandedAuthorityMeters = 0;
+                }
+
+                _trackCircuit.Forget(trainId);
                 _publisher.PublishToController(retired.CurrentState, _stepCount, isActive: false, passengerRequested: false);
                 Log("INFO", "Dispatch", $"{trainId} retired by the Track Model ({(string.IsNullOrWhiteSpace(message.Reason) ? "no reason given" : message.Reason)}).");
                 RefreshAll();
@@ -694,7 +706,12 @@ public sealed class MainWindowViewModel : ViewModelBase
         RefreshAll();
     }
 
-    public void ApplyBeacon(string trainId, string station, double distanceMeters, string side, string announcement, long readSequence = 0)
+    /// <param name="isServiceStop">
+    /// The Track Model instructs this train to stop for passengers at the announced station. False: it passes through
+    /// (no automatic passenger exchange). A resend of the same read may change it when the train's plan changed.
+    /// </param>
+    /// <param name="dwellSeconds">For a service stop, the instructed dwell (s), relayed to the Train Controller.</param>
+    public void ApplyBeacon(string trainId, string station, double distanceMeters, string side, string announcement, long readSequence = 0, bool isServiceStop = false, double dwellSeconds = 0)
     {
         if (InputsFor(trainId) is not { } inp) return;
         // A new beacon READ (new pass, or a changed beacon without a read id) bumps the sequence the
@@ -727,8 +744,10 @@ public sealed class MainWindowViewModel : ViewModelBase
                 _ => TrainControl.Contracts.Enums.PlatformSide.None,
             },
             Announcement = announcement,
+            IsServiceStop = isServiceStop,
+            DwellSeconds = dwellSeconds,
         };
-        Log("INFO", "Track", $"{trainId} beacon received: {station}.");
+        Log("INFO", "Track", $"{trainId} beacon received: {station}{(string.IsNullOrEmpty(station) ? string.Empty : isServiceStop ? " (service stop)" : " (pass through)")}.");
         RefreshAll();
     }
 

@@ -156,30 +156,21 @@ public sealed class CtcNamedPipeReceiver
             && reportedAt.ValueKind == System.Text.Json.JsonValueKind.String);
 
     /// <summary>
-    /// A wayside batch is applied exactly as its statuses would be one by one: each in order, each on
-    /// its own (a status CTC cannot apply, e.g. for a block it does not know, is reported, never
-    /// remapped, and does not stop the others). Movement requests are brought in line once, after
-    /// the whole evaluation has been applied.
+    /// A wayside batch is one evaluation of the track: CTC applies every status and movement decision in it, then
+    /// evaluates train tracking once over the whole batch (<see cref="ICTCService.ApplyBlockStatuses"/>), so a
+    /// train's transition is judged with everything the evaluation reported and never by the order of blocks in
+    /// it. A status CTC cannot apply (e.g. for a block it does not know) is reported, never remapped, and does not
+    /// stop the others. Movement requests are brought in line once, after the whole evaluation has been applied.
     /// </summary>
     private static async Task ApplyBlockStatusesAsync(ICTCService ctc, BlockStatusBatchMessage batch, CancellationToken cancellationToken)
     {
-        var rejected = new List<string>();
-        foreach (var status in batch.Statuses ?? [])
-        {
-            try
-            {
-                ctc.ApplyBlockStatus(status);
-            }
-            catch (Exception ex) when (ex is ArgumentException or InvalidOperationException)
-            {
-                rejected.Add(ex.Message);
-            }
-        }
+        var statuses = batch.Statuses ?? [];
+        var rejected = ctc.ApplyBlockStatuses(statuses);
 
         await ctc.SynchronizeMovementRequestsAsync(cancellationToken);
         if (rejected.Count > 0)
         {
-            throw new InvalidOperationException($"{rejected.Count} of {batch.Statuses!.Count} statuses not applied: {string.Join(" ", rejected.Distinct().Take(3))}{(rejected.Count > 3 ? " …" : "")}");
+            throw new InvalidOperationException($"{rejected.Count} of {statuses.Count} statuses not applied: {string.Join(" ", rejected.Distinct().Take(3))}{(rejected.Count > 3 ? " …" : "")}");
         }
     }
 

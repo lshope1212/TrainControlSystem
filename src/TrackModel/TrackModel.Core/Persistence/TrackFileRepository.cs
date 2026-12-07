@@ -52,7 +52,9 @@ public sealed class TrackFileRepository : ITrackRepository
                 ConnectedBlockIds = S("ConnectedBlockIds").Split(';', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries).ToList(),
                 NormalNextBlockId = S("NormalNextBlockId"), ReverseNextBlockId = S("ReverseNextBlockId"),
                 // Optional column; a CSV without it states no yard entries, and none are invented.
-                IsYardEntry = B("IsYardEntry") });
+                IsYardEntry = B("IsYardEntry"),
+                // Optional column, as for yard entries: a CSV without it states no yard exits.
+                IsYardExit = B("IsYardExit") });
         }
         return layout;
     }

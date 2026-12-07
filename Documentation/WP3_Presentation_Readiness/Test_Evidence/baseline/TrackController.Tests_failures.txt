@@ -1,0 +1,45 @@
+  Failed Read_BlueLineMap_MatchesCourseWorkbook [40 ms]
+  Error Message:
+   CollectionAssert.AreEqual failed. Different number of elements.
+     at Microsoft.VisualStudio.TestTools.UnitTesting.CollectionAssert.AreEqual(ICollection expected, ICollection actual, String message) in /_/src/TestFramework/TestFramework/Assertions/CollectionAssert.cs:line 819
+   at Microsoft.VisualStudio.TestTools.UnitTesting.CollectionAssert.AreEqual(ICollection expected, ICollection actual) in /_/src/TestFramework/TestFramework/Assertions/CollectionAssert.cs:line 788
+  Failed UnconfirmedThrow_IsReported_AndNeverGrantsAuthority (True) [224 ms]
+  Error Message:
+   StringAssert.Contains failed. String 'Waiting for proceed signal feedback at block 3 (held Red: the route is not safe to clear).' does not contain string 'waiting for the Track Model to report Reverse'. .
+     at Microsoft.VisualStudio.TestTools.UnitTesting.StringAssert.Contains(String value, String substring, StringComparison comparisonType, String message) in /_/src/TestFramework/TestFramework/Assertions/StringAssert.cs:line 125
+   at Microsoft.VisualStudio.TestTools.UnitTesting.StringAssert.Contains(String value, String substring) in /_/src/TestFramework/TestFramework/Assertions/StringAssert.cs:line 48
+  Failed Reroute_AfterAGrant_IsApproachLocked_ThenSetsTheNewBranch (True) [157 ms]
+  Error Message:
+   StringAssert.Contains failed. String 'Waiting for proceed signal feedback at block 3 (held Red: the route is not safe to clear).' does not contain string 'approach locked'. .
+     at Microsoft.VisualStudio.TestTools.UnitTesting.StringAssert.Contains(String value, String substring, StringComparison comparisonType, String message) in /_/src/TestFramework/TestFramework/Assertions/StringAssert.cs:line 125
+   at Microsoft.VisualStudio.TestTools.UnitTesting.StringAssert.Contains(String value, String substring) in /_/src/TestFramework/TestFramework/Assertions/StringAssert.cs:line 48
+  Failed BlueLineMap_TrackModelLayout_AgreesOnBlocksAndEquipment [33 ms]
+  Error Message:
+   Assert.AreEqual failed. Expected:<False>. Actual:<True>. 'expected' expression: 'expected.GetProperty("hasSignal").GetBoolean()', 'actual' expression: 'block.HasSignal'. 3
+     at Microsoft.VisualStudio.TestTools.UnitTesting.Assert.ThrowAssertAreEqualFailed(Object expected, Object actual, String userMessage) in /_/src/TestFramework/TestFramework/Assertions/Assert.AreEqual.cs:line 665
+   at Microsoft.VisualStudio.TestTools.UnitTesting.Assert.AreEqual[T](T expected, T actual, IEqualityComparer`1 comparer, String message, String expectedExpression, String actualExpression) in /_/src/TestFramework/TestFramework/Assertions/Assert.AreEqual.cs:line 492
+   at Microsoft.VisualStudio.TestTools.UnitTesting.Assert.AreEqual[T](T expected, T actual, String message, String expectedExpression, String actualExpression) in /_/src/TestFramework/TestFramework/Assertions/Assert.AreEqual.cs:line 405
+  Failed ToStationB_WithheldMessage_SaysTheProceedAspectIsCommandedAndAwaitingItsReport [16 ms]
+  Error Message:
+   StringAssert.Contains failed. String 'Waiting for proceed signal feedback at block 3 (commanded Green; Track Model reports Red).' does not contain string 'Waiting for proceed signal feedback at block 6 (commanded Green; Track Model reports Red)'. .
+     at Microsoft.VisualStudio.TestTools.UnitTesting.StringAssert.Contains(String value, String substring, StringComparison comparisonType, String message) in /_/src/TestFramework/TestFramework/Assertions/StringAssert.cs:line 125
+   at Microsoft.VisualStudio.TestTools.UnitTesting.StringAssert.Contains(String value, String substring) in /_/src/TestFramework/TestFramework/Assertions/StringAssert.cs:line 48
+  Failed AfterTheGrant_AnUnsafeCondition_RevokesAuthorityAndRestrictsSignal6 ("block 6 broken rail") [21 ms]
+  Error Message:
+   Assert.AreEqual failed. Expected:<0>. Actual:<450>. 'expected' expression: '0d', 'actual' expression: 'movement.AuthorizedAuthorityMeters'. block 6 broken rail: PLC evaluated the requested route.
+     at Microsoft.VisualStudio.TestTools.UnitTesting.Assert.ThrowAssertAreEqualFailed(Object expected, Object actual, String userMessage) in /_/src/TestFramework/TestFramework/Assertions/Assert.AreEqual.cs:line 665
+   at Microsoft.VisualStudio.TestTools.UnitTesting.Assert.AssertAreEqualInterpolatedStringHandler`1.ComputeAssertion(String expectedExpression, String actualExpression) in /_/src/TestFramework/TestFramework/Assertions/Assert.AreEqual.cs:line 52
+   at Microsoft.VisualStudio.TestTools.UnitTesting.Assert.AreEqual[T](T expected, T actual, AssertAreEqualInterpolatedStringHandler`1& message, String expectedExpression, String actualExpression) in /_/src/TestFramework/TestFramework/Assertions/Assert.AreEqual.cs:line 441
+   at TrackController.Tests.SignalClearanceTests.AssertWithheld(Line line, String because) in C:\Users\lshop\source\repos\TrainControlSystem\tests\TrackController.Tests\SignalClearanceTests.cs:line 158
+  Failed UnsignalledRoute_IsGrantedOnTheFirstCycleAsBefore [18 ms]
+  Error Message:
+   Assert.AreEqual failed. Expected:<200>. Actual:<0>. 'expected' expression: '200d', 'actual' expression: 'line.Movement.AuthorizedAuthorityMeters'. Waiting for proceed signal feedback at block 3 (commanded Green; Track Model reports Red).
+     at Microsoft.VisualStudio.TestTools.UnitTesting.Assert.ThrowAssertAreEqualFailed(Object expected, Object actual, String userMessage) in /_/src/TestFramework/TestFramework/Assertions/Assert.AreEqual.cs:line 665
+   at Microsoft.VisualStudio.TestTools.UnitTesting.Assert.AreEqual[T](T expected, T actual, IEqualityComparer`1 comparer, String message, String expectedExpression, String actualExpression) in /_/src/TestFramework/TestFramework/Assertions/Assert.AreEqual.cs:line 492
+   at Microsoft.VisualStudio.TestTools.UnitTesting.Assert.AreEqual[T](T expected, T actual, String message, String expectedExpression, String actualExpression) in /_/src/TestFramework/TestFramework/Assertions/Assert.AreEqual.cs:line 405
+  Failed ReplacementPlcWithoutTheClearanceInput_FailsSafe_ByNeverClearingTheSignal [132 ms]
+  Error Message:
+   StringAssert.Contains failed. String 'Waiting for proceed signal feedback at block 3 (held Red: the route is not safe to clear).' does not contain string 'Waiting for proceed signal feedback at block 6'. .
+     at Microsoft.VisualStudio.TestTools.UnitTesting.StringAssert.Contains(String value, String substring, StringComparison comparisonType, String message) in /_/src/TestFramework/TestFramework/Assertions/StringAssert.cs:line 125
+   at Microsoft.VisualStudio.TestTools.UnitTesting.StringAssert.Contains(String value, String substring) in /_/src/TestFramework/TestFramework/Assertions/StringAssert.cs:line 48
+Failed!  - Failed:     8, Passed:   336, Skipped:     0, Total:   344, Duration: 15 s - TrackController.Tests.dll (net10.0)

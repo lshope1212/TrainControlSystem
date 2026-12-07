@@ -8,6 +8,7 @@ using System.Windows.Controls.Primitives;
 using System.Windows.Input;
 using System.Windows.Media;
 using System.Windows.Threading;
+using CTC.Core.Tracking;
 using CTC.Wpf.Layout;
 using CTC.Wpf.ViewModels;
 using TrainControl.Contracts.Enums;
@@ -61,6 +62,22 @@ public sealed class CtcTerritoryMap : FrameworkElement
         nameof(Zoom), typeof(double), typeof(CtcTerritoryMap),
         new FrameworkPropertyMetadata(1.0, FrameworkPropertyMetadataOptions.AffectsMeasure | FrameworkPropertyMetadataOptions.AffectsRender, null, CoerceZoom));
 
+    public static readonly DependencyProperty DisplayModeProperty = DependencyProperty.Register(
+        nameof(DisplayMode), typeof(TerritoryDisplayMode), typeof(CtcTerritoryMap),
+        new FrameworkPropertyMetadata(TerritoryDisplayMode.SelectedLine, (d, _) => ((CtcTerritoryMap)d).InvalidateLayoutGeometry()));
+
+    public static readonly DependencyProperty IsBlockSelectionEnabledProperty = DependencyProperty.Register(
+        nameof(IsBlockSelectionEnabled), typeof(bool), typeof(CtcTerritoryMap),
+        new FrameworkPropertyMetadata(true, FrameworkPropertyMetadataOptions.AffectsRender));
+
+    public static readonly DependencyProperty TrainMarkersProperty = DependencyProperty.Register(
+        nameof(TrainMarkers), typeof(IEnumerable), typeof(CtcTerritoryMap),
+        new FrameworkPropertyMetadata(null, OnTrainMarkersChanged));
+
+    public static readonly DependencyProperty EmptyMessageProperty = DependencyProperty.Register(
+        nameof(EmptyMessage), typeof(string), typeof(CtcTerritoryMap),
+        new FrameworkPropertyMetadata("No track layout loaded for this line.", FrameworkPropertyMetadataOptions.AffectsRender));
+
     private static readonly Brush BackgroundBrush = Frozen(Brushes.White);
     private static readonly Brush ClearBrush = Hex("#368653");
     private static readonly Brush OccupiedBrush = Hex("#C84036");
@@ -81,13 +98,27 @@ public sealed class CtcTerritoryMap : FrameworkElement
     private static readonly Brush CrossingBrush = Hex("#7C3AED");
     private static readonly Brush YardBrush = Hex("#E5E7EB");
 
+    // Overview only. The line casings are pale enough that the occupancy fill on top keeps its meaning:
+    // a clear Red Line block is still green track on a faint rose casing, never red track.
+    private static readonly Brush RedLineCasingBrush = Hex("#F3C4BF");
+    private static readonly Brush GreenLineCasingBrush = Hex("#C3E6CE");
+    private static readonly Brush RedLineLabelBrush = Hex("#9F2A22");
+    private static readonly Brush GreenLineLabelBrush = Hex("#1F6B3A");
+    private static readonly Brush TrainTrackingFill = Hex("#1F2937");
+    private static readonly Brush TrainUncertainFill = Hex("#FEF3C7");
+    private static readonly Brush TrainUncertainText = Hex("#92400E");
+    private static readonly Brush TrainLostFill = Hex("#F3F4F6");
+    private static readonly Brush TrainLostText = Hex("#6B7280");
+
     private static readonly Typeface LabelTypeface = new Typeface("Segoe UI");
     private static readonly Typeface BoldTypeface = new Typeface(new FontFamily("Segoe UI"), FontStyles.Normal, FontWeights.SemiBold, FontStretches.Normal);
 
     private readonly HashSet<INotifyPropertyChanged> _subscribedBlocks = new HashSet<INotifyPropertyChanged>();
     private readonly ToolTip _toolTip = new ToolTip { Placement = PlacementMode.Mouse, HasDropShadow = true };
     private INotifyCollectionChanged? _observedCollection;
+    private INotifyCollectionChanged? _observedMarkers;
     private TerritoryLayout? _layout;
+    private CombinedTerritoryLayout? _overviewLayout;
     private BlockViewModel? _hoveredBlock;
     private bool _isFitted = true;
     private bool _fitPending;
@@ -109,6 +140,7 @@ public sealed class CtcTerritoryMap : FrameworkElement
         Loaded += (_, _) =>
         {
             AttachToBlocks(Blocks);
+            AttachToMarkers(TrainMarkers);
             if (FindScrollViewer() is { } viewer)
             {
                 viewer.SizeChanged += OnViewportSizeChanged;
@@ -119,6 +151,7 @@ public sealed class CtcTerritoryMap : FrameworkElement
         Unloaded += (_, _) =>
         {
             DetachFromBlocks();
+            DetachFromMarkers();
             if (FindScrollViewer() is { } viewer)
             {
                 viewer.SizeChanged -= OnViewportSizeChanged;
@@ -156,8 +189,78 @@ public sealed class CtcTerritoryMap : FrameworkElement
         set => SetValue(ZoomProperty, value);
     }
 
-    /// <summary>The layout currently drawn (computed on demand).</summary>
-    public TerritoryLayout CurrentLayout => _layout ??= TerritoryLayoutEngine.Compute(LineId, BlockItems());
+    /// <summary>
+    /// <see cref="TerritoryDisplayMode.SelectedLine"/> (default): the schematic of <see cref="LineId"/>.
+    /// <see cref="TerritoryDisplayMode.RedGreenOverview"/>: the combined Red + Green schematic of whichever
+    /// of those lines' blocks are in <see cref="Blocks"/>, with line labels and train markers; block
+    /// selection is never available in that mode.
+    /// </summary>
+    public TerritoryDisplayMode DisplayMode
+    {
+        get => (TerritoryDisplayMode)GetValue(DisplayModeProperty);
+        set => SetValue(DisplayModeProperty, value);
+    }
+
+    /// <summary>
+    /// Whether clicking a block sets <see cref="SelectedBlock"/>. False makes the map read-only for
+    /// operational selection while zooming, scrolling, fitting and hover tooltips keep working.
+    /// </summary>
+    public bool IsBlockSelectionEnabled
+    {
+        get => (bool)GetValue(IsBlockSelectionEnabledProperty);
+        set => SetValue(IsBlockSelectionEnabledProperty, value);
+    }
+
+    /// <summary>Presentation-only train labels (<see cref="TerritoryTrainMarker"/> items) drawn beside their blocks.</summary>
+    public IEnumerable? TrainMarkers
+    {
+        get => (IEnumerable?)GetValue(TrainMarkersProperty);
+        set => SetValue(TrainMarkersProperty, value);
+    }
+
+    /// <summary>Shown instead of the schematic when there are no blocks to draw.</summary>
+    public string EmptyMessage
+    {
+        get => (string)GetValue(EmptyMessageProperty);
+        set => SetValue(EmptyMessageProperty, value);
+    }
+
+    /// <summary>True when clicks may change the operational selection: never in the overview.</summary>
+    public bool CanSelectBlocks => IsBlockSelectionEnabled && DisplayMode == TerritoryDisplayMode.SelectedLine;
+
+    private bool IsOverview => DisplayMode == TerritoryDisplayMode.RedGreenOverview;
+
+    /// <summary>The layout currently drawn (computed on demand, then cached until the blocks, line or mode change).</summary>
+    public TerritoryLayout CurrentLayout => _layout ??= ComputeLayout();
+
+    /// <summary>The overview's layout with its line labels; null in <see cref="TerritoryDisplayMode.SelectedLine"/> mode.</summary>
+    public CombinedTerritoryLayout? CurrentOverviewLayout
+    {
+        get
+        {
+            _ = CurrentLayout;
+            return _overviewLayout;
+        }
+    }
+
+    /// <summary>
+    /// How many times the schematic geometry has been computed. Diagnostic: live status changes must
+    /// only redraw, so this grows only when the topology, line or display mode changes.
+    /// </summary>
+    public int LayoutComputationCount { get; private set; }
+
+    private TerritoryLayout ComputeLayout()
+    {
+        LayoutComputationCount++;
+        if (IsOverview)
+        {
+            _overviewLayout = CombinedTerritoryLayoutEngine.Compute(BlockItems());
+            return _overviewLayout.Layout;
+        }
+
+        _overviewLayout = null;
+        return TerritoryLayoutEngine.Compute(LineId, BlockItems());
+    }
 
     // Zooming out stops at MinZoom, or lower when that is what fitting a large line takes.
     private double MinimumZoom => Math.Min(MinZoom, FitZoom() ?? MinZoom);
@@ -175,6 +278,13 @@ public sealed class CtcTerritoryMap : FrameworkElement
         map.InvalidateLayoutGeometry();
     }
 
+    private static void OnTrainMarkersChanged(DependencyObject d, DependencyPropertyChangedEventArgs e)
+    {
+        var map = (CtcTerritoryMap)d;
+        map.AttachToMarkers(e.NewValue as IEnumerable);
+        map.OnTrainMarkersUpdated();
+    }
+
     private static void OnSelectedBlockChanged(DependencyObject d, DependencyPropertyChangedEventArgs e)
     {
         var map = (CtcTerritoryMap)d;
@@ -187,6 +297,12 @@ public sealed class CtcTerritoryMap : FrameworkElement
     }
 
     private IEnumerable<BlockViewModel> BlockItems() => Blocks?.OfType<BlockViewModel>() ?? [];
+
+    private IEnumerable<TerritoryTrainMarker> MarkerItems() => TrainMarkers?.OfType<TerritoryTrainMarker>() ?? [];
+
+    /// <summary>The train markers at a block, in the order given.</summary>
+    public IReadOnlyList<TerritoryTrainMarker> MarkersAt(string blockId) =>
+        MarkerItems().Where(marker => marker.BlockId == blockId).ToList();
 
     #region Block subscriptions
 
@@ -270,10 +386,42 @@ public sealed class CtcTerritoryMap : FrameworkElement
         }
     }
 
+    private void AttachToMarkers(IEnumerable? markers)
+    {
+        DetachFromMarkers();
+        if (markers is INotifyCollectionChanged observable)
+        {
+            _observedMarkers = observable;
+            observable.CollectionChanged += OnMarkersCollectionChanged;
+        }
+    }
+
+    private void DetachFromMarkers()
+    {
+        if (_observedMarkers is not null)
+        {
+            _observedMarkers.CollectionChanged -= OnMarkersCollectionChanged;
+            _observedMarkers = null;
+        }
+    }
+
+    private void OnMarkersCollectionChanged(object? sender, NotifyCollectionChangedEventArgs e) => OnTrainMarkersUpdated();
+
+    /// <summary>Markers are drawn over the cached geometry, so a change only redraws.</summary>
+    private void OnTrainMarkersUpdated()
+    {
+        InvalidateVisual();
+        if (_toolTip.IsOpen && _hoveredBlock is not null)
+        {
+            _toolTip.Content = BuildToolTip(_hoveredBlock);
+        }
+    }
+
     /// <summary>A different line or layout: recompute geometry and return to the fit view.</summary>
     private void InvalidateLayoutGeometry()
     {
         _layout = null;
+        _overviewLayout = null;
         _hoveredBlock = null;
         _toolTip.IsOpen = false;
         _isFitted = true;
@@ -457,27 +605,42 @@ public sealed class CtcTerritoryMap : FrameworkElement
         base.OnMouseLeftButtonDown(e);
         Focus();
 
-        if (HitTestBlock(e.GetPosition(this)) is { } block)
+        if (SelectBlockAt(e.GetPosition(this)))
         {
-            _isSelectingFromMap = true;
-            try
-            {
-                SetCurrentValue(SelectedBlockProperty, block);
-            }
-            finally
-            {
-                _isSelectingFromMap = false;
-            }
-
             e.Handled = true;
         }
+    }
+
+    /// <summary>
+    /// What a click at <paramref name="screenPoint"/> does: selects the block there, unless the map is
+    /// read-only (the overview), where a click never touches the operational selection (hovering, zoom and
+    /// scrolling still work). Returns whether a block was selected.
+    /// </summary>
+    public bool SelectBlockAt(Point screenPoint)
+    {
+        if (!CanSelectBlocks || HitTestBlock(screenPoint) is not { } block)
+        {
+            return false;
+        }
+
+        _isSelectingFromMap = true;
+        try
+        {
+            SetCurrentValue(SelectedBlockProperty, block);
+        }
+        finally
+        {
+            _isSelectingFromMap = false;
+        }
+
+        return true;
     }
 
     protected override void OnMouseMove(MouseEventArgs e)
     {
         base.OnMouseMove(e);
         var block = HitTestBlock(e.GetPosition(this));
-        Cursor = block is null ? null : Cursors.Hand;
+        Cursor = block is null || !CanSelectBlocks ? null : Cursors.Hand;
 
         if (ReferenceEquals(block, _hoveredBlock))
         {
@@ -504,17 +667,32 @@ public sealed class CtcTerritoryMap : FrameworkElement
 
     #region Tooltip
 
-    private static object BuildToolTip(BlockViewModel block)
+    /// <summary>The hover tooltip for a block (read-only: building it never changes any state).</summary>
+    public object BuildToolTip(BlockViewModel block)
     {
         var panel = new StackPanel { MinWidth = 180 };
+
+        // In the overview the same section letters and numbers exist on both lines, so the line leads.
+        string title = block.HasStation ? $"Block {block.DisplayName} — {block.StationName}" : $"Block {block.DisplayName}";
+        if (IsOverview)
+        {
+            title = $"{LineDisplayName(block.LineId)} · {title}";
+        }
+
         panel.Children.Add(new TextBlock
         {
-            Text = block.HasStation ? $"Block {block.DisplayName} — {block.StationName}" : $"Block {block.DisplayName}",
+            Text = title,
             FontWeight = FontWeights.SemiBold,
             Margin = new Thickness(0, 0, 0, 4),
         });
 
         void Row(string label, string value) => panel.Children.Add(new TextBlock { Text = $"{label}: {value}" });
+
+        if (IsOverview)
+        {
+            Row("Line", LineDisplayName(block.LineId));
+            Row("Block ID", block.BlockId);
+        }
 
         Row("Section", block.Section);
         Row("Length", $"{block.LengthMeters:0.#} m ({block.LengthMeters * 3.28084:0} ft)");
@@ -541,8 +719,32 @@ public sealed class CtcTerritoryMap : FrameworkElement
             Row("Crossing", block.Crossing.ToString());
         }
 
+        // Only trains CTC itself places here; an occupied block with no marker stays anonymous occupancy.
+        foreach (var marker in MarkersAt(block.BlockId))
+        {
+            Row("Train", marker.Description);
+        }
+
+        if (IsOverview)
+        {
+            panel.Children.Add(new TextBlock
+            {
+                Text = "Read-only overview: select blocks on the Selected Line map.",
+                Foreground = LabelBrush,
+                FontStyle = FontStyles.Italic,
+                Margin = new Thickness(0, 4, 0, 0),
+            });
+        }
+
         return panel;
     }
+
+    private static string LineDisplayName(string lineId) => CombinedTerritoryLayoutProvider.Find(lineId) switch
+    {
+        { LineId: CombinedTerritoryLayoutProvider.RedLineId } => "Red Line",
+        { LineId: CombinedTerritoryLayoutProvider.GreenLineId } => "Green Line",
+        _ => string.IsNullOrWhiteSpace(lineId) ? "Unknown line" : lineId,
+    };
 
     private static string MaintenanceText(BlockViewModel block) => block.IsMaintenanceRequestPending
         ? $"{block.MaintenanceStatus} (CTC requested {block.RequestedMaintenanceState}, awaiting Track Controller)"
@@ -560,7 +762,7 @@ public sealed class CtcTerritoryMap : FrameworkElement
         var blocks = BlockItems().Where(block => layout.Placements.ContainsKey(block.BlockId)).ToList();
         if (blocks.Count == 0)
         {
-            DrawText(dc, "No track layout loaded for this line.", new Point(16, 16), 13, LabelBrush, LabelTypeface, 1);
+            DrawText(dc, EmptyMessage, new Point(16, 16), 13, LabelBrush, LabelTypeface, 1);
             return;
         }
 
@@ -570,18 +772,34 @@ public sealed class CtcTerritoryMap : FrameworkElement
         bool detailed = Zoom >= DetailZoom;
         double pixelsPerDip = VisualTreeHelper.GetDpi(this).PixelsPerDip;
 
+        // Overview: a faint casing in each line's colour under its track tells the two lines apart.
+        if (IsOverview)
+        {
+            DrawLineCasings(dc, blocks, layout);
+        }
+
         DrawConnections(dc, layout);
         DrawTerminals(dc, layout, pixelsPerDip);
 
-        // The selection is drawn first so neighbouring blocks stay on top of its outline.
-        if (SelectedBlock is { } selected && layout.Placements.TryGetValue(selected.BlockId, out var selectedPlacement))
+        // The selection is drawn first so neighbouring blocks stay on top of its outline. A read-only map
+        // has no operational selection to show.
+        if (CanSelectBlocks && SelectedBlock is { } selected && layout.Placements.TryGetValue(selected.BlockId, out var selectedPlacement))
         {
             DrawSelection(dc, selectedPlacement);
         }
 
-        foreach (var block in blocks)
+        // Overview: the outer Green Line first, then white "bridges" where the Red Line crosses it, then the
+        // Red Line on top, so a crossing never looks like a junction (the lines are not connected).
+        var trackOrder = IsOverview ? blocks.OrderBy(block => OverviewDrawOrder(block.LineId)).ToList() : blocks;
+        int bridgesBefore = IsOverview ? trackOrder.FindIndex(block => OverviewDrawOrder(block.LineId) > 0) : -1;
+        for (int i = 0; i < trackOrder.Count; i++)
         {
-            DrawBlockTrack(dc, block, layout.Placements[block.BlockId]);
+            if (i == bridgesBefore && CurrentOverviewLayout is { } crossingLayout)
+            {
+                DrawBridges(dc, crossingLayout);
+            }
+
+            DrawBlockTrack(dc, trackOrder[i], layout.Placements[trackOrder[i].BlockId]);
         }
 
         foreach (var block in blocks)
@@ -589,7 +807,123 @@ public sealed class CtcTerritoryMap : FrameworkElement
             DrawBlockAnnotations(dc, block, layout.Placements[block.BlockId], detailed, pixelsPerDip);
         }
 
+        if (IsOverview && CurrentOverviewLayout is { } overview)
+        {
+            DrawLineLabels(dc, overview, pixelsPerDip);
+        }
+
+        DrawTrainMarkers(dc, layout, detailed, pixelsPerDip);
+
         dc.Pop();
+    }
+
+    /// <summary>Position of a line in the overview's drawing order (outer Green first); 0 for any other line.</summary>
+    private static int OverviewDrawOrder(string lineId)
+    {
+        var line = CombinedTerritoryLayoutProvider.Find(lineId);
+        var lines = CombinedTerritoryLayoutProvider.Lines;
+        for (int i = 0; i < lines.Count; i++)
+        {
+            if (ReferenceEquals(lines[i], line))
+            {
+                return i;
+            }
+        }
+
+        return 0;
+    }
+
+    /// <summary>A short background-coloured gap in the lower line at each crossing, under the upper line's track.</summary>
+    private void DrawBridges(DrawingContext dc, CombinedTerritoryLayout overview)
+    {
+        double casing = TrackWidth * 2.4;
+        var pen = Frozen(new Pen(BackgroundBrush, casing) { StartLineCap = PenLineCap.Flat, EndLineCap = PenLineCap.Flat });
+        foreach (var crossing in overview.Crossings)
+        {
+            var half = crossing.OverDirection * (casing / 2 + Math.Max(3, 2 / Zoom));
+            dc.DrawLine(pen, crossing.Position - half, crossing.Position + half);
+        }
+    }
+
+    private void DrawLineCasings(DrawingContext dc, IReadOnlyCollection<BlockViewModel> blocks, TerritoryLayout layout)
+    {
+        var redPen = SelectionPen(RedLineCasingBrush, TrackWidth * 2.4);
+        var greenPen = SelectionPen(GreenLineCasingBrush, TrackWidth * 2.4);
+        var redBlockIds = blocks
+            .Where(block => CombinedTerritoryLayoutProvider.Find(block.LineId)?.LineId == CombinedTerritoryLayoutProvider.RedLineId)
+            .Select(block => block.BlockId)
+            .ToHashSet();
+
+        foreach (var block in blocks)
+        {
+            dc.DrawGeometry(null, redBlockIds.Contains(block.BlockId) ? redPen : greenPen, PolylineGeometry(layout.Placements[block.BlockId].Points));
+        }
+
+        // Each line's own links get the casing too, so the line reads as one continuous route.
+        foreach (var connection in layout.Connections)
+        {
+            var (a, b) = ClosestEnds(layout.Placements[connection.FromBlockId], layout.Placements[connection.ToBlockId]);
+            dc.DrawLine(redBlockIds.Contains(connection.FromBlockId) ? redPen : greenPen, a, b);
+        }
+    }
+
+    private void DrawLineLabels(DrawingContext dc, CombinedTerritoryLayout overview, double pixelsPerDip)
+    {
+        foreach (var label in overview.LineLabels)
+        {
+            var brush = label.LineId == CombinedTerritoryLayoutProvider.RedLineId ? RedLineLabelBrush : GreenLineLabelBrush;
+            var casing = label.LineId == CombinedTerritoryLayoutProvider.RedLineId ? RedLineCasingBrush : GreenLineCasingBrush;
+            var text = Text(label.Text, Scaled(16, 11), BoldTypeface, brush, pixelsPerDip);
+            double padding = text.Height * 0.3;
+            var box = new Rect(label.Position.X - text.Width / 2 - padding, label.Position.Y - text.Height / 2 - padding / 2, text.Width + padding * 2, text.Height + padding);
+            dc.DrawRoundedRectangle(BadgeBackground, new Pen(casing, Math.Max(2, 1.5 / Zoom)), box, 3, 3);
+            dc.DrawText(text, new Point(box.X + padding, box.Y + padding / 2));
+        }
+    }
+
+    /// <summary>
+    /// Train IDs beside the blocks CTC places them in, on the label side (badges and station names use the
+    /// other side). Uncertain and lost trains are drawn hollow and say "last supported" / "last known", so a
+    /// marker is never mistaken for a confirmed position.
+    /// </summary>
+    private void DrawTrainMarkers(DrawingContext dc, TerritoryLayout layout, bool detailed, double pixelsPerDip)
+    {
+        foreach (var group in MarkerItems().GroupBy(marker => marker.BlockId))
+        {
+            if (!layout.Placements.TryGetValue(group.Key, out var placement))
+            {
+                continue;
+            }
+
+            // Opposite the badges and station names: beyond the block label when that is on this side,
+            // otherwise right beside the track.
+            var normal = -placement.BadgeNormal;
+            bool labelOnThisSide = detailed && placement.LabelSide != placement.BadgeSide;
+            double distance = TrackWidth / 2 + Math.Max(3, 3 / Zoom) + (labelOnThisSide ? Scaled(LabelFontSize, 8) * 1.4 + 3 : 0);
+            foreach (var marker in group)
+            {
+                var (fill, textBrush, dashed) = marker.TrackingState switch
+                {
+                    TrainTrackingState.Uncertain => (TrainUncertainFill, TrainUncertainText, true),
+                    TrainTrackingState.Lost => (TrainLostFill, TrainLostText, true),
+                    _ => (TrainTrackingFill, Brushes.White, false),
+                };
+
+                var text = Text(marker.Label, Scaled(BadgeFontSize + 0.5, 8), BoldTypeface, textBrush, pixelsPerDip);
+                double padding = text.Height * 0.25;
+                var size = new Size(text.Width + padding * 2.5, text.Height + padding);
+                var box = AlignedBox(size, placement.Midpoint + normal * distance, normal);
+                var border = new Pen(dashed ? textBrush : TrainTrackingFill, Math.Max(1, 1.2 / Zoom));
+                if (dashed)
+                {
+                    border.DashStyle = new DashStyle([2.5, 1.5], 0);
+                }
+
+                dc.DrawRoundedRectangle(fill, border, box, size.Height / 2, size.Height / 2);
+                dc.DrawText(text, new Point(box.X + padding * 1.25, box.Y + padding / 2));
+                distance += (Math.Abs(normal.Y) >= Math.Abs(normal.X) ? size.Height : size.Width) + 2;
+            }
+        }
     }
 
     private void DrawConnections(DrawingContext dc, TerritoryLayout layout)
@@ -682,6 +1016,10 @@ public sealed class CtcTerritoryMap : FrameworkElement
             : null;
         bool labelWithBadges = placement.LabelSide == placement.BadgeSide;
 
+        // The zoomed-out overview keeps only the essentials (track, maintenance, platforms); switch, signal
+        // and crossing badges and station names return once zoomed in, and are always in the tooltip.
+        bool sparse = IsOverview && !detailed;
+
         if (label is not null && !labelWithBadges)
         {
             double labelDistance = isSelected ? SelectionWidth / 2 + 2 : TrackWidth + 3;
@@ -706,12 +1044,12 @@ public sealed class CtcTerritoryMap : FrameworkElement
             distance += (Math.Abs(normal.Y) >= Math.Abs(normal.X) ? label.Height : label.Width) + 3;
         }
 
-        foreach (var badge in Badges(block, detailed))
+        foreach (var badge in Badges(block, detailed, sparse))
         {
             distance += DrawBadge(dc, badge, placement.Midpoint + normal * distance, normal, pixelsPerDip) + 2;
         }
 
-        if (block.HasStation)
+        if (block.HasStation && !sparse)
         {
             var name = Text(block.StationName, Scaled(StationFontSize, 8.5), BoldTypeface, StationBrush, pixelsPerDip);
             DrawAligned(dc, name, placement.Midpoint + normal * (distance + 1), normal);
@@ -720,9 +1058,9 @@ public sealed class CtcTerritoryMap : FrameworkElement
 
     private readonly record struct Badge(string Text, Brush Accent, Geometry? Symbol, Brush? SymbolFill);
 
-    private IEnumerable<Badge> Badges(BlockViewModel block, bool detailed)
+    private IEnumerable<Badge> Badges(BlockViewModel block, bool detailed, bool sparse)
     {
-        if (block.HasSwitch)
+        if (block.HasSwitch && !sparse)
         {
             string position = block.SwitchPosition switch
             {
@@ -733,7 +1071,7 @@ public sealed class CtcTerritoryMap : FrameworkElement
             yield return new Badge(detailed ? $"SW {position}" : position, SwitchBrush, Diamond(), SwitchBrush);
         }
 
-        if (block.HasSignal)
+        if (block.HasSignal && !sparse)
         {
             var (brush, shortText) = block.Signal switch
             {
@@ -746,7 +1084,7 @@ public sealed class CtcTerritoryMap : FrameworkElement
             yield return new Badge(detailed ? shortText : string.Empty, LabelBrush, new EllipseGeometry(new Point(0, 0), 0.5, 0.5), brush);
         }
 
-        if (block.HasCrossing)
+        if (block.HasCrossing && !sparse)
         {
             string state = block.Crossing switch
             {

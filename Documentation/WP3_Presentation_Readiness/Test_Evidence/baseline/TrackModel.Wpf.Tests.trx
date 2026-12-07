@@ -1,0 +1,317 @@
+﻿<?xml version="1.0" encoding="utf-8"?>
+<TestRun id="09dcc6a1-e376-46ce-9e47-d558a12457f7" name="lshop@PATTYMACHINE 2026-12-06 14:57:02" runUser="PATTYMACHINE\lshop" xmlns="http://microsoft.com/schemas/VisualStudio/TeamTest/2010">
+  <Times creation="2026-12-06T14:57:02.0274621-05:00" queuing="2026-12-06T14:57:02.0274626-05:00" start="2026-12-06T14:56:57.4041737-05:00" finish="2026-12-06T14:57:07.7890028-05:00" />
+  <TestSettings name="default" id="33b7329a-6c78-4000-830b-cdfaeff83fff">
+    <Deployment runDeploymentRoot="lshop_PATTYMACHINE_2026-12-06_14_57_02" />
+  </TestSettings>
+  <Results>
+    <UnitTestResult executionId="bcf91382-7fe3-4bf6-aaf6-6c5ed06c6cd7" testId="1d3dd049-0148-813d-9c16-eacbfac13444" testName="EveryLightAspect_ReachesTheExistingTrainControllerAndItsDisplay" computerName="PATTYMACHINE" duration="00:00:01.0782372" startTime="2026-12-06T14:57:04.4905254-05:00" endTime="2026-12-06T14:57:05.5753666-05:00" testType="13cdc9d9-ddb5-4fa4-a97d-d965ccfc6d4b" outcome="Passed" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" relativeResultsDirectory="bcf91382-7fe3-4bf6-aaf6-6c5ed06c6cd7">
+      <Output>
+        <StdOut>Debug Trace:&#xD;
+[TrainController Info] Routing TRAIN-001: Train routed to Software controller.&#xD;
+[TrainController Info] Authority TRAIN-001: Authority update: remaining authority recalibrated to 328 ft.</StdOut>
+      </Output>
+    </UnitTestResult>
+    <UnitTestResult executionId="47458d15-7d57-4f56-a784-1c038afe86da" testId="1a5591f7-95e8-8445-afdd-ebb184ccb198" testName="InvalidArrivalsLeaveCountsUnchanged" computerName="PATTYMACHINE" duration="00:00:00.0012965" startTime="2026-12-06T14:57:02.3535322-05:00" endTime="2026-12-06T14:57:02.3573140-05:00" testType="13cdc9d9-ddb5-4fa4-a97d-d965ccfc6d4b" outcome="Passed" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" relativeResultsDirectory="47458d15-7d57-4f56-a784-1c038afe86da" />
+    <UnitTestResult executionId="e550d47b-d820-4f72-8e0a-766edf814205" testId="18c2e900-887e-84a1-87c1-7bd74b0ede00" testName="TrainPresenceSelector_RendersYesNoAndUpdatesPhysicalPresence" computerName="PATTYMACHINE" duration="00:00:00.4729516" startTime="2026-12-06T14:57:02.3574645-05:00" endTime="2026-12-06T14:57:02.8357258-05:00" testType="13cdc9d9-ddb5-4fa4-a97d-d965ccfc6d4b" outcome="Passed" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" relativeResultsDirectory="e550d47b-d820-4f72-8e0a-766edf814205" />
+    <UnitTestResult executionId="56a9a2f5-6636-4752-a2a0-90a3ff6fb160" testId="194fdbf6-b26c-8e25-8b0b-24fdfa21a8d0" testName="LateTrainController_ReceivesTheCurrentLightOnHeartbeat" computerName="PATTYMACHINE" duration="00:00:00.5569881" startTime="2026-12-06T14:57:05.8591604-05:00" endTime="2026-12-06T14:57:06.4164273-05:00" testType="13cdc9d9-ddb5-4fa4-a97d-d965ccfc6d4b" outcome="Passed" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" relativeResultsDirectory="56a9a2f5-6636-4752-a2a0-90a3ff6fb160">
+      <Output>
+        <StdOut>Debug Trace:&#xD;
+[TrainController Info] Routing TRAIN-001: Train routed to Software controller.&#xD;
+[TrainController Info] Authority TRAIN-001: Authority update: remaining authority recalibrated to 328 ft.</StdOut>
+      </Output>
+    </UnitTestResult>
+    <UnitTestResult executionId="c478232e-6ec0-4bb3-bf74-29f50b677a2a" testId="1e38112d-9980-89b2-b846-21a6875f58d5" testName="ClockMidnight_PreservesTicketsFromThePrecedingHour" computerName="PATTYMACHINE" duration="00:00:00.0340241" startTime="2026-12-06T14:57:04.2700607-05:00" endTime="2026-12-06T14:57:04.3061897-05:00" testType="13cdc9d9-ddb5-4fa4-a97d-d965ccfc6d4b" outcome="Passed" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" relativeResultsDirectory="c478232e-6ec0-4bb3-bf74-29f50b677a2a" />
+    <UnitTestResult executionId="392738ed-4354-405e-aca2-67ed613698c5" testId="10fa78f4-6c52-8593-901b-5e26bba86487" testName="MovementRemovalAndReplacement_ClearOldOccupancy" computerName="PATTYMACHINE" duration="00:00:00.0270851" startTime="2026-12-06T14:57:03.9201495-05:00" endTime="2026-12-06T14:57:03.9501286-05:00" testType="13cdc9d9-ddb5-4fa4-a97d-d965ccfc6d4b" outcome="Passed" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" relativeResultsDirectory="392738ed-4354-405e-aca2-67ed613698c5" />
+    <UnitTestResult executionId="529a40ea-b2bf-4b2e-8165-5d7705a9ca4e" testId="1cec1cd6-035d-8be5-a269-5ad7ea6df844" testName="TrainSpanningTwoBlocks_GetsItsHeadBlocksLight_NotAnAliasConflict" computerName="PATTYMACHINE" duration="00:00:00.0614533" startTime="2026-12-06T14:57:07.0381013-05:00" endTime="2026-12-06T14:57:07.0997156-05:00" testType="13cdc9d9-ddb5-4fa4-a97d-d965ccfc6d4b" outcome="Passed" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" relativeResultsDirectory="529a40ea-b2bf-4b2e-8165-5d7705a9ca4e">
+      <Output>
+        <StdOut>Debug Trace:&#xD;
+[TrainController Info] Routing TRAIN-001: Train routed to Software controller.&#xD;
+[TrainController Info] Authority TRAIN-001: Authority update: remaining authority recalibrated to 328 ft.</StdOut>
+      </Output>
+    </UnitTestResult>
+    <UnitTestResult executionId="c9bc8798-b249-42f0-8277-50efc541e556" testId="181a554b-f4a7-8c58-88fd-ef2e0a72d566" testName="BeaconAndPhysicalValues_FollowOutputBlock" computerName="PATTYMACHINE" duration="00:00:00.0220598" startTime="2026-12-06T14:57:04.2017632-05:00" endTime="2026-12-06T14:57:04.2278195-05:00" testType="13cdc9d9-ddb5-4fa4-a97d-d965ccfc6d4b" outcome="Passed" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" relativeResultsDirectory="c9bc8798-b249-42f0-8277-50efc541e556" />
+    <UnitTestResult executionId="435a0b9e-8563-45e9-9b92-8eb4b3c03362" testId="1f90bfac-5185-8f2e-94b3-a324bd4dbc45" testName="Authority_ChangesWithoutMovingTrain" computerName="PATTYMACHINE" duration="00:00:00.0276565" startTime="2026-12-06T14:57:03.7967775-05:00" endTime="2026-12-06T14:57:03.8270980-05:00" testType="13cdc9d9-ddb5-4fa4-a97d-d965ccfc6d4b" outcome="Passed" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" relativeResultsDirectory="435a0b9e-8563-45e9-9b92-8eb4b3c03362" />
+    <UnitTestResult executionId="f9432020-28f4-4808-ab9a-2f18dfc12ca3" testId="13a37a20-24f9-8997-9699-1a65f7cdce0d" testName="ClockStep_IsExactlyTenSecondsAtAnyMultiplierAndWrapsMidnight" computerName="PATTYMACHINE" duration="00:00:00.0389661" startTime="2026-12-06T14:57:04.2278915-05:00" endTime="2026-12-06T14:57:04.2700018-05:00" testType="13cdc9d9-ddb5-4fa4-a97d-d965ccfc6d4b" outcome="Passed" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" relativeResultsDirectory="f9432020-28f4-4808-ab9a-2f18dfc12ca3" />
+    <UnitTestResult executionId="a44c99ef-07d7-47ff-9395-ddd114d6b4a8" testId="1a144ac7-9b11-83ce-b8ea-29cfb0556222" testName="MovementOffASignalAndTrainRemoval_ClearThePreviousGreen" computerName="PATTYMACHINE" duration="00:00:00.1555386" startTime="2026-12-06T14:57:05.5760512-05:00" endTime="2026-12-06T14:57:05.7319023-05:00" testType="13cdc9d9-ddb5-4fa4-a97d-d965ccfc6d4b" outcome="Passed" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" relativeResultsDirectory="a44c99ef-07d7-47ff-9395-ddd114d6b4a8">
+      <Output>
+        <StdOut>Debug Trace:&#xD;
+[Track Model] Train 001: occupied 7 cleared 6 (front in 7).&#xD;
+[TrainController Info] Routing TRAIN-001: Train routed to Software controller.&#xD;
+[TrainController Info] Authority TRAIN-001: Authority update: remaining authority recalibrated to 328 ft.&#xD;
+[Track Model] Train 001: occupied 6 cleared 7 (front in 6).&#xD;
+[Track Model] Train 001: cleared 6.</StdOut>
+      </Output>
+    </UnitTestResult>
+    <UnitTestResult executionId="58512db2-a7f5-41f5-8edc-e5848242b471" testId="1a59e25f-7e2f-8c43-b2e8-42e1371db89f" testName="InvalidInputs_KeepStateAndShowValidationAfterRefresh" computerName="PATTYMACHINE" duration="00:00:00.0221837" startTime="2026-12-06T14:57:04.3356155-05:00" endTime="2026-12-06T14:57:04.3602175-05:00" testType="13cdc9d9-ddb5-4fa4-a97d-d965ccfc6d4b" outcome="Passed" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" relativeResultsDirectory="58512db2-a7f5-41f5-8edc-e5848242b471" />
+    <UnitTestResult executionId="08a0c64c-4916-472f-a0ad-349680bbed05" testId="15741fae-acba-8590-ae2f-995e1cffc6cd" testName="RecordArrivalsUsesTheSelectedStationAndNeverCreatesATrain" computerName="PATTYMACHINE" duration="00:00:00.3422483" startTime="2026-12-06T14:57:02.0084862-05:00" endTime="2026-12-06T14:57:02.3530346-05:00" testType="13cdc9d9-ddb5-4fa4-a97d-d965ccfc6d4b" outcome="Passed" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" relativeResultsDirectory="08a0c64c-4916-472f-a0ad-349680bbed05" />
+    <UnitTestResult executionId="bcc0961a-4874-4a61-828f-17ba42b59201" testId="1570f912-3bac-8dff-bd7a-dee0b2411ba5" testName="DashboardTrainInformation_UpdatesForSelectedCommandBlock" computerName="PATTYMACHINE" duration="00:00:00.8632101" startTime="2026-12-06T14:57:02.8358229-05:00" endTime="2026-12-06T14:57:03.7077554-05:00" testType="13cdc9d9-ddb5-4fa4-a97d-d965ccfc6d4b" outcome="Passed" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" relativeResultsDirectory="bcc0961a-4874-4a61-828f-17ba42b59201" />
+    <UnitTestResult executionId="2826c9f9-425e-465b-bf2f-f22420c81f3b" testId="19c4b845-41a9-894a-8c18-c88cbba8aacc" testName="Failures_ReportOccupiedAndStopCodesWhilePreservingThePhysicalTrain" computerName="PATTYMACHINE" duration="00:00:00.1227188" startTime="2026-12-06T14:57:04.0185707-05:00" endTime="2026-12-06T14:57:04.1438217-05:00" testType="13cdc9d9-ddb5-4fa4-a97d-d965ccfc6d4b" outcome="Passed" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" relativeResultsDirectory="2826c9f9-425e-465b-bf2f-f22420c81f3b" />
+    <UnitTestResult executionId="3e0e8cfe-8176-4e92-9ab1-e77b1b474aa9" testId="16739f38-bcf3-83aa-bfbb-01f727051e5a" testName="LayoutReplacement_ClearsTheOldTrainsLight" computerName="PATTYMACHINE" duration="00:00:00.0799881" startTime="2026-12-06T14:57:06.8653352-05:00" endTime="2026-12-06T14:57:06.9454590-05:00" testType="13cdc9d9-ddb5-4fa4-a97d-d965ccfc6d4b" outcome="Passed" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" relativeResultsDirectory="3e0e8cfe-8176-4e92-9ab1-e77b1b474aa9">
+      <Output>
+        <StdOut>Debug Trace:&#xD;
+[TrainController Info] Routing TRAIN-001: Train routed to Software controller.&#xD;
+[TrainController Info] Authority TRAIN-001: Authority update: remaining authority recalibrated to 328 ft.</StdOut>
+      </Output>
+    </UnitTestResult>
+    <UnitTestResult executionId="c68f6dd2-1ee8-4a09-b71a-7f37b1429e14" testId="1c0cdadf-aa18-8b11-bcb3-6d838c634be0" testName="RapidBlockChange_PreservesEachBlocksPendingCommand" computerName="PATTYMACHINE" duration="00:00:00.0147832" startTime="2026-12-06T14:57:04.3180336-05:00" endTime="2026-12-06T14:57:04.3355591-05:00" testType="13cdc9d9-ddb5-4fa4-a97d-d965ccfc6d4b" outcome="Passed" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" relativeResultsDirectory="c68f6dd2-1ee8-4a09-b71a-7f37b1429e14" />
+    <UnitTestResult executionId="fe7426d9-6449-4855-8d86-446780f7c9f5" testId="13a5485e-38d0-83a1-bc85-d37ea27b5ebb" testName="Crossing_IsIndependentOfSignal" computerName="PATTYMACHINE" duration="00:00:00.0311556" startTime="2026-12-06T14:57:03.9808603-05:00" endTime="2026-12-06T14:57:04.0166162-05:00" testType="13cdc9d9-ddb5-4fa4-a97d-d965ccfc6d4b" outcome="Passed" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" relativeResultsDirectory="fe7426d9-6449-4855-8d86-446780f7c9f5" />
+    <UnitTestResult executionId="74f3fe39-6471-470f-ae85-d5e2b62922f0" testId="1fc339ac-799f-8829-8f72-2b0515a1a6d8" testName="EquipmentTab_RendersReadOnlyCapturedFlagsWithoutCrashing" computerName="PATTYMACHINE" duration="00:00:02.0272348" startTime="2026-12-06T14:56:59.9388849-05:00" endTime="2026-12-06T14:57:01.9931308-05:00" testType="13cdc9d9-ddb5-4fa4-a97d-d965ccfc6d4b" outcome="Passed" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" relativeResultsDirectory="74f3fe39-6471-470f-ae85-d5e2b62922f0" />
+    <UnitTestResult executionId="3367620e-5b30-4f63-a118-b30550fb1e03" testId="1bfea0e2-78b5-8c3f-92dd-ce8cdb456d65" testName="UnchangedDemandIsThrottled_WhileEveryRequestedEnvironmentStillArrives" computerName="PATTYMACHINE" duration="00:00:00.3724161" startTime="2026-12-06T14:57:07.0998030-05:00" endTime="2026-12-06T14:57:07.4724476-05:00" testType="13cdc9d9-ddb5-4fa4-a97d-d965ccfc6d4b" outcome="Passed" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" relativeResultsDirectory="3367620e-5b30-4f63-a118-b30550fb1e03" />
+    <UnitTestResult executionId="e7d366d4-a230-4d82-93b1-2f67360b5516" testId="1d84ab16-b086-8459-bfd9-b96571369738" testName="ActualSpeed_DoesNotChangeCommandOrAuthority" computerName="PATTYMACHINE" duration="00:00:00.0305900" startTime="2026-12-06T14:57:03.8859970-05:00" endTime="2026-12-06T14:57:03.9200890-05:00" testType="13cdc9d9-ddb5-4fa4-a97d-d965ccfc6d4b" outcome="Passed" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" relativeResultsDirectory="e7d366d4-a230-4d82-93b1-2f67360b5516" />
+    <UnitTestResult executionId="27f5d2c7-65cb-4982-9dc5-28becaf46e28" testId="16e00824-7766-866c-8535-c121fc7b20cc" testName="StableStartingState_IsCapturedFromModel" computerName="PATTYMACHINE" duration="00:00:00.0228608" startTime="2026-12-06T14:57:03.7079447-05:00" endTime="2026-12-06T14:57:03.7406132-05:00" testType="13cdc9d9-ddb5-4fa4-a97d-d965ccfc6d4b" outcome="Passed" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" relativeResultsDirectory="27f5d2c7-65cb-4982-9dc5-28becaf46e28" />
+    <UnitTestResult executionId="979cba45-54b4-4940-8d76-d43e8f3744c0" testId="1ce00ba7-1129-881c-b065-3bfd5d9e6051" testName="InvalidPassengerCount_IsRejectedWithoutRepeatingExchange" computerName="PATTYMACHINE" duration="00:00:00.0320206" startTime="2026-12-06T14:57:04.3754675-05:00" endTime="2026-12-06T14:57:04.4103377-05:00" testType="13cdc9d9-ddb5-4fa4-a97d-d965ccfc6d4b" outcome="Passed" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" relativeResultsDirectory="979cba45-54b4-4940-8d76-d43e8f3744c0" />
+    <UnitTestResult executionId="9baa96e7-d862-4e40-abe8-50d488c791b5" testId="15ab49f6-812e-8d1e-9a00-0a6cd1de44e8" testName="ConflictingAliases_ReportUnknownInsteadOfPickingAnArbitraryLight" computerName="PATTYMACHINE" duration="00:00:00.0303444" startTime="2026-12-06T14:57:07.0075021-05:00" endTime="2026-12-06T14:57:07.0379988-05:00" testType="13cdc9d9-ddb5-4fa4-a97d-d965ccfc6d4b" outcome="Passed" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" relativeResultsDirectory="9baa96e7-d862-4e40-abe8-50d488c791b5">
+      <Output>
+        <StdOut>Debug Trace:&#xD;
+[TrainController Info] Routing TRAIN-001: Train routed to Software controller.&#xD;
+[TrainController Info] Authority TRAIN-001: Authority update: remaining authority recalibrated to 328 ft.</StdOut>
+      </Output>
+    </UnitTestResult>
+    <UnitTestResult executionId="c8c09536-4c10-4e6c-94bb-c0054e81412c" testId="1252e59b-f5fd-86ce-bec0-16e5a4ec8048" testName="CapturedSetup_UsesPrivateEndpointAndCtcContainsOnlyTickets" computerName="PATTYMACHINE" duration="00:00:00.0115592" startTime="2026-12-06T14:57:04.3602707-05:00" endTime="2026-12-06T14:57:04.3739740-05:00" testType="13cdc9d9-ddb5-4fa4-a97d-d965ccfc6d4b" outcome="Passed" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" relativeResultsDirectory="c8c09536-4c10-4e6c-94bb-c0054e81412c" />
+    <UnitTestResult executionId="d0360c6c-bf5f-4cae-a1d3-9a1d2b7543bb" testId="11bb22c1-1623-8990-9937-f10507884b83" testName="PassengerExchange_IsExplicitAndRefreshNeverReplaysIt" computerName="PATTYMACHINE" duration="00:00:00.0538596" startTime="2026-12-06T14:57:04.1438796-05:00" endTime="2026-12-06T14:57:04.2016556-05:00" testType="13cdc9d9-ddb5-4fa4-a97d-d965ccfc6d4b" outcome="Passed" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" relativeResultsDirectory="d0360c6c-bf5f-4cae-a1d3-9a1d2b7543bb" />
+    <UnitTestResult executionId="41f04c92-87d6-4628-9a02-302dc5493aff" testId="1b9718bc-eb79-8a83-afb8-e79ae17d8aa8" testName="OutputSelection_SurvivesRefreshAndDoesNotMoveTrain" computerName="PATTYMACHINE" duration="00:00:00.0096733" startTime="2026-12-06T14:57:04.3062461-05:00" endTime="2026-12-06T14:57:04.3179729-05:00" testType="13cdc9d9-ddb5-4fa4-a97d-d965ccfc6d4b" outcome="Passed" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" relativeResultsDirectory="41f04c92-87d6-4628-9a02-302dc5493aff" />
+    <UnitTestResult executionId="ca1aa5a8-8d38-4f0a-af3a-7485096d2626" testId="1bd28b4c-a5b7-8803-b389-41031d503725" testName="BlueLine_LayoutCaptureAndPowerFailurePreservePhysicalTrain" computerName="PATTYMACHINE" duration="00:00:00.0115130" startTime="2026-12-06T14:57:04.4768599-05:00" endTime="2026-12-06T14:57:04.4904536-05:00" testType="13cdc9d9-ddb5-4fa4-a97d-d965ccfc6d4b" outcome="Passed" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" relativeResultsDirectory="ca1aa5a8-8d38-4f0a-af3a-7485096d2626" />
+    <UnitTestResult executionId="095ec589-9157-455a-bd49-8c1c48731a35" testId="1354fe30-a488-89df-b73e-ee3caba22754" testName="BlueLine_PassengerExchangeUsesLayoutPopulationWithoutDemandInput" computerName="PATTYMACHINE" duration="00:00:00.0143366" startTime="2026-12-06T14:57:04.4419096-05:00" endTime="2026-12-06T14:57:04.4585353-05:00" testType="13cdc9d9-ddb5-4fa4-a97d-d965ccfc6d4b" outcome="Passed" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" relativeResultsDirectory="095ec589-9157-455a-bd49-8c1c48731a35" />
+    <UnitTestResult executionId="39cb56d0-af75-4801-8aae-26f3fc3322a5" testId="163128f8-8a2a-8c9e-9089-8b9e2e1257ee" testName="Signals_MapToColorsAndTrackCircuitInstructions" computerName="PATTYMACHINE" duration="00:00:00.0564230" startTime="2026-12-06T14:57:03.8271580-05:00" endTime="2026-12-06T14:57:03.8859378-05:00" testType="13cdc9d9-ddb5-4fa4-a97d-d965ccfc6d4b" outcome="Passed" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" relativeResultsDirectory="39cb56d0-af75-4801-8aae-26f3fc3322a5" />
+    <UnitTestResult executionId="672ab5a6-5c2e-4b0a-9866-f667c0b33bd3" testId="1facbe83-a4a9-8e76-a55e-148a2db2f107" testName="BlueLine_OrdinaryTestInputsDoNotSendSimulationSetupOrMaintenance" computerName="PATTYMACHINE" duration="00:00:00.0156581" startTime="2026-12-06T14:57:04.4586011-05:00" endTime="2026-12-06T14:57:04.4768113-05:00" testType="13cdc9d9-ddb5-4fa4-a97d-d965ccfc6d4b" outcome="Passed" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" relativeResultsDirectory="672ab5a6-5c2e-4b0a-9866-f667c0b33bd3" />
+    <UnitTestResult executionId="46646ec1-3334-41c3-87d0-68cb83c02d05" testId="1b7fb1df-8d30-8848-a272-5bd8a5033b3d" testName="BlueLine_ControllerCommandsAndAllCapturedDestinationsWork" computerName="PATTYMACHINE" duration="00:00:00.0293471" startTime="2026-12-06T14:57:04.4103913-05:00" endTime="2026-12-06T14:57:04.4418601-05:00" testType="13cdc9d9-ddb5-4fa4-a97d-d965ccfc6d4b" outcome="Passed" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" relativeResultsDirectory="46646ec1-3334-41c3-87d0-68cb83c02d05" />
+    <UnitTestResult executionId="f0c2118e-0e14-45dd-bea0-e1663000e017" testId="1d7f86bd-6b3a-899e-8524-74007db0df16" testName="Switch_ReportsLayoutBranchIds" computerName="PATTYMACHINE" duration="00:00:00.0275752" startTime="2026-12-06T14:57:03.9501855-05:00" endTime="2026-12-06T14:57:03.9807695-05:00" testType="13cdc9d9-ddb5-4fa4-a97d-d965ccfc6d4b" outcome="Passed" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" relativeResultsDirectory="f0c2118e-0e14-45dd-bea0-e1663000e017" />
+    <UnitTestResult executionId="c885de7e-3537-4778-94e6-c26fd75fb294" testId="1ee6793c-35f7-8ae7-ae6c-a573a0685454" testName="NewDemandArrivesImmediately_AndLeavingOrRemovingTheTrainClearsIt" computerName="PATTYMACHINE" duration="00:00:00.0925108" startTime="2026-12-06T14:57:07.4725412-05:00" endTime="2026-12-06T14:57:07.5675905-05:00" testType="13cdc9d9-ddb5-4fa4-a97d-d965ccfc6d4b" outcome="Passed" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" relativeResultsDirectory="c885de7e-3537-4778-94e6-c26fd75fb294">
+      <Output>
+        <StdOut>Debug Trace:&#xD;
+[Track Model] Train 001: occupied 11 cleared 10 (front in 11).&#xD;
+[Track Model] Train 001: cleared 11.</StdOut>
+      </Output>
+    </UnitTestResult>
+    <UnitTestResult executionId="be8b1db5-50c0-4ce3-98ee-954f2a0f17e2" testId="175b82c8-fc65-8b52-af98-e9aaffc3725e" testName="TrainLabels_AreNormalizedAndUnrelatedBlocksNeverOverwriteAnotherTrain" computerName="PATTYMACHINE" duration="00:00:00.0616560" startTime="2026-12-06T14:57:06.9455852-05:00" endTime="2026-12-06T14:57:07.0074058-05:00" testType="13cdc9d9-ddb5-4fa4-a97d-d965ccfc6d4b" outcome="Passed" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" relativeResultsDirectory="be8b1db5-50c0-4ce3-98ee-954f2a0f17e2">
+      <Output>
+        <StdOut>Debug Trace:&#xD;
+[TrainController Info] Routing TRAIN-001: Train routed to Software controller.&#xD;
+[TrainController Info] Authority TRAIN-001: Authority update: remaining authority recalibrated to 328 ft.&#xD;
+[TrainController Info] Routing TRAIN-003: Train routed to Software controller.&#xD;
+[TrainController Info] Authority TRAIN-003: Authority update: remaining authority recalibrated to 328 ft.</StdOut>
+      </Output>
+    </UnitTestResult>
+    <UnitTestResult executionId="4d60b708-6ff1-40d2-b5ed-75d3669dd91e" testId="198a377c-1a6f-8abc-8ff0-481b87d94ae1" testName="DisconnectAndDroppedSnapshots_RetainTheClearingMessageForARemovedTrain" computerName="PATTYMACHINE" duration="00:00:00.4485226" startTime="2026-12-06T14:57:06.4165930-05:00" endTime="2026-12-06T14:57:06.8652478-05:00" testType="13cdc9d9-ddb5-4fa4-a97d-d965ccfc6d4b" outcome="Passed" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" relativeResultsDirectory="4d60b708-6ff1-40d2-b5ed-75d3669dd91e">
+      <Output>
+        <StdOut>Debug Trace:&#xD;
+[Track Model] Train 001: cleared 6.&#xD;
+[Track Model] Train 003: occupied 11 (front in 11).&#xD;
+[TrainController Info] Routing TRAIN-001: Train routed to Software controller.&#xD;
+[TrainController Info] Authority TRAIN-001: Authority update: remaining authority recalibrated to 328 ft.&#xD;
+[TrainController Info] Routing TRAIN-003: Train routed to Software controller.&#xD;
+[TrainController Info] Authority TRAIN-003: Authority update: remaining authority recalibrated to 328 ft.</StdOut>
+      </Output>
+    </UnitTestResult>
+    <UnitTestResult executionId="7b693a39-74f5-4f4e-9427-9aebd5fe29d4" testId="1f9d7a12-5457-8c7d-bff7-6d82c63eb09e" testName="Refresh_FlushesImmediateEditsAndKeepsActualSpeedSeparate" computerName="PATTYMACHINE" duration="00:00:00.0507748" startTime="2026-12-06T14:57:03.7407464-05:00" endTime="2026-12-06T14:57:03.7966917-05:00" testType="13cdc9d9-ddb5-4fa4-a97d-d965ccfc6d4b" outcome="Passed" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" relativeResultsDirectory="7b693a39-74f5-4f4e-9427-9aebd5fe29d4" />
+    <UnitTestResult executionId="7ecd655e-16ba-4905-a43a-e4ffa7ab645c" testId="14a6e587-6f2e-8617-9f15-5d30552e965f" testName="PowerFailureAndRecovery_UpdateTheEffectiveLight" computerName="PATTYMACHINE" duration="00:00:00.1268274" startTime="2026-12-06T14:57:05.7320034-05:00" endTime="2026-12-06T14:57:05.8590179-05:00" testType="13cdc9d9-ddb5-4fa4-a97d-d965ccfc6d4b" outcome="Passed" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" relativeResultsDirectory="7ecd655e-16ba-4905-a43a-e4ffa7ab645c">
+      <Output>
+        <StdOut>Debug Trace:&#xD;
+[TrainController Info] Routing TRAIN-001: Train routed to Software controller.&#xD;
+[TrainController Info] Authority TRAIN-001: Authority update: remaining authority recalibrated to 328 ft.</StdOut>
+      </Output>
+    </UnitTestResult>
+  </Results>
+  <TestDefinitions>
+    <UnitTest name="BeaconAndPhysicalValues_FollowOutputBlock" storage="c:\users\lshop\source\repos\traincontrolsystem\tests\trackmodel.wpf.tests\bin\debug\net10.0-windows\trackmodel.wpf.tests.dll" id="181a554b-f4a7-8c58-88fd-ef2e0a72d566">
+      <Execution id="c9bc8798-b249-42f0-8277-50efc541e556" />
+      <TestMethod codeBase="C:\Users\lshop\source\repos\TrainControlSystem\tests\TrackModel.Wpf.Tests\bin\Debug\net10.0-windows\TrackModel.Wpf.Tests.dll" adapterTypeName="executor://mstestadapter/v4" className="TrackModel.Wpf.Tests.TestUiWorkflowTests" name="BeaconAndPhysicalValues_FollowOutputBlock" />
+    </UnitTest>
+    <UnitTest name="ClockStep_IsExactlyTenSecondsAtAnyMultiplierAndWrapsMidnight" storage="c:\users\lshop\source\repos\traincontrolsystem\tests\trackmodel.wpf.tests\bin\debug\net10.0-windows\trackmodel.wpf.tests.dll" id="13a37a20-24f9-8997-9699-1a65f7cdce0d">
+      <Execution id="f9432020-28f4-4808-ab9a-2f18dfc12ca3" />
+      <TestMethod codeBase="C:\Users\lshop\source\repos\TrainControlSystem\tests\TrackModel.Wpf.Tests\bin\Debug\net10.0-windows\TrackModel.Wpf.Tests.dll" adapterTypeName="executor://mstestadapter/v4" className="TrackModel.Wpf.Tests.TestUiWorkflowTests" name="ClockStep_IsExactlyTenSecondsAtAnyMultiplierAndWrapsMidnight" />
+    </UnitTest>
+    <UnitTest name="MovementOffASignalAndTrainRemoval_ClearThePreviousGreen" storage="c:\users\lshop\source\repos\traincontrolsystem\tests\trackmodel.wpf.tests\bin\debug\net10.0-windows\trackmodel.wpf.tests.dll" id="1a144ac7-9b11-83ce-b8ea-29cfb0556222">
+      <Execution id="a44c99ef-07d7-47ff-9395-ddd114d6b4a8" />
+      <TestMethod codeBase="C:\Users\lshop\source\repos\TrainControlSystem\tests\TrackModel.Wpf.Tests\bin\Debug\net10.0-windows\TrackModel.Wpf.Tests.dll" adapterTypeName="executor://mstestadapter/v4" className="TrackModel.Wpf.Tests.TrainControllerSignalTests" name="MovementOffASignalAndTrainRemoval_ClearThePreviousGreen" />
+    </UnitTest>
+    <UnitTest name="MovementRemovalAndReplacement_ClearOldOccupancy" storage="c:\users\lshop\source\repos\traincontrolsystem\tests\trackmodel.wpf.tests\bin\debug\net10.0-windows\trackmodel.wpf.tests.dll" id="10fa78f4-6c52-8593-901b-5e26bba86487">
+      <Execution id="392738ed-4354-405e-aca2-67ed613698c5" />
+      <TestMethod codeBase="C:\Users\lshop\source\repos\TrainControlSystem\tests\TrackModel.Wpf.Tests\bin\Debug\net10.0-windows\TrackModel.Wpf.Tests.dll" adapterTypeName="executor://mstestadapter/v4" className="TrackModel.Wpf.Tests.TestUiWorkflowTests" name="MovementRemovalAndReplacement_ClearOldOccupancy" />
+    </UnitTest>
+    <UnitTest name="PowerFailureAndRecovery_UpdateTheEffectiveLight" storage="c:\users\lshop\source\repos\traincontrolsystem\tests\trackmodel.wpf.tests\bin\debug\net10.0-windows\trackmodel.wpf.tests.dll" id="14a6e587-6f2e-8617-9f15-5d30552e965f">
+      <Execution id="7ecd655e-16ba-4905-a43a-e4ffa7ab645c" />
+      <TestMethod codeBase="C:\Users\lshop\source\repos\TrainControlSystem\tests\TrackModel.Wpf.Tests\bin\Debug\net10.0-windows\TrackModel.Wpf.Tests.dll" adapterTypeName="executor://mstestadapter/v4" className="TrackModel.Wpf.Tests.TrainControllerSignalTests" name="PowerFailureAndRecovery_UpdateTheEffectiveLight" />
+    </UnitTest>
+    <UnitTest name="Authority_ChangesWithoutMovingTrain" storage="c:\users\lshop\source\repos\traincontrolsystem\tests\trackmodel.wpf.tests\bin\debug\net10.0-windows\trackmodel.wpf.tests.dll" id="1f90bfac-5185-8f2e-94b3-a324bd4dbc45">
+      <Execution id="435a0b9e-8563-45e9-9b92-8eb4b3c03362" />
+      <TestMethod codeBase="C:\Users\lshop\source\repos\TrainControlSystem\tests\TrackModel.Wpf.Tests\bin\Debug\net10.0-windows\TrackModel.Wpf.Tests.dll" adapterTypeName="executor://mstestadapter/v4" className="TrackModel.Wpf.Tests.TestUiWorkflowTests" name="Authority_ChangesWithoutMovingTrain" />
+    </UnitTest>
+    <UnitTest name="UnchangedDemandIsThrottled_WhileEveryRequestedEnvironmentStillArrives" storage="c:\users\lshop\source\repos\traincontrolsystem\tests\trackmodel.wpf.tests\bin\debug\net10.0-windows\trackmodel.wpf.tests.dll" id="1bfea0e2-78b5-8c3f-92dd-ce8cdb456d65">
+      <Execution id="3367620e-5b30-4f63-a118-b30550fb1e03" />
+      <TestMethod codeBase="C:\Users\lshop\source\repos\TrainControlSystem\tests\TrackModel.Wpf.Tests\bin\Debug\net10.0-windows\TrackModel.Wpf.Tests.dll" adapterTypeName="executor://mstestadapter/v4" className="TrackModel.Wpf.Tests.TrainPassengerPublicationTests" name="UnchangedDemandIsThrottled_WhileEveryRequestedEnvironmentStillArrives" />
+    </UnitTest>
+    <UnitTest name="DisconnectAndDroppedSnapshots_RetainTheClearingMessageForARemovedTrain" storage="c:\users\lshop\source\repos\traincontrolsystem\tests\trackmodel.wpf.tests\bin\debug\net10.0-windows\trackmodel.wpf.tests.dll" id="198a377c-1a6f-8abc-8ff0-481b87d94ae1">
+      <Execution id="4d60b708-6ff1-40d2-b5ed-75d3669dd91e" />
+      <TestMethod codeBase="C:\Users\lshop\source\repos\TrainControlSystem\tests\TrackModel.Wpf.Tests\bin\Debug\net10.0-windows\TrackModel.Wpf.Tests.dll" adapterTypeName="executor://mstestadapter/v4" className="TrackModel.Wpf.Tests.TrainControllerSignalTests" name="DisconnectAndDroppedSnapshots_RetainTheClearingMessageForARemovedTrain" />
+    </UnitTest>
+    <UnitTest name="EveryLightAspect_ReachesTheExistingTrainControllerAndItsDisplay" storage="c:\users\lshop\source\repos\traincontrolsystem\tests\trackmodel.wpf.tests\bin\debug\net10.0-windows\trackmodel.wpf.tests.dll" id="1d3dd049-0148-813d-9c16-eacbfac13444">
+      <Execution id="bcf91382-7fe3-4bf6-aaf6-6c5ed06c6cd7" />
+      <TestMethod codeBase="C:\Users\lshop\source\repos\TrainControlSystem\tests\TrackModel.Wpf.Tests\bin\Debug\net10.0-windows\TrackModel.Wpf.Tests.dll" adapterTypeName="executor://mstestadapter/v4" className="TrackModel.Wpf.Tests.TrainControllerSignalTests" name="EveryLightAspect_ReachesTheExistingTrainControllerAndItsDisplay" />
+    </UnitTest>
+    <UnitTest name="BlueLine_PassengerExchangeUsesLayoutPopulationWithoutDemandInput" storage="c:\users\lshop\source\repos\traincontrolsystem\tests\trackmodel.wpf.tests\bin\debug\net10.0-windows\trackmodel.wpf.tests.dll" id="1354fe30-a488-89df-b73e-ee3caba22754">
+      <Execution id="095ec589-9157-455a-bd49-8c1c48731a35" />
+      <TestMethod codeBase="C:\Users\lshop\source\repos\TrainControlSystem\tests\TrackModel.Wpf.Tests\bin\Debug\net10.0-windows\TrackModel.Wpf.Tests.dll" adapterTypeName="executor://mstestadapter/v4" className="TrackModel.Wpf.Tests.TestUiWorkflowTests" name="BlueLine_PassengerExchangeUsesLayoutPopulationWithoutDemandInput" />
+    </UnitTest>
+    <UnitTest name="EquipmentTab_RendersReadOnlyCapturedFlagsWithoutCrashing" storage="c:\users\lshop\source\repos\traincontrolsystem\tests\trackmodel.wpf.tests\bin\debug\net10.0-windows\trackmodel.wpf.tests.dll" id="1fc339ac-799f-8829-8f72-2b0515a1a6d8">
+      <Execution id="74f3fe39-6471-470f-ae85-d5e2b62922f0" />
+      <TestMethod codeBase="C:\Users\lshop\source\repos\TrainControlSystem\tests\TrackModel.Wpf.Tests\bin\Debug\net10.0-windows\TrackModel.Wpf.Tests.dll" adapterTypeName="executor://mstestadapter/v4" className="TrackModel.Wpf.Tests.CapturedLayoutWindowTests" name="EquipmentTab_RendersReadOnlyCapturedFlagsWithoutCrashing" />
+    </UnitTest>
+    <UnitTest name="Crossing_IsIndependentOfSignal" storage="c:\users\lshop\source\repos\traincontrolsystem\tests\trackmodel.wpf.tests\bin\debug\net10.0-windows\trackmodel.wpf.tests.dll" id="13a5485e-38d0-83a1-bc85-d37ea27b5ebb">
+      <Execution id="fe7426d9-6449-4855-8d86-446780f7c9f5" />
+      <TestMethod codeBase="C:\Users\lshop\source\repos\TrainControlSystem\tests\TrackModel.Wpf.Tests\bin\Debug\net10.0-windows\TrackModel.Wpf.Tests.dll" adapterTypeName="executor://mstestadapter/v4" className="TrackModel.Wpf.Tests.TestUiWorkflowTests" name="Crossing_IsIndependentOfSignal" />
+    </UnitTest>
+    <UnitTest name="RecordArrivalsUsesTheSelectedStationAndNeverCreatesATrain" storage="c:\users\lshop\source\repos\traincontrolsystem\tests\trackmodel.wpf.tests\bin\debug\net10.0-windows\trackmodel.wpf.tests.dll" id="15741fae-acba-8590-ae2f-995e1cffc6cd">
+      <Execution id="08a0c64c-4916-472f-a0ad-349680bbed05" />
+      <TestMethod codeBase="C:\Users\lshop\source\repos\TrainControlSystem\tests\TrackModel.Wpf.Tests\bin\Debug\net10.0-windows\TrackModel.Wpf.Tests.dll" adapterTypeName="executor://mstestadapter/v4" className="TrackModel.Wpf.Tests.StationArrivalUiTests" name="RecordArrivalsUsesTheSelectedStationAndNeverCreatesATrain" />
+    </UnitTest>
+    <UnitTest name="Signals_MapToColorsAndTrackCircuitInstructions" storage="c:\users\lshop\source\repos\traincontrolsystem\tests\trackmodel.wpf.tests\bin\debug\net10.0-windows\trackmodel.wpf.tests.dll" id="163128f8-8a2a-8c9e-9089-8b9e2e1257ee">
+      <Execution id="39cb56d0-af75-4801-8aae-26f3fc3322a5" />
+      <TestMethod codeBase="C:\Users\lshop\source\repos\TrainControlSystem\tests\TrackModel.Wpf.Tests\bin\Debug\net10.0-windows\TrackModel.Wpf.Tests.dll" adapterTypeName="executor://mstestadapter/v4" className="TrackModel.Wpf.Tests.TestUiWorkflowTests" name="Signals_MapToColorsAndTrackCircuitInstructions" />
+    </UnitTest>
+    <UnitTest name="PassengerExchange_IsExplicitAndRefreshNeverReplaysIt" storage="c:\users\lshop\source\repos\traincontrolsystem\tests\trackmodel.wpf.tests\bin\debug\net10.0-windows\trackmodel.wpf.tests.dll" id="11bb22c1-1623-8990-9937-f10507884b83">
+      <Execution id="d0360c6c-bf5f-4cae-a1d3-9a1d2b7543bb" />
+      <TestMethod codeBase="C:\Users\lshop\source\repos\TrainControlSystem\tests\TrackModel.Wpf.Tests\bin\Debug\net10.0-windows\TrackModel.Wpf.Tests.dll" adapterTypeName="executor://mstestadapter/v4" className="TrackModel.Wpf.Tests.TestUiWorkflowTests" name="PassengerExchange_IsExplicitAndRefreshNeverReplaysIt" />
+    </UnitTest>
+    <UnitTest name="BlueLine_ControllerCommandsAndAllCapturedDestinationsWork" storage="c:\users\lshop\source\repos\traincontrolsystem\tests\trackmodel.wpf.tests\bin\debug\net10.0-windows\trackmodel.wpf.tests.dll" id="1b7fb1df-8d30-8848-a272-5bd8a5033b3d">
+      <Execution id="46646ec1-3334-41c3-87d0-68cb83c02d05" />
+      <TestMethod codeBase="C:\Users\lshop\source\repos\TrainControlSystem\tests\TrackModel.Wpf.Tests\bin\Debug\net10.0-windows\TrackModel.Wpf.Tests.dll" adapterTypeName="executor://mstestadapter/v4" className="TrackModel.Wpf.Tests.TestUiWorkflowTests" name="BlueLine_ControllerCommandsAndAllCapturedDestinationsWork" />
+    </UnitTest>
+    <UnitTest name="InvalidInputs_KeepStateAndShowValidationAfterRefresh" storage="c:\users\lshop\source\repos\traincontrolsystem\tests\trackmodel.wpf.tests\bin\debug\net10.0-windows\trackmodel.wpf.tests.dll" id="1a59e25f-7e2f-8c43-b2e8-42e1371db89f">
+      <Execution id="58512db2-a7f5-41f5-8edc-e5848242b471" />
+      <TestMethod codeBase="C:\Users\lshop\source\repos\TrainControlSystem\tests\TrackModel.Wpf.Tests\bin\Debug\net10.0-windows\TrackModel.Wpf.Tests.dll" adapterTypeName="executor://mstestadapter/v4" className="TrackModel.Wpf.Tests.TestUiWorkflowTests" name="InvalidInputs_KeepStateAndShowValidationAfterRefresh" />
+    </UnitTest>
+    <UnitTest name="ConflictingAliases_ReportUnknownInsteadOfPickingAnArbitraryLight" storage="c:\users\lshop\source\repos\traincontrolsystem\tests\trackmodel.wpf.tests\bin\debug\net10.0-windows\trackmodel.wpf.tests.dll" id="15ab49f6-812e-8d1e-9a00-0a6cd1de44e8">
+      <Execution id="9baa96e7-d862-4e40-abe8-50d488c791b5" />
+      <TestMethod codeBase="C:\Users\lshop\source\repos\TrainControlSystem\tests\TrackModel.Wpf.Tests\bin\Debug\net10.0-windows\TrackModel.Wpf.Tests.dll" adapterTypeName="executor://mstestadapter/v4" className="TrackModel.Wpf.Tests.TrainControllerSignalTests" name="ConflictingAliases_ReportUnknownInsteadOfPickingAnArbitraryLight" />
+    </UnitTest>
+    <UnitTest name="LateTrainController_ReceivesTheCurrentLightOnHeartbeat" storage="c:\users\lshop\source\repos\traincontrolsystem\tests\trackmodel.wpf.tests\bin\debug\net10.0-windows\trackmodel.wpf.tests.dll" id="194fdbf6-b26c-8e25-8b0b-24fdfa21a8d0">
+      <Execution id="56a9a2f5-6636-4752-a2a0-90a3ff6fb160" />
+      <TestMethod codeBase="C:\Users\lshop\source\repos\TrainControlSystem\tests\TrackModel.Wpf.Tests\bin\Debug\net10.0-windows\TrackModel.Wpf.Tests.dll" adapterTypeName="executor://mstestadapter/v4" className="TrackModel.Wpf.Tests.TrainControllerSignalTests" name="LateTrainController_ReceivesTheCurrentLightOnHeartbeat" />
+    </UnitTest>
+    <UnitTest name="ClockMidnight_PreservesTicketsFromThePrecedingHour" storage="c:\users\lshop\source\repos\traincontrolsystem\tests\trackmodel.wpf.tests\bin\debug\net10.0-windows\trackmodel.wpf.tests.dll" id="1e38112d-9980-89b2-b846-21a6875f58d5">
+      <Execution id="c478232e-6ec0-4bb3-bf74-29f50b677a2a" />
+      <TestMethod codeBase="C:\Users\lshop\source\repos\TrainControlSystem\tests\TrackModel.Wpf.Tests\bin\Debug\net10.0-windows\TrackModel.Wpf.Tests.dll" adapterTypeName="executor://mstestadapter/v4" className="TrackModel.Wpf.Tests.TestUiWorkflowTests" name="ClockMidnight_PreservesTicketsFromThePrecedingHour" />
+    </UnitTest>
+    <UnitTest name="Refresh_FlushesImmediateEditsAndKeepsActualSpeedSeparate" storage="c:\users\lshop\source\repos\traincontrolsystem\tests\trackmodel.wpf.tests\bin\debug\net10.0-windows\trackmodel.wpf.tests.dll" id="1f9d7a12-5457-8c7d-bff7-6d82c63eb09e">
+      <Execution id="7b693a39-74f5-4f4e-9427-9aebd5fe29d4" />
+      <TestMethod codeBase="C:\Users\lshop\source\repos\TrainControlSystem\tests\TrackModel.Wpf.Tests\bin\Debug\net10.0-windows\TrackModel.Wpf.Tests.dll" adapterTypeName="executor://mstestadapter/v4" className="TrackModel.Wpf.Tests.TestUiWorkflowTests" name="Refresh_FlushesImmediateEditsAndKeepsActualSpeedSeparate" />
+    </UnitTest>
+    <UnitTest name="TrainLabels_AreNormalizedAndUnrelatedBlocksNeverOverwriteAnotherTrain" storage="c:\users\lshop\source\repos\traincontrolsystem\tests\trackmodel.wpf.tests\bin\debug\net10.0-windows\trackmodel.wpf.tests.dll" id="175b82c8-fc65-8b52-af98-e9aaffc3725e">
+      <Execution id="be8b1db5-50c0-4ce3-98ee-954f2a0f17e2" />
+      <TestMethod codeBase="C:\Users\lshop\source\repos\TrainControlSystem\tests\TrackModel.Wpf.Tests\bin\Debug\net10.0-windows\TrackModel.Wpf.Tests.dll" adapterTypeName="executor://mstestadapter/v4" className="TrackModel.Wpf.Tests.TrainControllerSignalTests" name="TrainLabels_AreNormalizedAndUnrelatedBlocksNeverOverwriteAnotherTrain" />
+    </UnitTest>
+    <UnitTest name="InvalidPassengerCount_IsRejectedWithoutRepeatingExchange" storage="c:\users\lshop\source\repos\traincontrolsystem\tests\trackmodel.wpf.tests\bin\debug\net10.0-windows\trackmodel.wpf.tests.dll" id="1ce00ba7-1129-881c-b065-3bfd5d9e6051">
+      <Execution id="979cba45-54b4-4940-8d76-d43e8f3744c0" />
+      <TestMethod codeBase="C:\Users\lshop\source\repos\TrainControlSystem\tests\TrackModel.Wpf.Tests\bin\Debug\net10.0-windows\TrackModel.Wpf.Tests.dll" adapterTypeName="executor://mstestadapter/v4" className="TrackModel.Wpf.Tests.TestUiWorkflowTests" name="InvalidPassengerCount_IsRejectedWithoutRepeatingExchange" />
+    </UnitTest>
+    <UnitTest name="StableStartingState_IsCapturedFromModel" storage="c:\users\lshop\source\repos\traincontrolsystem\tests\trackmodel.wpf.tests\bin\debug\net10.0-windows\trackmodel.wpf.tests.dll" id="16e00824-7766-866c-8535-c121fc7b20cc">
+      <Execution id="27f5d2c7-65cb-4982-9dc5-28becaf46e28" />
+      <TestMethod codeBase="C:\Users\lshop\source\repos\TrainControlSystem\tests\TrackModel.Wpf.Tests\bin\Debug\net10.0-windows\TrackModel.Wpf.Tests.dll" adapterTypeName="executor://mstestadapter/v4" className="TrackModel.Wpf.Tests.TestUiWorkflowTests" name="StableStartingState_IsCapturedFromModel" />
+    </UnitTest>
+    <UnitTest name="BlueLine_OrdinaryTestInputsDoNotSendSimulationSetupOrMaintenance" storage="c:\users\lshop\source\repos\traincontrolsystem\tests\trackmodel.wpf.tests\bin\debug\net10.0-windows\trackmodel.wpf.tests.dll" id="1facbe83-a4a9-8e76-a55e-148a2db2f107">
+      <Execution id="672ab5a6-5c2e-4b0a-9866-f667c0b33bd3" />
+      <TestMethod codeBase="C:\Users\lshop\source\repos\TrainControlSystem\tests\TrackModel.Wpf.Tests\bin\Debug\net10.0-windows\TrackModel.Wpf.Tests.dll" adapterTypeName="executor://mstestadapter/v4" className="TrackModel.Wpf.Tests.TestUiWorkflowTests" name="BlueLine_OrdinaryTestInputsDoNotSendSimulationSetupOrMaintenance" />
+    </UnitTest>
+    <UnitTest name="TrainPresenceSelector_RendersYesNoAndUpdatesPhysicalPresence" storage="c:\users\lshop\source\repos\traincontrolsystem\tests\trackmodel.wpf.tests\bin\debug\net10.0-windows\trackmodel.wpf.tests.dll" id="18c2e900-887e-84a1-87c1-7bd74b0ede00">
+      <Execution id="e550d47b-d820-4f72-8e0a-766edf814205" />
+      <TestMethod codeBase="C:\Users\lshop\source\repos\TrainControlSystem\tests\TrackModel.Wpf.Tests\bin\Debug\net10.0-windows\TrackModel.Wpf.Tests.dll" adapterTypeName="executor://mstestadapter/v4" className="TrackModel.Wpf.Tests.TestUiWorkflowTests" name="TrainPresenceSelector_RendersYesNoAndUpdatesPhysicalPresence" />
+    </UnitTest>
+    <UnitTest name="InvalidArrivalsLeaveCountsUnchanged" storage="c:\users\lshop\source\repos\traincontrolsystem\tests\trackmodel.wpf.tests\bin\debug\net10.0-windows\trackmodel.wpf.tests.dll" id="1a5591f7-95e8-8445-afdd-ebb184ccb198">
+      <Execution id="47458d15-7d57-4f56-a784-1c038afe86da" />
+      <TestMethod codeBase="C:\Users\lshop\source\repos\TrainControlSystem\tests\TrackModel.Wpf.Tests\bin\Debug\net10.0-windows\TrackModel.Wpf.Tests.dll" adapterTypeName="executor://mstestadapter/v4" className="TrackModel.Wpf.Tests.StationArrivalUiTests" name="InvalidArrivalsLeaveCountsUnchanged" />
+    </UnitTest>
+    <UnitTest name="CapturedSetup_UsesPrivateEndpointAndCtcContainsOnlyTickets" storage="c:\users\lshop\source\repos\traincontrolsystem\tests\trackmodel.wpf.tests\bin\debug\net10.0-windows\trackmodel.wpf.tests.dll" id="1252e59b-f5fd-86ce-bec0-16e5a4ec8048">
+      <Execution id="c8c09536-4c10-4e6c-94bb-c0054e81412c" />
+      <TestMethod codeBase="C:\Users\lshop\source\repos\TrainControlSystem\tests\TrackModel.Wpf.Tests\bin\Debug\net10.0-windows\TrackModel.Wpf.Tests.dll" adapterTypeName="executor://mstestadapter/v4" className="TrackModel.Wpf.Tests.TestUiWorkflowTests" name="CapturedSetup_UsesPrivateEndpointAndCtcContainsOnlyTickets" />
+    </UnitTest>
+    <UnitTest name="Switch_ReportsLayoutBranchIds" storage="c:\users\lshop\source\repos\traincontrolsystem\tests\trackmodel.wpf.tests\bin\debug\net10.0-windows\trackmodel.wpf.tests.dll" id="1d7f86bd-6b3a-899e-8524-74007db0df16">
+      <Execution id="f0c2118e-0e14-45dd-bea0-e1663000e017" />
+      <TestMethod codeBase="C:\Users\lshop\source\repos\TrainControlSystem\tests\TrackModel.Wpf.Tests\bin\Debug\net10.0-windows\TrackModel.Wpf.Tests.dll" adapterTypeName="executor://mstestadapter/v4" className="TrackModel.Wpf.Tests.TestUiWorkflowTests" name="Switch_ReportsLayoutBranchIds" />
+    </UnitTest>
+    <UnitTest name="RapidBlockChange_PreservesEachBlocksPendingCommand" storage="c:\users\lshop\source\repos\traincontrolsystem\tests\trackmodel.wpf.tests\bin\debug\net10.0-windows\trackmodel.wpf.tests.dll" id="1c0cdadf-aa18-8b11-bcb3-6d838c634be0">
+      <Execution id="c68f6dd2-1ee8-4a09-b71a-7f37b1429e14" />
+      <TestMethod codeBase="C:\Users\lshop\source\repos\TrainControlSystem\tests\TrackModel.Wpf.Tests\bin\Debug\net10.0-windows\TrackModel.Wpf.Tests.dll" adapterTypeName="executor://mstestadapter/v4" className="TrackModel.Wpf.Tests.TestUiWorkflowTests" name="RapidBlockChange_PreservesEachBlocksPendingCommand" />
+    </UnitTest>
+    <UnitTest name="BlueLine_LayoutCaptureAndPowerFailurePreservePhysicalTrain" storage="c:\users\lshop\source\repos\traincontrolsystem\tests\trackmodel.wpf.tests\bin\debug\net10.0-windows\trackmodel.wpf.tests.dll" id="1bd28b4c-a5b7-8803-b389-41031d503725">
+      <Execution id="ca1aa5a8-8d38-4f0a-af3a-7485096d2626" />
+      <TestMethod codeBase="C:\Users\lshop\source\repos\TrainControlSystem\tests\TrackModel.Wpf.Tests\bin\Debug\net10.0-windows\TrackModel.Wpf.Tests.dll" adapterTypeName="executor://mstestadapter/v4" className="TrackModel.Wpf.Tests.TestUiWorkflowTests" name="BlueLine_LayoutCaptureAndPowerFailurePreservePhysicalTrain" />
+    </UnitTest>
+    <UnitTest name="NewDemandArrivesImmediately_AndLeavingOrRemovingTheTrainClearsIt" storage="c:\users\lshop\source\repos\traincontrolsystem\tests\trackmodel.wpf.tests\bin\debug\net10.0-windows\trackmodel.wpf.tests.dll" id="1ee6793c-35f7-8ae7-ae6c-a573a0685454">
+      <Execution id="c885de7e-3537-4778-94e6-c26fd75fb294" />
+      <TestMethod codeBase="C:\Users\lshop\source\repos\TrainControlSystem\tests\TrackModel.Wpf.Tests\bin\Debug\net10.0-windows\TrackModel.Wpf.Tests.dll" adapterTypeName="executor://mstestadapter/v4" className="TrackModel.Wpf.Tests.TrainPassengerPublicationTests" name="NewDemandArrivesImmediately_AndLeavingOrRemovingTheTrainClearsIt" />
+    </UnitTest>
+    <UnitTest name="TrainSpanningTwoBlocks_GetsItsHeadBlocksLight_NotAnAliasConflict" storage="c:\users\lshop\source\repos\traincontrolsystem\tests\trackmodel.wpf.tests\bin\debug\net10.0-windows\trackmodel.wpf.tests.dll" id="1cec1cd6-035d-8be5-a269-5ad7ea6df844">
+      <Execution id="529a40ea-b2bf-4b2e-8165-5d7705a9ca4e" />
+      <TestMethod codeBase="C:\Users\lshop\source\repos\TrainControlSystem\tests\TrackModel.Wpf.Tests\bin\Debug\net10.0-windows\TrackModel.Wpf.Tests.dll" adapterTypeName="executor://mstestadapter/v4" className="TrackModel.Wpf.Tests.TrainControllerSignalTests" name="TrainSpanningTwoBlocks_GetsItsHeadBlocksLight_NotAnAliasConflict" />
+    </UnitTest>
+    <UnitTest name="OutputSelection_SurvivesRefreshAndDoesNotMoveTrain" storage="c:\users\lshop\source\repos\traincontrolsystem\tests\trackmodel.wpf.tests\bin\debug\net10.0-windows\trackmodel.wpf.tests.dll" id="1b9718bc-eb79-8a83-afb8-e79ae17d8aa8">
+      <Execution id="41f04c92-87d6-4628-9a02-302dc5493aff" />
+      <TestMethod codeBase="C:\Users\lshop\source\repos\TrainControlSystem\tests\TrackModel.Wpf.Tests\bin\Debug\net10.0-windows\TrackModel.Wpf.Tests.dll" adapterTypeName="executor://mstestadapter/v4" className="TrackModel.Wpf.Tests.TestUiWorkflowTests" name="OutputSelection_SurvivesRefreshAndDoesNotMoveTrain" />
+    </UnitTest>
+    <UnitTest name="ActualSpeed_DoesNotChangeCommandOrAuthority" storage="c:\users\lshop\source\repos\traincontrolsystem\tests\trackmodel.wpf.tests\bin\debug\net10.0-windows\trackmodel.wpf.tests.dll" id="1d84ab16-b086-8459-bfd9-b96571369738">
+      <Execution id="e7d366d4-a230-4d82-93b1-2f67360b5516" />
+      <TestMethod codeBase="C:\Users\lshop\source\repos\TrainControlSystem\tests\TrackModel.Wpf.Tests\bin\Debug\net10.0-windows\TrackModel.Wpf.Tests.dll" adapterTypeName="executor://mstestadapter/v4" className="TrackModel.Wpf.Tests.TestUiWorkflowTests" name="ActualSpeed_DoesNotChangeCommandOrAuthority" />
+    </UnitTest>
+    <UnitTest name="DashboardTrainInformation_UpdatesForSelectedCommandBlock" storage="c:\users\lshop\source\repos\traincontrolsystem\tests\trackmodel.wpf.tests\bin\debug\net10.0-windows\trackmodel.wpf.tests.dll" id="1570f912-3bac-8dff-bd7a-dee0b2411ba5">
+      <Execution id="bcc0961a-4874-4a61-828f-17ba42b59201" />
+      <TestMethod codeBase="C:\Users\lshop\source\repos\TrainControlSystem\tests\TrackModel.Wpf.Tests\bin\Debug\net10.0-windows\TrackModel.Wpf.Tests.dll" adapterTypeName="executor://mstestadapter/v4" className="TrackModel.Wpf.Tests.TestUiWorkflowTests" name="DashboardTrainInformation_UpdatesForSelectedCommandBlock" />
+    </UnitTest>
+    <UnitTest name="LayoutReplacement_ClearsTheOldTrainsLight" storage="c:\users\lshop\source\repos\traincontrolsystem\tests\trackmodel.wpf.tests\bin\debug\net10.0-windows\trackmodel.wpf.tests.dll" id="16739f38-bcf3-83aa-bfbb-01f727051e5a">
+      <Execution id="3e0e8cfe-8176-4e92-9ab1-e77b1b474aa9" />
+      <TestMethod codeBase="C:\Users\lshop\source\repos\TrainControlSystem\tests\TrackModel.Wpf.Tests\bin\Debug\net10.0-windows\TrackModel.Wpf.Tests.dll" adapterTypeName="executor://mstestadapter/v4" className="TrackModel.Wpf.Tests.TrainControllerSignalTests" name="LayoutReplacement_ClearsTheOldTrainsLight" />
+    </UnitTest>
+    <UnitTest name="Failures_ReportOccupiedAndStopCodesWhilePreservingThePhysicalTrain" storage="c:\users\lshop\source\repos\traincontrolsystem\tests\trackmodel.wpf.tests\bin\debug\net10.0-windows\trackmodel.wpf.tests.dll" id="19c4b845-41a9-894a-8c18-c88cbba8aacc">
+      <Execution id="2826c9f9-425e-465b-bf2f-f22420c81f3b" />
+      <TestMethod codeBase="C:\Users\lshop\source\repos\TrainControlSystem\tests\TrackModel.Wpf.Tests\bin\Debug\net10.0-windows\TrackModel.Wpf.Tests.dll" adapterTypeName="executor://mstestadapter/v4" className="TrackModel.Wpf.Tests.TestUiWorkflowTests" name="Failures_ReportOccupiedAndStopCodesWhilePreservingThePhysicalTrain" />
+    </UnitTest>
+  </TestDefinitions>
+  <TestEntries>
+    <TestEntry testId="1d3dd049-0148-813d-9c16-eacbfac13444" executionId="bcf91382-7fe3-4bf6-aaf6-6c5ed06c6cd7" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" />
+    <TestEntry testId="1a5591f7-95e8-8445-afdd-ebb184ccb198" executionId="47458d15-7d57-4f56-a784-1c038afe86da" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" />
+    <TestEntry testId="18c2e900-887e-84a1-87c1-7bd74b0ede00" executionId="e550d47b-d820-4f72-8e0a-766edf814205" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" />
+    <TestEntry testId="194fdbf6-b26c-8e25-8b0b-24fdfa21a8d0" executionId="56a9a2f5-6636-4752-a2a0-90a3ff6fb160" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" />
+    <TestEntry testId="1e38112d-9980-89b2-b846-21a6875f58d5" executionId="c478232e-6ec0-4bb3-bf74-29f50b677a2a" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" />
+    <TestEntry testId="10fa78f4-6c52-8593-901b-5e26bba86487" executionId="392738ed-4354-405e-aca2-67ed613698c5" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" />
+    <TestEntry testId="1cec1cd6-035d-8be5-a269-5ad7ea6df844" executionId="529a40ea-b2bf-4b2e-8165-5d7705a9ca4e" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" />
+    <TestEntry testId="181a554b-f4a7-8c58-88fd-ef2e0a72d566" executionId="c9bc8798-b249-42f0-8277-50efc541e556" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" />
+    <TestEntry testId="1f90bfac-5185-8f2e-94b3-a324bd4dbc45" executionId="435a0b9e-8563-45e9-9b92-8eb4b3c03362" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" />
+    <TestEntry testId="13a37a20-24f9-8997-9699-1a65f7cdce0d" executionId="f9432020-28f4-4808-ab9a-2f18dfc12ca3" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" />
+    <TestEntry testId="1a144ac7-9b11-83ce-b8ea-29cfb0556222" executionId="a44c99ef-07d7-47ff-9395-ddd114d6b4a8" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" />
+    <TestEntry testId="1a59e25f-7e2f-8c43-b2e8-42e1371db89f" executionId="58512db2-a7f5-41f5-8edc-e5848242b471" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" />
+    <TestEntry testId="15741fae-acba-8590-ae2f-995e1cffc6cd" executionId="08a0c64c-4916-472f-a0ad-349680bbed05" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" />
+    <TestEntry testId="1570f912-3bac-8dff-bd7a-dee0b2411ba5" executionId="bcc0961a-4874-4a61-828f-17ba42b59201" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" />
+    <TestEntry testId="19c4b845-41a9-894a-8c18-c88cbba8aacc" executionId="2826c9f9-425e-465b-bf2f-f22420c81f3b" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" />
+    <TestEntry testId="16739f38-bcf3-83aa-bfbb-01f727051e5a" executionId="3e0e8cfe-8176-4e92-9ab1-e77b1b474aa9" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" />
+    <TestEntry testId="1c0cdadf-aa18-8b11-bcb3-6d838c634be0" executionId="c68f6dd2-1ee8-4a09-b71a-7f37b1429e14" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" />
+    <TestEntry testId="13a5485e-38d0-83a1-bc85-d37ea27b5ebb" executionId="fe7426d9-6449-4855-8d86-446780f7c9f5" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" />
+    <TestEntry testId="1fc339ac-799f-8829-8f72-2b0515a1a6d8" executionId="74f3fe39-6471-470f-ae85-d5e2b62922f0" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" />
+    <TestEntry testId="1bfea0e2-78b5-8c3f-92dd-ce8cdb456d65" executionId="3367620e-5b30-4f63-a118-b30550fb1e03" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" />
+    <TestEntry testId="1d84ab16-b086-8459-bfd9-b96571369738" executionId="e7d366d4-a230-4d82-93b1-2f67360b5516" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" />
+    <TestEntry testId="16e00824-7766-866c-8535-c121fc7b20cc" executionId="27f5d2c7-65cb-4982-9dc5-28becaf46e28" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" />
+    <TestEntry testId="1ce00ba7-1129-881c-b065-3bfd5d9e6051" executionId="979cba45-54b4-4940-8d76-d43e8f3744c0" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" />
+    <TestEntry testId="15ab49f6-812e-8d1e-9a00-0a6cd1de44e8" executionId="9baa96e7-d862-4e40-abe8-50d488c791b5" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" />
+    <TestEntry testId="1252e59b-f5fd-86ce-bec0-16e5a4ec8048" executionId="c8c09536-4c10-4e6c-94bb-c0054e81412c" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" />
+    <TestEntry testId="11bb22c1-1623-8990-9937-f10507884b83" executionId="d0360c6c-bf5f-4cae-a1d3-9a1d2b7543bb" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" />
+    <TestEntry testId="1b9718bc-eb79-8a83-afb8-e79ae17d8aa8" executionId="41f04c92-87d6-4628-9a02-302dc5493aff" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" />
+    <TestEntry testId="1bd28b4c-a5b7-8803-b389-41031d503725" executionId="ca1aa5a8-8d38-4f0a-af3a-7485096d2626" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" />
+    <TestEntry testId="1354fe30-a488-89df-b73e-ee3caba22754" executionId="095ec589-9157-455a-bd49-8c1c48731a35" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" />
+    <TestEntry testId="163128f8-8a2a-8c9e-9089-8b9e2e1257ee" executionId="39cb56d0-af75-4801-8aae-26f3fc3322a5" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" />
+    <TestEntry testId="1facbe83-a4a9-8e76-a55e-148a2db2f107" executionId="672ab5a6-5c2e-4b0a-9866-f667c0b33bd3" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" />
+    <TestEntry testId="1b7fb1df-8d30-8848-a272-5bd8a5033b3d" executionId="46646ec1-3334-41c3-87d0-68cb83c02d05" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" />
+    <TestEntry testId="1d7f86bd-6b3a-899e-8524-74007db0df16" executionId="f0c2118e-0e14-45dd-bea0-e1663000e017" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" />
+    <TestEntry testId="1ee6793c-35f7-8ae7-ae6c-a573a0685454" executionId="c885de7e-3537-4778-94e6-c26fd75fb294" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" />
+    <TestEntry testId="175b82c8-fc65-8b52-af98-e9aaffc3725e" executionId="be8b1db5-50c0-4ce3-98ee-954f2a0f17e2" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" />
+    <TestEntry testId="198a377c-1a6f-8abc-8ff0-481b87d94ae1" executionId="4d60b708-6ff1-40d2-b5ed-75d3669dd91e" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" />
+    <TestEntry testId="1f9d7a12-5457-8c7d-bff7-6d82c63eb09e" executionId="7b693a39-74f5-4f4e-9427-9aebd5fe29d4" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" />
+    <TestEntry testId="14a6e587-6f2e-8617-9f15-5d30552e965f" executionId="7ecd655e-16ba-4905-a43a-e4ffa7ab645c" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" />
+  </TestEntries>
+  <TestLists>
+    <TestList name="Results Not in a List" id="8c84fa94-04c1-424b-9868-57a2d4851a1d" />
+    <TestList name="All Loaded Results" id="19431567-8539-422a-85d7-44ee4e166bda" />
+  </TestLists>
+  <ResultSummary outcome="Completed">
+    <Counters total="38" executed="38" passed="38" failed="0" error="0" timeout="0" aborted="0" inconclusive="0" passedButRunAborted="0" notRunnable="0" notExecuted="0" disconnected="0" warning="0" completed="0" inProgress="0" pending="0" />
+  </ResultSummary>
+</TestRun>

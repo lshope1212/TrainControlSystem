@@ -40,7 +40,12 @@ internal static class ControllerTestInputs
             Beacon = beacon ?? BeaconData.None,
         };
 
-    public static BeaconData Beacon(double distance, string station = "PIONEER", PlatformSide side = PlatformSide.Left, bool valid = true, bool isNew = true) =>
+    /// <summary>
+    /// A beacon for a station the train is instructed to stop at (<paramref name="serviceStop"/>, the default for the
+    /// station-stop tests: since explicit stop intent, a beacon without it is a pass-through station). A null
+    /// <paramref name="dwellSeconds"/> leaves the dwell to the policy default, as before.
+    /// </summary>
+    public static BeaconData Beacon(double distance, string station = "PIONEER", PlatformSide side = PlatformSide.Left, bool valid = true, bool isNew = true, bool serviceStop = true, double? dwellSeconds = null) =>
         new BeaconData
         {
             IsValid = valid,
@@ -48,6 +53,8 @@ internal static class ControllerTestInputs
             NextStationName = station,
             DistanceToStationMeters = distance,
             PlatformSide = side,
+            IsServiceStop = serviceStop,
+            DwellSeconds = dwellSeconds,
         };
 
     public static DriverInput Manual(double? requested = 0.0) =>

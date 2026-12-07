@@ -376,7 +376,15 @@ public class CtcDwellTimeTests
         Assert.AreEqual(authorityBefore, train.SuggestedAuthorityMeters);
         Assert.AreEqual(speedBefore, train.SuggestedSpeedMetersPerSecond);
         Assert.HasCount(1, sender.SentMessages, "A dwell change alone does not change the movement under way.");
-        Assert.AreEqual(CtcStateChangeKind.TrainMovementPlanUpdated, events.Single().Kind);
+        Assert.AreEqual(CtcStateChangeKind.TrainMovementPlanUpdated, events.Single(e => e.Kind != CtcStateChangeKind.TrainDispatchRequestUpdated).Kind);
+
+        // The only other effect: the track is told the new dwell of the explicit stop (same route), because the
+        // train dwells for the instructed time. It is not a movement request.
+        var update = sender.DispatchMessages.OfType<TrainRouteUpdateMessage>().Single();
+        CollectionAssert.AreEqual(routeBefore, update.RouteBlockIds);
+        var stop = update.ServiceStops.Single(s => s.BlockId == StationBlockId);
+        Assert.AreEqual(60.0, stop.DwellSeconds);
+        Assert.IsFalse(update.RetireAtRouteEnd);
     }
 
     [TestMethod]

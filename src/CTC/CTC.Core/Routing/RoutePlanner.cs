@@ -83,6 +83,82 @@ public static class RoutePlanner
         return null;
     }
 
+    /// <summary>
+    /// The legal route from <paramref name="startBlockId"/> to <paramref name="destinationBlockId"/> with the least total
+    /// track distance (the lengths of the blocks entered after the start, the destination included), with exactly the
+    /// legality rules of <see cref="FindRoute"/>: direction of travel, switches only between stem and leg, no reversing.
+    /// </summary>
+    /// <param name="lengthOf">Length of a block, in meters.</param>
+    /// <param name="avoid">Blocks the route must not enter (e.g. closed for maintenance); null for none. The start is always allowed.</param>
+    /// <returns>The route in travel order with its distance, or null when no legal route exists.</returns>
+    public static (IReadOnlyList<string> Route, double DistanceMeters)? FindShortestRoute(
+        LineTopology topology,
+        string startBlockId,
+        string destinationBlockId,
+        string? enteredFromBlockId,
+        Func<string, double> lengthOf,
+        IReadOnlySet<string>? avoid = null)
+    {
+        ArgumentNullException.ThrowIfNull(topology);
+        ArgumentNullException.ThrowIfNull(startBlockId);
+        ArgumentNullException.ThrowIfNull(destinationBlockId);
+        ArgumentNullException.ThrowIfNull(lengthOf);
+
+        if (!topology.Contains(startBlockId) || !topology.Contains(destinationBlockId))
+        {
+            return null;
+        }
+
+        if (startBlockId == destinationBlockId)
+        {
+            return ([startBlockId], 0.0);
+        }
+
+        string? entry = enteredFromBlockId is not null && topology.Neighbours(startBlockId).Contains(enteredFromBlockId) ? enteredFromBlockId : null;
+        var start = new RoutingState(entry, startBlockId);
+        var parents = new Dictionary<RoutingState, RoutingState?> { [start] = null };
+        var distances = new Dictionary<RoutingState, double> { [start] = 0.0 };
+        var settled = new HashSet<RoutingState>();
+        var frontier = new PriorityQueue<RoutingState, double>();
+        frontier.Enqueue(start, 0.0);
+
+        // Dijkstra over routing states: block lengths are non-negative, so the first time the destination is
+        // settled its distance is minimal. Each state is settled once, so loops terminate.
+        while (frontier.TryDequeue(out var state, out double distance))
+        {
+            if (!settled.Add(state))
+            {
+                continue;
+            }
+
+            if (state.CurrentBlockId == destinationBlockId)
+            {
+                return (Reconstruct(parents, state), distance);
+            }
+
+            foreach (string next in topology.Neighbours(state.CurrentBlockId))
+            {
+                if (!topology.CanStep(state.PreviousBlockId, state.CurrentBlockId, next) || (avoid is not null && avoid.Contains(next)))
+                {
+                    continue;
+                }
+
+                var reached = new RoutingState(state.CurrentBlockId, next);
+                double candidate = distance + Math.Max(0.0, lengthOf(next));
+                if (settled.Contains(reached) || (distances.TryGetValue(reached, out double known) && known <= candidate))
+                {
+                    continue;
+                }
+
+                distances[reached] = candidate;
+                parents[reached] = state;
+                frontier.Enqueue(reached, candidate);
+            }
+        }
+
+        return null;
+    }
+
     private static List<string> Reconstruct(Dictionary<RoutingState, RoutingState?> parents, RoutingState end)
     {
         var route = new List<string>();

@@ -10,7 +10,9 @@ namespace TrainController.Core.Control;
 /// A received authority value is TRUSTED only while the track signal is valid
 /// (<see cref="TrainModelInput.TrackSignalValid"/>). With a valid signal the estimate is
 /// initialized from the first received value and recalibrated whenever a NEW authority update
-/// arrives (<see cref="TrainModelInput.AuthorityUpdateReceived"/>).
+/// arrives (<see cref="TrainModelInput.AuthorityUpdateReceived"/>). A received value is measured from
+/// the entry of the train's current block, which the train passed no later than the previous state,
+/// so the travel of the tick on which an update arrives is counted against it like any other tick's.
 /// </para>
 /// <para>
 /// With an invalid signal, received authority values are ignored (never recalibrated from);
@@ -39,10 +41,17 @@ public sealed class AuthorityTracker
         ArgumentNullException.ThrowIfNull(model);
         updateIgnored = false;
 
+        var travelled = Math.Max(0.0, model.ActualSpeedMetersPerSecond) * deltaTimeSeconds;
         if (model.TrackSignalValid && (!HasValue || model.AuthorityUpdateReceived))
         {
+            // The value is measured from the entry of the block the train is in, and it reaches the controller
+            // only after the Train Model reported the train in that block: the train passed the entry no later than
+            // the previous state. This tick's travel is therefore counted against it, as on every other tick.
+            // Without that, a moving train recalibrated a few metres too far at each block entry and stopped that
+            // far past the end of its authority (e.g. with its front inside a failed block it had to stop before).
+            // (The first value initializes the estimate as received: it normally arrives at standstill at dispatch.)
+            RemainingMeters = Math.Max(0.0, model.RemainingAuthorityMeters - (HasValue ? travelled : 0.0));
             HasValue = true;
-            RemainingMeters = Math.Max(0.0, model.RemainingAuthorityMeters);
             return true;
         }
 
@@ -54,7 +63,6 @@ public sealed class AuthorityTracker
             return false;
         }
 
-        var travelled = Math.Max(0.0, model.ActualSpeedMetersPerSecond) * deltaTimeSeconds;
         RemainingMeters = Math.Max(0.0, RemainingMeters - travelled);
         return false;
     }

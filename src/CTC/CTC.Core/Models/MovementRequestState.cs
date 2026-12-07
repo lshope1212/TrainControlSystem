@@ -80,4 +80,9 @@ public sealed class MovementRequestState
 
     /// <summary>True only when the wayside reports it actually grants movement.</summary>
     public bool IsMovementAuthorized => Authorization is MovementAuthorizationState.Approved or MovementAuthorizationState.Restricted;
+
+    /// <summary>Delivered, not rejected or retired, and the Track Controller has not reported any decision on it yet.</summary>
+    public bool IsAwaitingFirstDecision => Delivery == MovementRequestDelivery.Delivered && !IsRetired
+        && Acknowledgement is not RequestAcknowledgementOutcome.Rejected
+        && Authorization == MovementAuthorizationState.None && AuthorizationReason.Length == 0;
 }

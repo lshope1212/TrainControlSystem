@@ -29,6 +29,7 @@ public class MainWindowViewModel : ViewModelBase
         DemoCommand = new RelayCommand(_ => LoadDemo());
         RecordArrivalsCommand = new RelayCommand(_ => RecordArrivals());
         _track.StateChanged += (_, _) => Refresh();
+        _track.SystemTimeChanged += (_, _) => OnPropertyChanged(nameof(SystemTime));
         Refresh();
     }
     public ObservableCollection<LineOption> Lines { get; } = [];

@@ -1,0 +1,1 @@
+Passed!  - Failed:     0, Passed:    38, Skipped:     0, Total:    38, Duration: 7 s - TrackModel.Wpf.Tests.dll (net10.0)

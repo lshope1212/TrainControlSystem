@@ -53,6 +53,12 @@ public partial class TrackService
 
     public const double MaxTrainLengthMeters = 1000.0;
 
+    /// <summary>
+    /// How far beyond its train length a retiring train is authorized past the yard boundary (the unmodelled yard
+    /// lead), so it is still moving when its rear clears the main line instead of stopping astride the boundary.
+    /// </summary>
+    public const double YardLeadClearanceMeters = 25.0;
+
     private const double Epsilon = 1e-9;
 
     private readonly Dictionary<string, TrainTrack> _trains = new(StringComparer.Ordinal);
@@ -90,6 +96,8 @@ public partial class TrackService
             return Refuse($"The route must start with the start block {request.StartBlockId}.");
         if (TrackTopology.ValidateRoute(FindBlock, request.LineId, route) is { } invalid)
             return Refuse(invalid);
+        if (ReadServiceStops(request.ServiceStops, route, firstIndex: 1, out var placementStops) is { } badStop)
+            return Refuse(badStop);
         var start = FindBlock(request.StartBlockId)!;
 
         if (_trains.TryGetValue(trainId, out var existing))
@@ -133,8 +141,9 @@ public partial class TrackService
             PlannedRoute = [.. route],
             Path = [start.Id],
             PathStart = [0],
+            ServiceStops = placementStops,
         };
-        return new(TrainPlacementOutcome.Registered, $"Placement of train {trainId} at {start.Id} registered ({route.Count}-block route); asking the Train Model to activate it.");
+        return new(TrainPlacementOutcome.Registered, $"Placement of train {trainId} at {start.Id} registered ({route.Count}-block route, {DescribeStops(placementStops.Count)}); asking the Train Model to activate it.");
     }
 
     /// <summary>Drops a placement that has not reached the track (e.g. the activation could not be delivered). True when one was dropped.</summary>
@@ -256,6 +265,25 @@ public partial class TrackService
             return Fault(train, fault);
         }
 
+        // A yard return: past the end of its yard exit block the front is on the (unmodelled) yard lead. Its
+        // retirement is committed the moment the front crosses that boundary, and carried out once the rear has
+        // cleared the main line too, so no block the train still physically occupies is ever cleared early.
+        if (IsLeavingIntoYard(train, train.Path) && train.HeadIndex == train.Path.Count - 1)
+        {
+            double boundary = train.PathStart[^1] + FindBlock(train.Path[^1])!.LengthMeters;
+            if (front >= boundary - Epsilon && !train.EnteringYard)
+            {
+                train.EnteringYard = true;
+                Raise(TrainTrackingEventKind.EnteringYard, train, $"train {trainId} passed the yard boundary at the end of {train.Path[^1]}; its retirement is committed", train.Path[^1]);
+            }
+
+            if (front - length >= boundary - Epsilon)
+            {
+                RetireIntoYard(train);
+                return new(TrainPositionOutcome.Retired, $"Train {trainId} left the main line at {train.Path[^1]} and was retired into the yard.", trainId, train.DispatchRequestId);
+            }
+        }
+
         // Every tick reports a position; listeners are told only when occupancy actually changed, so a
         // 10 Hz report stream does not republish the whole track each tick.
         if (steps.Count > 0)
@@ -284,11 +312,15 @@ public partial class TrackService
             return Refuse(train.Status == TrainTrackingStatus.Faulted
                 ? $"Train {trainId} is faulted ({train.Fault}); its route cannot be changed."
                 : $"Train {trainId} is not on the track yet; send a new dispatch instead.");
+        if (train.EnteringYard)
+            return Refuse($"Train {trainId} is entering the yard at {train.PlannedRoute[^1]}; its retirement is committed and its route can no longer change.");
         if (update.LineId != train.LineId)
             return Refuse($"Train {trainId} runs on the {train.LineId} Line, not the {update.LineId} Line.");
         var route = update.RouteBlockIds ?? [];
         if (route.Count == 0)
             return Refuse("The route has no blocks.");
+        if (update.RetireAtRouteEnd && (FindBlock(route[^1]) is not { IsYardExit: true } exitBlock || exitBlock.LineId != train.LineId))
+            return Refuse($"The yard return of train {trainId} ends at {route[^1]}, which is not a yard exit; the train cannot leave the main line there.");
 
         int head = train.HeadIndex;
         int from = -1;
@@ -306,8 +338,22 @@ public partial class TrackService
         if (TrackTopology.ValidateRoute(FindBlock, train.LineId, check, head > 0 ? train.Path[head - 1] : null) is { } invalid)
             return Refuse(invalid);
 
+        // Stop instructions are indexed into the update's own route, which starts at path index 'from'. Stops the
+        // front has already passed are dropped; the instructions ahead are replaced as a whole, so a stop that the
+        // new plan no longer lists is cancelled.
+        if (ReadServiceStops(update.ServiceStops, route, firstIndex: 0, out var routeStops) is { } badStop)
+            return Refuse(badStop);
+        var stops = train.ServiceStops.Where(stop => stop.Key < head).ToDictionary();
+        foreach (var (index, dwell) in routeStops)
+        {
+            if (from + index >= head) stops[from + index] = dwell;
+        }
+
         train.PlannedRoute = [.. train.Path.Take(head + 1), .. ahead];
-        return new(TrainPlacementOutcome.Registered, $"Route of train {trainId} updated: {ahead.Count} block(s) ahead of {train.HeadBlockId}.");
+        train.ServiceStops = stops;
+        train.RetireAtRouteEnd = update.RetireAtRouteEnd;
+        string purpose = update.RetireAtRouteEnd ? $"; a yard return: the train leaves the main line at {route[^1]} and is retired there" : string.Empty;
+        return new(TrainPlacementOutcome.Registered, $"Route of train {trainId} updated: {ahead.Count} block(s) ahead of {train.HeadBlockId}, {DescribeStops(stops.Count(stop => stop.Key >= head))}{purpose}.");
     }
 
     /// <summary>
@@ -333,6 +379,78 @@ public partial class TrackService
         Raise(TrainTrackingEventKind.Retired, id, legacy[0].LineId, string.Empty, string.Empty, reason);
         Changed();
         return true;
+    }
+
+    /// <summary>
+    /// The train runs a registered yard return and its front is on (or has completed) the full route ending at a
+    /// yard exit of its line: past that block's end it may continue onto the unmodelled yard lead.
+    /// </summary>
+    private bool IsLeavingIntoYard(TrainTrack train, List<string> path) =>
+        train.RetireAtRouteEnd
+        && path.Count == train.PlannedRoute.Count
+        && path.SequenceEqual(train.PlannedRoute)
+        && FindBlock(path[^1]) is { IsYardExit: true } exit
+        && exit.LineId == train.LineId;
+
+    /// <summary>
+    /// Authority a train receives in <paramref name="block"/> beyond the wayside code: on a yard return, in its yard
+    /// exit block, when the Track Controller's code covers that whole block, the yard lead beyond it (the train's
+    /// length plus <see cref="YardLeadClearanceMeters"/>), so the train can physically clear the main line. The yard
+    /// lead is not main-line track: no block, signal or other train is there. Zero otherwise.
+    /// </summary>
+    private double YardLeadAuthority(TrackBlock block)
+    {
+        if (!block.IsOccupied || !block.IsTrainHead || !_trains.TryGetValue(block.TrainId, out var train)
+            || train.Status != TrainTrackingStatus.Active || !train.RetireAtRouteEnd
+            || train.HeadIndex != train.PlannedRoute.Count - 1 || !IsLeavingIntoYard(train, train.Path)
+            || block.TrainAuthorityMeters < block.LengthMeters - RouteEndToleranceMeters)
+            return 0;
+        return train.Length + YardLeadClearanceMeters;
+    }
+
+    /// <summary>The service stop (dwell, s) <paramref name="trainId"/> is instructed to make at planned-route index <paramref name="routeIndex"/>; null when it passes through.</summary>
+    private double? ServiceStopAt(string trainId, int routeIndex) =>
+        _trains.TryGetValue(trainId, out var train) && !train.RetireAtRouteEnd && train.ServiceStops.TryGetValue(routeIndex, out var dwell) ? dwell : null;
+
+    /// <summary>The planned-route index of <paramref name="trainId"/>'s head block, and its planned route; null when it is not tracked along its route.</summary>
+    private (int Head, IReadOnlyList<string> Route)? RoutePosition(string trainId) =>
+        _trains.TryGetValue(trainId, out var train) && train.Status == TrainTrackingStatus.Active
+        && train.Path.Count <= train.PlannedRoute.Count && train.Path.SequenceEqual(train.PlannedRoute.Take(train.Path.Count))
+            ? (train.HeadIndex, train.PlannedRoute) : null;
+
+    /// <summary>Validates stop instructions against <paramref name="route"/>; an error, or null with them keyed by route index.</summary>
+    private static string? ReadServiceStops(List<ServiceStopInstruction>? instructions, List<string> route, int firstIndex, out Dictionary<int, double> stops)
+    {
+        stops = [];
+        foreach (var stop in instructions ?? [])
+        {
+            if (stop is null || stop.RouteIndex < firstIndex || stop.RouteIndex >= route.Count || route[stop.RouteIndex] != stop.BlockId)
+                return $"Service stop {stop?.BlockId} at route position {stop?.RouteIndex} does not match the route.";
+            if (!double.IsFinite(stop.DwellSeconds) || stop.DwellSeconds < 0)
+                return $"Service stop {stop.BlockId} has an invalid dwell time.";
+            if (!stops.TryAdd(stop.RouteIndex, stop.DwellSeconds))
+                return $"Route position {stop.RouteIndex} is listed as a service stop more than once.";
+        }
+
+        return null;
+    }
+
+    private static string DescribeStops(int count) => count switch
+    {
+        0 => "no service stops",
+        1 => "1 service stop",
+        _ => $"{count} service stops",
+    };
+
+    /// <summary>A yard return completed: the train's rear cleared the main line at its yard exit.</summary>
+    private void RetireIntoYard(TrainTrack train)
+    {
+        string exit = train.Path[^1];
+        _trains.Remove(train.TrainId);
+        var cleared = ClearFootprint(train);
+        if (cleared.Count > 0) OccupancyTransition?.Invoke(this, new(train.TrainId, train.LineId, [], cleared, string.Empty));
+        Raise(TrainTrackingEventKind.Retired, train, $"train {train.TrainId} left the main line at {exit} and entered the {train.LineId} Line yard", exit);
+        Changed();
     }
 
     /// <summary>Why <paramref name="start"/> cannot receive a new train now; null when it can.</summary>
@@ -375,8 +493,8 @@ public partial class TrackService
             string? planned = onRoute && path.Count < train.PlannedRoute.Count ? train.PlannedRoute[path.Count] : null;
             if (planned is null)
             {
-                if (front - end <= RouteEndToleranceMeters)
-                    return new(path, starts, null, null); // stopped just past its route's end: still in the last route block
+                if (front - end <= RouteEndToleranceMeters || (onRoute && IsLeavingIntoYard(train, path)))
+                    return new(path, starts, null, null); // stopped just past its route's end (still in the last route block), or on the yard lead
                 return new(path, starts, null, $"its front ({front:0.0} m) is beyond the end of its route ({lastBlock.Id} ends at {end:0.0} m)");
             }
 
@@ -574,11 +692,11 @@ public partial class TrackService
         return new(TrainPositionOutcome.Faulted, $"Train {train.TrainId} faulted: {reason}. Its occupancy is held.", train.TrainId, train.DispatchRequestId);
     }
 
-    private void Raise(TrainTrackingEventKind kind, TrainTrack train, string detail) =>
-        Raise(kind, train.TrainId, train.LineId, train.DispatchRequestId, train.StartBlockId, detail);
+    private void Raise(TrainTrackingEventKind kind, TrainTrack train, string detail, string yardBlockId = "") =>
+        Raise(kind, train.TrainId, train.LineId, train.DispatchRequestId, train.StartBlockId, detail, yardBlockId);
 
-    private void Raise(TrainTrackingEventKind kind, string trainId, string lineId, string requestId, string startBlockId, string detail) =>
-        TrainTrackingChanged?.Invoke(this, new(kind, trainId, lineId, requestId, startBlockId, detail));
+    private void Raise(TrainTrackingEventKind kind, string trainId, string lineId, string requestId, string startBlockId, string detail, string yardBlockId = "") =>
+        TrainTrackingChanged?.Invoke(this, new(kind, trainId, lineId, requestId, startBlockId, detail, yardBlockId));
 
     /// <summary>Forgets every tracked train (layout replaced): their blocks no longer exist as they were.</summary>
     private void ForgetTrackedTrains(string reason)
@@ -597,7 +715,12 @@ public partial class TrackService
         t.TrainId, t.LineId, t.DispatchRequestId, t.StartBlockId, [.. t.PlannedRoute], [.. t.Path], t.Front, t.Length, t.Speed,
         t.HasReport ? t.HeadBlockId : string.Empty,
         t.HasReport ? [.. t.Path.Skip(t.FirstIndex).Take(t.HeadIndex - t.FirstIndex + 1)] : [],
-        t.LastSequence, t.Status, t.Fault);
+        t.LastSequence, t.Status, t.Fault)
+    {
+        ServiceStopRouteIndices = [.. t.ServiceStops.Keys.Order()],
+        RetireAtRouteEnd = t.RetireAtRouteEnd,
+        EnteringYard = t.EnteringYard,
+    };
 
     /// <summary>Per-train tracking state. Mutated only by <see cref="TrackService"/>, on the host's single thread.</summary>
     private sealed class TrainTrack
@@ -624,6 +747,15 @@ public partial class TrackService
         public TrainTrackingStatus Status { get; set; } = TrainTrackingStatus.PendingPlacement;
         public string Fault { get; set; } = string.Empty;
         public HashSet<string> Footprint { get; set; } = new(StringComparer.Ordinal);
+
+        /// <summary>Explicit service stops: planned-route index -> dwell (s). Every other station is passed through.</summary>
+        public Dictionary<int, double> ServiceStops { get; set; } = [];
+
+        /// <summary>The planned route is a yard return: it ends at a yard exit where the train leaves the main line.</summary>
+        public bool RetireAtRouteEnd { get; set; }
+
+        /// <summary>The front passed the yard boundary: retirement is committed (no route update is accepted).</summary>
+        public bool EnteringYard { get; set; }
         public int FirstIndex { get; set; }
         public int HeadIndex { get; set; }
         public string HeadBlockId => Footprint.Count > 0 ? Path[HeadIndex] : string.Empty;

@@ -26,6 +26,7 @@
   </ItemGroup>
 
   <ItemGroup>
+    <ProjectReference Include="..\..\src\TrainController\TrainController.Hardware.Pi\TrainController.Hardware.Pi.csproj" />
     <ProjectReference Include="..\..\src\TrackModel\TrackModel.Wpf\TrackModel.Wpf.csproj" />
     <ProjectReference Include="..\..\src\TrackController\TrackController.Wpf\TrackController.Wpf.csproj" />
     <ProjectReference Include="..\..\src\CTC\CTC.Wpf\CTC.Wpf.csproj" />

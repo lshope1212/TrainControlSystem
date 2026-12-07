@@ -80,6 +80,15 @@ public class TrainModelStatusMessage
     // namespace, which would otherwise take precedence over the shared Enums type.
     public Enums.PlatformSide PlatformSide { get; set; } = Enums.PlatformSide.None;
 
+    /// <summary>
+    /// The beacon's station is an explicit service stop for this train (<see cref="BeaconMessage.IsServiceStop"/>).
+    /// False: pass through it. The controller never infers a stop from a beacon alone.
+    /// </summary>
+    public bool BeaconServiceStop { get; set; }
+
+    /// <summary>Dwell for that service stop, in simulation seconds (meaningful only with <see cref="BeaconServiceStop"/>).</summary>
+    public double BeaconDwellSeconds { get; set; }
+
     public bool PassengerEmergencyBrakeRequested { get; set; }
 
     public double CabinTemperatureCelsius { get; set; }

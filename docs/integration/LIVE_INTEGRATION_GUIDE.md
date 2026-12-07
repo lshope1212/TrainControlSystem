@@ -829,7 +829,8 @@ hosts the Track Controller, Train Model and CTC pipes.
    `Received Track layout. Track layout: added Blue, Red, Green.` Select each line: its territory
    overview draws the course schematic, and every block shows a live status (every block is
    clear: the production Track Model starts with no trains). Use **Fit**, **+** and **-** or
-   Ctrl+wheel to zoom the larger lines.
+   Ctrl+wheel to zoom the larger lines. **Red + Green Overview** in the Territory Overview header shows
+   both lines together, read-only (see [CTC territory display](#ctc-territory-display-selected-line-and-red--green-overview)).
 5. **Track Model.** Its line selector shows the three lines. The delivery line reads
    `Track Controller: delivered … CTC: delivered`.
 6. **Change occupancy on Red or Green** with the development harness. It is send-only and hosts no pipe:
@@ -893,6 +894,148 @@ circuit failure on Green:
 **Blue Line alone.** The Blue-only Track Controller setup (**Blue Line**) still works with the
 three-line Track Model. Blue behaves exactly as before. The controller refuses the Red and Green
 feedback it does not own, so CTC shows those lines Unknown, never clear.
+
+## CTC territory display: Selected Line and Red + Green Overview
+
+The Territory Overview panel of the CTC Office has two **display modes**, chosen with the
+**Selected Line | Red + Green Overview** selector in the panel's header (next to **Fit**, **+** and
+**-**). The mode only changes what the panel draws; it is not an operating mode and it is not a line.
+
+| | **Selected Line** (default at startup) | **Red + Green Overview** |
+| --- | --- | --- |
+| What is drawn | The line chosen in **Current Line**, exactly as before | The Red and Green Lines in one schematic, with one shared yard. Never Blue |
+| Clicking a block | Selects it (inspector, block selector and Block Controls follow) | Does nothing: the overview is read-only |
+| Zoom, scroll, **Fit**, hover tooltips | Yes | Yes |
+| Train labels | No | Yes, for Red and Green trains CTC is tracking (see below) |
+
+![Red + Green Overview with the Green Line operational](images/ctc-overview/02-overview-green-operational.png)
+
+**Operational line versus display mode.** **Current Line** still scopes everything operational: the
+block inspector and Block Controls (maintenance, switch), the Schedule Builder, Dispatch Queue,
+Manual Dispatch, Dispatched Trains, ticket sales and the Line Summary. With the overview showing,
+the footer says which line those controls act on (*Operational controls: Green Line*). Change
+**Current Line** and the panels follow it while the overview stays as it is: same zoom, same scroll
+position, nothing rebuilt, and it stays available even with the Blue Line selected. Switching the
+display mode changes nothing else: not the Current Line, the selected block or train, unsaved plan
+edits, the schedule, Automatic/Manual mode or Maintenance Mode. It sends no message to any module
+and does not pause or reset the clock. **Selected Line** brings back the normal interactive map of
+the Current Line, with its selection.
+
+**What the overview shows, live.** It draws the same block adapters as the rest of the window (no copy
+of any track state), so every report the Track Controller sends appears whichever line is operational:
+
+- Occupancy uses the usual colours: green clear, red occupied, grey Unknown (stale or no feedback).
+  Each line has a faint casing in its own colour (rose for Red, mint for Green) and a **RED LINE** /
+  **GREEN LINE** label, so a clear Red Line block is still green track, never red.
+- A confirmed closure is an orange outline with an **M** badge; a closure or reopening CTC requested
+  but the Track Controller has not confirmed yet is a dashed orange outline. A closure is never drawn
+  as occupancy, and the block returns to plain track once the reopening is confirmed.
+- Zoomed out, only track, maintenance, platforms and train labels are drawn. Zoomed in (as on the
+  single-line maps) block labels, switch, signal and crossing badges and station names appear.
+- Where the lines cross without connecting (Red H over Green I and W, the Red S side track over Green
+  I) the Red Line is drawn bridged over the Green Line, so a crossing never looks like a junction.
+- Hovering a block shows its line, block (e.g. *Green Line · Block K64*), block ID, section, occupancy,
+  maintenance, station, switch, signal and crossing, and the train CTC places there, if any.
+
+**Train labels.** A label (e.g. **001**) sits beside the block CTC's own tracker places a dispatched
+Red or Green train in (`DispatchedTrainState.CurrentBlockId`). It is derived from CTC state only: no
+new message, no Train Model position. A train awaiting placement has no label. *Tracking*: a solid
+dark label. *Uncertain*: a hollow amber label reading **001 · last supported**. *Tracking lost*: a
+hollow grey label reading **001 · last known**. Neither of the last two is a confirmed position. An
+occupied block without a label is anonymous occupancy (another train CTC cannot identify, or a
+failure reporting occupied); the overview never invents a train for it.
+
+**The shared yard.** One **YARD** terminal is drawn on the right, with dashed leads to the yard
+blocks the single-line maps already use: Red 9 and Green 57 and 63. Like the single-line yards it is
+purely visual: it is not a block, joins nothing in CTC's network, and a train dispatched on one line
+can never be routed onto the other.
+
+**Geometry.** The Red and Green single-line schematics (`TerritoryLayoutProvider`) were traced from
+the same course drawing at the same scale, so the overview starts from their shared reference
+coordinates rather than from the separately normalized single-line layouts. Each line's sections
+are placed exactly as on its own map, only moved (the Red Line about 42 reference units left and 6 up
+so its crossings fall on plain blocks), then the two are normalized together. Blocks are grouped by
+line before section, and keyed by their full block ID (`RED-9`, `GREEN-9`), so shared section letters
+and numbers never collide. The code is CTC-only (`CombinedTerritoryLayoutProvider`,
+`CombinedTerritoryLayoutEngine`); the layout files the Track Controller links are unchanged.
+
+**Partial layouts.** Only blocks actually loaded are drawn; a missing block is not drawn at all (never
+as clear track). If one line is missing the footer says so (*Red Line not loaded: showing the Green
+Line only.*) and the yard joins only the loaded line. With neither line loaded the panel says so.
+Sections neither schematic knows are placed in generic rows below the drawing.
+
+### WP3 demonstration: Red + Green Overview
+
+Use odd train IDs (001, 003, ...) when no Raspberry Pi is connected (even IDs are the hardware trains).
+
+1. Start the system as in [Demonstration](#demonstration-blue-red-and-green-together) steps 1-4.
+2. CTC: select **Green Line** in **Current Line**, then **Red + Green Overview**. Both lines appear in
+   one drawing with one **YARD**; the Schedule Builder, Line Summary and inspector still show Green.
+   The footer reads *Operational controls: Green Line*.
+3. Dispatch a Green train (**Manual** → *Manual Dispatch*: Train 001, K63 → `GREEN-68`, an arrival
+   time after the current time, **Dispatch Train**; or queue a schedule and **Run**). With the Train
+   Model running it is placed automatically; without it, place it with the harness:
+   `tools\Send-TrackModelTrainUpdate.ps1 -TrainId 001 -Block GREEN-63`. K63 turns occupied and
+   the label **001** appears beside it.
+4. Select **Red Line** in **Current Line**: the overview stays, at the same zoom; the panels and
+   Dispatched Trains now show Red. Dispatch Train 003 from C9 (e.g. to `RED-12`) and place or run it:
+   both trains are now visible together.
+5. Hover blocks on both lines (e.g. Red C9 and Green C9): each tooltip names its line.
+6. Click blocks on the overview: *Selected Block* in the footer and the inspector do not change.
+7. **Maintenance Mode: ON**, choose a block in the inspector's block selector (e.g. `H40` on Red),
+   **Close Block**: the overview shows the dashed outline, then the solid outline and **M** once the
+   Track Controller confirms. **Reopen Block** returns it to plain track.
+8. Use **+**, **-**, Ctrl+wheel, the scroll bars and **Fit**.
+9. Press **10x** and **Run**, switch the display mode and Current Line a few times: the overview keeps
+   up and keeps its zoom.
+10. **Selected Line**: the normal map of the Current Line returns, with its selection; clicking a block
+    selects it and Block Controls work as before.
+11. **Reset System**: once the reset completes the labels are gone and the blocks show the reset state
+    (Unknown until fresh feedback, then clear); the display mode is kept.
+
+![Two trains on the overview with the Red Line operational](images/ctc-overview/03-overview-two-trains-red-operational.png)
+
+More screenshots (tooltips, a closure, the return to Selected Line, after a reset) are in
+[images/ctc-overview](images/ctc-overview/).
+
+**Limitations.** Train labels show only trains CTC dispatched and is tracking on Red or Green. The
+overview does not mark the operational *Selected Block* (select on the Selected Line map). On a small
+window the fitted overview is small: zoom in for labels and badges. Station names that sit right at a
+crossing can still touch the other line's labels at some zoom levels.
+
+## Failure recovery
+
+A temporary failure (broken rail, track circuit or power failure, maintenance closure, a train ahead) interrupts a
+dispatched train but does not end its journey. Demonstration procedure: [FAILURE_RECOVERY_DEMO.md](FAILURE_RECOVERY_DEMO.md);
+automated end-to-end coverage on real physics: `tests/Integration.Tests/FailureRecoveryIntegrationTests.cs`.
+
+- **CTC reassesses cut-short movements** (`CTCService.ReassessMovementEnds`, every movement pass). A movement's end
+  is still calculated when it starts. If a block ahead was unsafe then, so that the movement ended short of the
+  destination, CTC extends the end once the remaining route is safe again. It uses the same rules as the original
+  calculation (Clear, fresh, not closed or pending closure) and starts from the train's supported current block. It
+  never extends for an Uncertain or Lost train, nor while the train's request still targets the block it has just
+  left (the handoff is adopted first, so a successor that has taken over is never cancelled). It never changes
+  speed, stops or scheduled times. Beyond the
+  current segment the ordinary next-segment path applies (switch protection zones, segmentation). The Track
+  Controller evaluates every request from scratch.
+- **Extensions keep the grant in force** (`MovementRequestCoordinator.CanReplaceInPlace`). When a block ahead of a
+  granted request becomes safe again, or a departure from a stop re-plans the same route at a new speed, CTC sends
+  the replacement (new ID, same target and entry, the path unchanged or only continued) without cancelling the
+  current one first. The Track Controller holds one request per target block and swaps it in within
+  one evaluation, so a moving train (e.g. a follower closing up behind a leader) gets no false zero. The prepared
+  successor of the old end point is withdrawn first by its own ID. Shortening, re-routing and a new target still
+  cancel first, as before.
+- **Train Controller stopping point.** `ControllerPolicy.AuthorityBrakingMarginMeters` now defaults to a
+  provisional 5 m (was 0 m), and both controllers (software `AuthorityTracker`, Pi `HardwareTrainController`) count
+  the arrival tick's travel against an authority *update*. The value is measured from the entry of the block the
+  train already passed. With neither, the train's front stopped on, or up to 2 m beyond, the authority-end boundary,
+  i.e. inside the failed or closed block it had to stop before.
+- **Successor prepared with the replacement.** An in-place replacement is sent together with its handoff successor
+  (`MovementRequestPlanner.PlanSuccessor(..., anticipateGrant: true)`), so a train restarting a few metres short of a
+  boundary does not cross it before CTC has seen the grant. The Track Controller promotes a successor only from a
+  predecessor whose grant covers its block at the transition.
+- Onboard failures (engine, brake, signal pickup) still latch in the Train Controller until the driver's
+  **Reset failures**. Authority-violation emergency braking still releases itself once the train is stopped.
 
 ## Performance with 241 blocks
 
@@ -1018,12 +1161,66 @@ pickup (`TrackCircuitReceiverTests`) and the Train Controller adapter
 (`AuthorityContinuityAdapterTests`), as well as the XLSX importer reproducing the bundled layout from vF5-format worksheets,
 batch command application, and multi-line deployment validation and routing.
 
+## Explicit station stops and automatic yard retirement
+
+**Root cause of stops at every station.** CTC already made only the dispatcher's timed blocks into stops, but
+nothing told the other modules: the Track Model derived a beacon for every station ahead of a train, and both
+Train Controllers (software and Pi) braked, dwelt (30 s policy default), opened the doors and announced arrival
+at every valid beacon. The Train Model also exchanged passengers wherever it stopped past a beacon.
+
+**Explicit stop intent, end to end.**
+
+| Hop | What carries it |
+| --- | --- |
+| CTC → Track Controller → Track Model | `ServiceStops` (`ServiceStopInstruction`: route index, block, dwell s) on `TrainDispatchRequestMessage` and `TrainRouteUpdateMessage`; the Track Controller relays it unchanged. A route update replaces every instruction ahead of the train. |
+| Track Model → Train Model | `BeaconMessage.IsServiceStop` / `DwellSeconds`: true only when the announced station VISIT (by route index, so a block visited twice stops only on the designated visit) is a registered stop for THAT train. Yard returns, untracked trains and off-route trains pass every station. |
+| Train Model → Train Controller | `TrainModelStatusMessage.BeaconServiceStop` / `BeaconDwellSeconds`. Automatic passenger exchange is armed only for a service stop. |
+| Train Controller | Station braking, dwell (the instructed dwell, counted from the actual stop; 0 = stop without a wait), doors and "Arrived at" only for a service stop; a pass-through station is announced as "This train does not stop here". The flag is live: a withdrawn stop ends station braking or the dwell. Authority, speed limits and every safety rule still apply, so a train can still stop at any station for safety (no doors, no exchange). |
+
+**Yard exits.** `IsYardExit` (Track Model layout → `TrackBlockDefinition.IsYardExit` → CTC) marks where a train may
+leave the main line INTO the yard: GREEN-57 (workbook "SWITCH TO YARD (57-yard)") and RED-9 (its TO/FROM YARD row;
+either approach is accepted because the workbook data is contradictory). These are distinct from the yard entries
+(GREEN-63, RED-9, Blue 1). The yard boundary is the exit block's far end in the direction of travel.
+
+**Yard return (CTC).** When the final dwell ends (`Completed`), the next time update plans the return with
+`YardReturnPlanner`: the train's own line's yard exits, the legal route from its supported current block and
+direction (`RoutePlanner.FindShortestRoute`, shortest by track distance, avoiding closed blocks when possible), a
+movement request at the permitted speed (no deadline; the arrival shown is an estimate and never produces a lateness
+warning) and a route update with `RetireAtRouteEnd = true` and no service stops. Statuses: *Returning to Yard*,
+*Retirement Pending* (in the exit block), *Retirement Pending (entering yard)*, *Awaiting Yard Route* (no exit on
+the line, no legal route, tracking uncertain/lost, or the Track Model refused the route; held with no movement
+request, retried automatically). A new destination entered in the Active Movement Plan cancels the yard return and
+puts the train back in service; it returns again after that destination. A refused new route restores the yard return.
+
+**Retirement (Track Model).** In its exit block a retiring train receives the yard lead (its length + 25 m) on top
+of the wayside authority, only when the Track Controller's code covers the whole block. When its front passes the
+boundary the Track Model reports `TrainDispatchStage.EnteringYard` (retirement committed; route updates refused, and
+CTC refuses plan edits). When its rear has cleared the main line it clears the footprint, reports `Retired` with
+`YardBlockId`, and deactivates the train in the Train Model, which tells the Train Controller. CTC removes the train
+only on that report (matched by dispatch request ID, so late or reused-ID reports are ignored), cancels its
+movement requests at the Track Controller and records "Train 001 completed service and retired to the Green Line
+yard". A completed scheduled trip is never queued again.
+
+**Sample schedules.** `src/CTC/CTC.Wpf/SampleData/GreenScenarioA_SingleDestination.csv` (K63 → Inglewood 48 only)
+and `GreenScenarioB_MultipleDestinations.csv` (Glenbury 65 default dwell, Poplar 88 20 s, Central 141 0 s).
+
+**WP3 demonstration (odd train IDs without the Pi).**
+
+1. Import Scenario A and run, or Manual Dispatch Train 001 K63 → GREEN-73. It passes Glenbury (no stop, doors
+   closed, "does not stop here"), stops at Dormont and dwells 45 s.
+2. Status becomes *Returning to Yard*, destination `GREEN-57 (yard, auto)`, arrival `~hh:mm:ss (est.)`. It passes
+   Overbrook, enters the yard and leaves the Dispatched Trains list with the retirement message.
+3. Override: while it is returning, select it and apply a new destination (e.g. `GREEN-65`): it resumes service,
+   dwells there, then returns to the yard again.
+4. Simultaneous: Manual Dispatch Train 003 on Red (C9 → `RED-7`) while Train 001 runs; each retires into its own
+   line's yard (RED-9 / GREEN-57) without affecting the other.
+
 ## Outstanding work and limitations
 
 | Owner | Item |
 | --- | --- |
 | Track Model | **Restart recovery.** A restarted Track Model forgets tracked trains while the Train Model keeps simulating them (their telemetry is then rejected as unplaced). Recovery is manual: retire the train and dispatch it again. |
-| Track Model / CTC | **End of service.** Nothing retires a train automatically when its plan completes; it stays occupying its last block (the harness `-Remove` or a layout reload retires it). |
+| Track Model / CTC | **End of service: resolved.** After its final destination and dwell a train returns to its line's nearest yard exit and is retired by the Track Model once it has cleared the main line (see [Explicit station stops and automatic yard retirement](#explicit-station-stops-and-automatic-yard-retirement)). Blue has no yard exit, so Blue trains wait at their last destination ("Awaiting Yard Route"). |
 | Track Model | **Yard.** The rear of a just-dispatched train is "in the yard" (outside the modelled route), so for its first 32.2 m only the start block is occupied. Yard blocks are not modelled. |
 | Track Model | **Direction of travel** is not checked at dispatch (the Track Controller enforces it for authority): a route against the arrows is placed, then gets no authority. |
 | Train Model | `PassengerExchangeMessage` now goes to the Track Model once per exchange, which logs it; station counts still change only through `TrackModelTrainUpdateMessage` exchanges. |
@@ -1038,6 +1235,7 @@ batch command application, and multi-line deployment validation and routing.
 | CTC | Route planning (schedule builder, re-plan) follows connections without direction of travel. A Green schedule against the arrows is planned, then refused by the Track Controller, and CTC shows the refusal. Authority is not extended automatically when an obstruction ahead clears beyond a movement's original end; the next departure or a dispatcher re-plan recalculates it (pre-existing design). A request the Track Controller rejected is not renewed; it is replaced when the train moves or the dispatcher re-plans. |
 | Train Controller | Translate `TRAIN-nnn` labels with `TrainIdConvention` when consuming system messages (the Train Model now does so for track environments). |
 | CTC / Track Controller | Remaining authority-continuity limitations: see [Remaining limitations](#remaining-limitations). |
+| CTC | **Red + Green Overview** is presentation-only: labels show only trains CTC dispatched and tracks; uncertain/lost trains are labelled at their last supported/known block. The yard is visual and joins nothing. See [CTC territory display](#ctc-territory-display-selected-line-and-red--green-overview). |
 
 Physical dispatch and position-driven occupancy are implemented and exercised end to end by the
 automated tests with every production communication component and the real Train Model physics and

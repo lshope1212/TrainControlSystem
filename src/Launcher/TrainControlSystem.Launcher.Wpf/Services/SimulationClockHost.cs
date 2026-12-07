@@ -21,7 +21,8 @@ public sealed record SimulationClockEndpoints(
     /// <summary>The production pipes and the five production modules.</summary>
     public static SimulationClockEndpoints Production { get; } = new SimulationClockEndpoints(
         NamedPipeNames.SimulationClock,
-        [("CTC", NamedPipeNames.Ctc), ("Train Model", NamedPipeNames.TrainModel)],
+        // The Track Model follows simulated time for its station ticket sales (generation and rolling-hour expiry).
+        [("CTC", NamedPipeNames.Ctc), ("Train Model", NamedPipeNames.TrainModel), ("Track Model", NamedPipeNames.TrackModel)],
         [
             // Upstream first: whatever feeds a module new work has stopped and drained before it resets.
             new SystemResetTarget("CTC", NamedPipeNames.Ctc),

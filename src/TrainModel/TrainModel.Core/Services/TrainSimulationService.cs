@@ -113,6 +113,19 @@ public class TrainSimulationService : ITrainSimulationService
     {
         double beaconDist = _inputs.Beacon?.DistanceToStopMeters ?? 0.0;
 
+        // Passengers are exchanged only at an explicit service stop. A station announced as pass-through never arms
+        // a stop point, and a plan change that cancels the stop disarms one already armed for it (a train that
+        // still halts there, e.g. for its authority, does not exchange passengers).
+        if (_inputs.Beacon is { } beacon && !string.IsNullOrEmpty(beacon.StationName) && !beacon.IsServiceStop)
+        {
+            if (!Train.HasExchangedAtArmedStop)
+            {
+                Train.StationStopTargetMeters = null;
+            }
+
+            return;
+        }
+
         // Arm (or re-arm) when a beacon with a real forward distance names a NEW target.
         if (beaconDist > 0.0)
         {
@@ -246,6 +259,8 @@ public class TrainSimulationService : ITrainSimulationService
             BeaconStationName = _inputs.Beacon?.StationName ?? string.Empty,
             BeaconDistanceToStopMeters = _inputs.Beacon?.DistanceToStopMeters ?? 0,
             BeaconPlatformSide = _inputs.Beacon?.Side.ToString() ?? "None",
+            BeaconServiceStop = _inputs.Beacon?.IsServiceStop == true,
+            BeaconDwellSeconds = _inputs.Beacon?.DwellSeconds ?? 0,
             StationAnnouncement = _inputs.StationAnnouncement,
             GradePercent = _inputs.GradePercent,
 

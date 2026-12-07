@@ -111,8 +111,8 @@ CTC --------------------------------------------------------->
                                     +--------------+--------------+
                                     |              |              |
                                     v              v              v
-                                   CTC        Train Model    Other modules
-                                                              (subscribe later)
+                                   CTC        Train Model    Track Model
+                                                             (ticket sales)
 ```
 
 1. **CTC is the sole simulation-time authority from the user's perspective.** The CTC
@@ -184,15 +184,40 @@ receiver (apply it on one thread, in order, and never change it), then add the m
 pipe to the subscriber list in `SimulationClockHost`. Only CTC may send
 `SimulationTimeControlMessage`. Current status:
 
-- **Track Model** already applies `SystemTimeMessage` (hourly ticket sales). It is not
-  subscribed yet because each accepted time currently triggers a full layout and
-  block snapshot to every neighbour, which would flood the pipes at 10 Hz. The Track
-  Model team should decouple time updates from snapshots, then subscribe it
-  (optionally at a lower rate).
+- **Track Model** is subscribed: its station ticket sales follow simulated time. A clock
+  state only publishes a Track Model snapshot when a station's rolling-hour sales changed
+  (about once per simulated minute), never at the 10 Hz clock rate. See
+  *Ticket sales and throughput* below.
 - **Train Controller** and **Track Controller** run their own internal test
   simulation loops with their own speed multipliers. Their receivers do not handle
   `SystemTimeMessage` yet. For integration they should follow system-time deltas the way
   the Train Model does, rather than keeping independent speed controls.
+
+## Ticket sales and throughput
+
+**Throughput (tickets/hour) of a line = the sum of the tickets sold at each of its physical
+stations during the preceding simulation hour.**
+
+- **Track Model (source).** `StationTicketLedger` (`TrackModel.Core/Services`) gives every
+  physical station (blocks sharing a station name are one station) its own sales history.
+  Every simulated minute each station draws 0-3 new tickets from one persistent random source
+  (`TicketSalesOptions` holds the interval, the range and the one-hour window). Elapsed time
+  comes only from the shared clock: nothing while paused or for a repeated time, every
+  completed minute exactly once however many minutes one clock state covers, and nothing for a
+  deliberate jump (`TimelineVersion` changed, time moved backwards, another clock). A station's
+  hourly tickets are its sales in (now - 60 min, now]; older sales expire. Ticket purchases are
+  independent of trains: boarding, alighting and the waiting population never change them.
+  Customers recorded in the Track Model window ("customers arrive") are sales in the same history.
+- **Transport.** Each Track Model snapshot carries one `TicketSalesMessage` per line: a
+  complete station list (zero-sale stations included), stamped with the run's `RunId` and an
+  increasing `Sequence`. A new run (start, layout load, system reset) has a new `RunId`.
+- **CTC (aggregation).** `CTCService.ApplyTicketSales` replaces the line's station values with
+  the snapshot (never adds to them) and computes the line throughput as the sum of the known,
+  unique stations; the incoming line total is not used. A repeated or older snapshot of the same
+  run is ignored, and after a system reset so is every snapshot of the run before it. A message
+  without stations (older senders, the CTC TestUI) is a separate line-total compatibility path.
+- **CTC Office.** The Line Summary shows the selected line's throughput (tickets/hour) and each
+  station's rolling-hour sales; every line keeps updating while another one is selected.
 
 ## Project types
 

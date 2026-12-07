@@ -52,6 +52,19 @@ public class CtcUiMarkupTests
     }
 
     [TestMethod]
+    public void DispatchedTrainsGrid_ShowsTrackingStatusApartFromReleaseAndWaysideStatus()
+    {
+        string xaml = File.ReadAllText(RepoPath("src", "CTC", "CTC.Wpf", "MainWindow.xaml"));
+
+        Assert.Contains("Header=\"Tracking\"", xaml);
+        Assert.Contains("{Binding TrackingStatus}", xaml);
+        Assert.Contains("Header=\"Release\"", xaml);
+        Assert.Contains("Header=\"Track Controller\"", xaml);
+        Assert.Contains("SelectedDispatchedTrain.TrackingExplanation", xaml);
+        Assert.Contains("SelectedDispatchedTrain.PlanEditBlockedReason", xaml);
+    }
+
+    [TestMethod]
     public void TestUi_OccupancySimulator_SendsNoTrainIdentity()
     {
         string testUi = RepoPath("src", "CTC", "CTC.TestUI.Wpf");

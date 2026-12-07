@@ -29,10 +29,21 @@ public sealed record ControllerPolicy
     public double StationBrakingMarginMeters { get; init; }
 
     /// <summary>
-    /// Default 0 m. Extra distance added to the computed stopping distance when protecting the
-    /// end of authority. No source defines a margin, so none is invented.
+    /// PROVISIONAL default 5 m. Extra distance added to the computed stopping distance when
+    /// protecting the end of authority, so the train's front stops inside its last authorized
+    /// block rather than on its far boundary.
     /// </summary>
-    public double AuthorityBrakingMarginMeters { get; init; }
+    /// <remarks>
+    /// No source defines this value; it was 0 m. The authority end is always a block boundary, and
+    /// with no margin the controller aimed the front at exactly that boundary. Its countdown is
+    /// built from discrete speed samples and receives each block's authority only after the train
+    /// has reported entering that block. Integrated runs on real physics (FailureRecoveryIntegrationTests)
+    /// therefore stopped trains with the front 0.01–1 m INSIDE the next block, which the Track Model
+    /// then reports as entered, even when that block was failed or closed for maintenance (the
+    /// controllers now also count an authority update's arrival tick of travel, which covers part of
+    /// that delay). Replace the value when the team defines one; it must stay positive.
+    /// </remarks>
+    public double AuthorityBrakingMarginMeters { get; init; } = 5.0;
 
     /// <summary>
     /// PROVISIONAL default 0.45 m/s (about 1 mph). Overspeed protection applies the service brake

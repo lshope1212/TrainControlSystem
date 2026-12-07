@@ -159,14 +159,13 @@ public class CtcMovementRequestTests
     }
 
     [TestMethod]
-    public async Task AuthorityEnd_IsFixed_NeitherRenewalNorAdvanceExtendsIt()
+    public async Task AuthorityEnd_IsFixed_NeitherRenewalNorAdvanceExtendsIt_OnlyTheObstructionClearingDoes()
     {
         // B7 occupied at release: the movement's authority ends at the end of B6 (300 m from A1).
         var (service, sender, clock) = await PlacedTrainAsync(service => BlueLine.Report(service, "B7", OccupancyState.Occupied));
         Assert.AreEqual(300.0, Sent(sender).Single().SuggestedAuthorityMeters);
 
-        // B7 clears later. Neither a pass, a renewal nor entering a new block grants extra distance.
-        BlueLine.Report(service, "B7", OccupancyState.Clear);
+        // While B7 stays occupied, neither a pass, a renewal nor entering a new block grants extra distance.
         await service.SynchronizeMovementRequestsAsync();
         clock.Advance(MovementRequestCoordinator.DefaultRenewalInterval);
         await service.SynchronizeMovementRequestsAsync();
@@ -177,13 +176,22 @@ public class CtcMovementRequestTests
         Assert.AreEqual("A2", current.TargetBlockId);
         Assert.AreEqual(250.0, current.SuggestedAuthorityMeters);
         CollectionAssert.AreEqual(new[] { "A3", "A4", "A5", "B6" }, current.PathBlockIds.ToArray());
+
+        // Failure recovery: once B7 clears, CTC reassesses the cut-short movement (no dispatcher re-plan) and requests
+        // the rest of the route, up to the destination B10.
+        BlueLine.Report(service, "B7", OccupancyState.Clear);
+        await service.SynchronizeMovementRequestsAsync();
+        var extended = Sent(sender)[^1];
+        Assert.IsTrue(extended.IsActive);
+        Assert.AreEqual("A2", extended.TargetBlockId);
+        CollectionAssert.AreEqual(new[] { "A3", "A4", "A5", "B6", "B7", "B8", "B9", "B10" }, extended.PathBlockIds.ToArray());
+        Assert.AreEqual(450.0, extended.SuggestedAuthorityMeters);
     }
 
     [TestMethod]
     public async Task HazardAhead_ShortensTheRequest_AndClearingRestoresOnlyUpToTheOriginalEnd()
     {
         var (service, sender, _) = await PlacedTrainAsync(service => BlueLine.Report(service, "B7", OccupancyState.Occupied));
-        BlueLine.Report(service, "B7", OccupancyState.Clear);
 
         BlueLine.Report(service, "A3", OccupancyState.Unknown);
         await service.SynchronizeMovementRequestsAsync();
@@ -196,8 +204,13 @@ public class CtcMovementRequestTests
         BlueLine.Report(service, "A3", OccupancyState.Clear);
         await service.SynchronizeMovementRequestsAsync();
         var restored = Sent(sender)[^1];
-        Assert.AreEqual(300.0, restored.SuggestedAuthorityMeters, "Back to the original end at B6, not beyond to B10.");
+        Assert.AreEqual(300.0, restored.SuggestedAuthorityMeters, "Back to the original end at B6, not beyond to B10 (B7 is still occupied).");
         Assert.AreNotEqual(shortened.RequestId, restored.RequestId);
+
+        // Only when B7 itself clears does the movement reach beyond its original end (failure recovery).
+        BlueLine.Report(service, "B7", OccupancyState.Clear);
+        await service.SynchronizeMovementRequestsAsync();
+        Assert.AreEqual(500.0, Sent(sender)[^1].SuggestedAuthorityMeters, "The whole remaining route to B10 once it is safe.");
     }
 
     [TestMethod]
