@@ -107,7 +107,8 @@ TrainControllerSubsystem (composition root, one per process)
 Two PEER windows open at startup on the same `TrainControllerSubsystem`; the app exits when
 both are closed. When the central Launcher starts the Train Controller it passes `--no-test-ui`,
 so integrated operation opens only the Main UI (Test Mode stays off; model input comes from the
-Train Model). Run the project on its own to get the Test UI as well.
+Train Model). Run the project on its own to get the Test UI as well, or open it at any time with the
+**Test UI** button in the Main UI header.
 
 Visual style follows the team's CTC Office / Track Model wireframes (dark navy header, white
 panels with gray header bands, label/value status cards, flat buttons, green/red/orange/blue

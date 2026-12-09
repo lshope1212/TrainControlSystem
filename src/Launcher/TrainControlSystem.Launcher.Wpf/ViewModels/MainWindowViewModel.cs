@@ -12,8 +12,9 @@ namespace TrainControlSystem.Launcher.Wpf.ViewModels;
 /// <summary>
 /// View model for the central launcher window. Holds the list of subsystem
 /// applications and delegates all process work to <see cref="ModuleLauncherService"/>.
-/// It also SHOWS the shared simulation clock hosted by this process, read-only: only the
-/// CTC Office may run, pause, speed up or set the clock.
+/// It also shows the shared simulation clock hosted by this process and, through
+/// <see cref="Simulation"/>, runs, pauses, speeds up and resets it (the same controls appear on the
+/// Presentation Mode bar). The CTC Office keeps its own clock controls; both act on the one clock.
 /// </summary>
 public class MainWindowViewModel : ViewModelBase
 {
@@ -103,7 +104,8 @@ public class MainWindowViewModel : ViewModelBase
 
         LaunchAllCommand = new RelayCommand(_ => LaunchAll(), _ => RunningCount < Modules.Count);
 
-        Presentation = new PresentationModeViewModel(Modules, _launcher.GetProcessId, windowManager);
+        Simulation = new SimulationControlsViewModel(clockHost, dispatcher);
+        Presentation = new PresentationModeViewModel(Modules, _launcher.GetProcessId, windowManager, Simulation);
         Presentation.PropertyChanged += (_, e) =>
         {
             if (e.PropertyName == nameof(PresentationModeViewModel.IsActive))
@@ -118,6 +120,9 @@ public class MainWindowViewModel : ViewModelBase
         };
         TogglePresentationModeCommand = new RelayCommand(_ => TogglePresentationMode());
     }
+
+    /// <summary>Run / Pause / speed / Reset Clock / Reset System, shared with the Presentation Mode bar.</summary>
+    public SimulationControlsViewModel Simulation { get; }
 
     /// <summary>Presentation Mode's navigation bar: switches between the running module windows.</summary>
     public PresentationModeViewModel Presentation { get; }

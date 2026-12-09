@@ -16,4 +16,7 @@ public partial class MainWindow : Window
         Loaded += (_, _) => viewModel.StartLiveUpdates();
         Closed += (_, _) => viewModel.StopLiveUpdates();
     }
+
+    /// <summary>Opens (or brings forward) the Test UI peer window; composition stays in <see cref="App"/>.</summary>
+    private void OnOpenTestUiClick(object sender, RoutedEventArgs e) => (Application.Current as App)?.ShowTestWindow();
 }

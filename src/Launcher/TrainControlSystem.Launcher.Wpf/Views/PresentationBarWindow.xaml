@@ -16,6 +16,41 @@
         <SolidColorBrush x:Key="BarTextBrush" Color="#E8EEF5"/>
         <SolidColorBrush x:Key="BarDisabledTextBrush" Color="#7F93AD"/>
         <SolidColorBrush x:Key="BarEdgeBrush" Color="#4A6A92"/>
+        <BooleanToVisibilityConverter x:Key="BoolToVisibility"/>
+
+        <!-- Simulation clock button on the bar. Background = the button's colour (set per button). -->
+        <Style x:Key="SimButton" TargetType="Button">
+            <Setter Property="Foreground" Value="White"/>
+            <Setter Property="Background" Value="#2E4157"/>
+            <Setter Property="FontSize" Value="13"/>
+            <Setter Property="FontWeight" Value="SemiBold"/>
+            <Setter Property="Padding" Value="10,0"/>
+            <Setter Property="Margin" Value="4,9,0,9"/>
+            <Setter Property="Cursor" Value="Hand"/>
+            <Setter Property="FocusVisualStyle" Value="{x:Null}"/>
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="Button">
+                        <Border x:Name="Face" Background="{TemplateBinding Background}" CornerRadius="4"
+                                Padding="{TemplateBinding Padding}">
+                            <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                        </Border>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsMouseOver" Value="True">
+                                <Setter TargetName="Face" Property="Opacity" Value="0.85"/>
+                            </Trigger>
+                            <Trigger Property="IsPressed" Value="True">
+                                <Setter TargetName="Face" Property="Opacity" Value="0.7"/>
+                            </Trigger>
+                            <Trigger Property="IsEnabled" Value="False">
+                                <Setter TargetName="Face" Property="Opacity" Value="0.35"/>
+                                <Setter Property="Cursor" Value="Arrow"/>
+                            </Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
 
         <!-- A module "tab": navy when idle, lighter on hover, white (joined to the window below) when active. -->
         <Style x:Key="NavTab" TargetType="Button">
@@ -88,6 +123,7 @@
             <ColumnDefinition Width="Auto" MinWidth="200"/>
             <ColumnDefinition Width="*"/>
             <ColumnDefinition Width="Auto"/>
+            <ColumnDefinition Width="Auto"/>
         </Grid.ColumnDefinitions>
 
         <StackPanel Grid.Column="0" VerticalAlignment="Center" Margin="16,0,12,0">
@@ -115,7 +151,49 @@
             </ItemsControl.ItemTemplate>
         </ItemsControl>
 
-        <Button Grid.Column="2" Content="Exit Presentation" Style="{StaticResource BarExitButton}"
+        <!-- Shared simulation clock: pause or run from whichever module is on screen. -->
+        <StackPanel Grid.Column="2" Orientation="Horizontal" Margin="12,0,0,0" DataContext="{Binding Simulation}"
+                    Visibility="{Binding DataContext.HasSimulationControls, RelativeSource={RelativeSource AncestorType=Window}, Converter={StaticResource BoolToVisibility}}">
+            <TextBlock Text="{Binding SystemTimeDisplay}" Foreground="White" FontFamily="Consolas" FontSize="20"
+                       FontWeight="Bold" VerticalAlignment="Center" Margin="0,0,8,0"
+                       AutomationProperties.Name="Simulation time"/>
+            <Border CornerRadius="9" Padding="8,1" VerticalAlignment="Center" MinWidth="70" Margin="0,0,4,0"
+                    ToolTip="{Binding LastRefusal}">
+                <Border.Style>
+                    <Style TargetType="Border">
+                        <Setter Property="Background" Value="#5B6B7C"/>
+                        <Style.Triggers>
+                            <DataTrigger Binding="{Binding IsRunning}" Value="True">
+                                <Setter Property="Background" Value="#2E8B57"/>
+                            </DataTrigger>
+                            <DataTrigger Binding="{Binding IsSystemResetInProgress}" Value="True">
+                                <Setter Property="Background" Value="#C27C0E"/>
+                            </DataTrigger>
+                        </Style.Triggers>
+                    </Style>
+                </Border.Style>
+                <TextBlock Text="{Binding StatusDisplay}" Foreground="White" FontSize="12" FontWeight="SemiBold"
+                           HorizontalAlignment="Center"/>
+            </Border>
+            <Button Content="▶ Run" Command="{Binding RunCommand}" Style="{StaticResource SimButton}" Background="#2E7D4F"
+                    ToolTip="Run / resume the simulation clock"/>
+            <Button Content="❚❚ Pause" Command="{Binding PauseCommand}" Style="{StaticResource SimButton}" Background="#B7791F"
+                    ToolTip="Pause the simulation clock (allowed at any time, also during a system reset)"/>
+            <ComboBox ItemsSource="{Binding SpeedOptions}" SelectedItem="{Binding SelectedSpeed}" Width="62"
+                      Margin="6,10,0,10" VerticalAlignment="Center" ToolTip="Simulation speed">
+                <ComboBox.ItemTemplate>
+                    <DataTemplate>
+                        <TextBlock Text="{Binding StringFormat={}{0:0.#}x}"/>
+                    </DataTemplate>
+                </ComboBox.ItemTemplate>
+            </ComboBox>
+            <Button Content="⟲ Clock" Command="{Binding ResetClockCommand}" Style="{StaticResource SimButton}" Margin="10,9,0,9"
+                    ToolTip="Reset Clock: back to the start time, paused, 1x (modules keep their state)"/>
+            <Button Content="⟲ System" Command="{Binding ResetSystemCommand}" Style="{StaticResource SimButton}" Background="#A93838"
+                    ToolTip="Reset System: every module returns to its start-up state, then the clock does"/>
+        </StackPanel>
+
+        <Button Grid.Column="3" Content="Exit Presentation" Style="{StaticResource BarExitButton}"
                 Command="{Binding ExitCommand}"
                 ToolTip="Leave Presentation Mode. Every module keeps running and its window goes back where it was."/>
     </Grid>

@@ -41,7 +41,8 @@ public sealed record SimulationClockEndpoints(
 /// existing named-pipe contracts rather than as an in-memory singleton:
 /// <list type="bullet">
 ///   <item>CTC sends <see cref="SimulationTimeControlMessage"/> requests to
-///         <see cref="NamedPipeNames.SimulationClock"/>; nothing else may.</item>
+///         <see cref="NamedPipeNames.SimulationClock"/>; the Launcher's own toolbar applies the same
+///         requests in-process through <see cref="RequestControl"/>. No other module may.</item>
 ///   <item>Every <see cref="PublishInterval"/> the clock advances by the real time actually
 ///         elapsed (Stopwatch, so a late timer tick causes no drift) and its state is sent as a
 ///         <see cref="SystemTimeMessage"/> to each subscribed module pipe, one send per module.</item>
@@ -87,6 +88,7 @@ public sealed class SimulationClockHost
     private readonly IReadOnlyList<Subscriber> _subscribers;
     private SystemResetStatus? _resetStatus;
     private CancellationToken _shutdownToken;
+    private bool _isHostingClock;
 
     public SimulationClockHost()
         : this(null)
@@ -154,6 +156,42 @@ public sealed class SimulationClockHost
 
     public IEnumerable<string> SubscriberNames => _subscribers.Select(subscriber => subscriber.Name);
 
+    /// <summary>
+    /// True once this Launcher owns the session's simulation clock (see <see cref="RunAsync"/>). A second
+    /// Launcher runs no clock, so its toolbar has nothing to control.
+    /// </summary>
+    public bool IsHostingClock => Volatile.Read(ref _isHostingClock);
+
+    /// <summary>
+    /// Applies a clock request issued from the Launcher's own simulation toolbar. It takes exactly the same
+    /// path as a <see cref="SimulationTimeControlMessage"/> received from the CTC on the clock pipe
+    /// (validation, "only Pause during a system reset", immediate publish), so the CTC and the Launcher can
+    /// both run, pause, speed up and reset the one clock and always show the same authoritative state.
+    /// </summary>
+    /// <returns>Null when the request was applied; otherwise a readable reason it was refused.</returns>
+    public string? RequestControl(SimulationTimeControlMessage request)
+    {
+        ArgumentNullException.ThrowIfNull(request);
+
+        if (!IsHostingClock)
+        {
+            const string notHosting = "This Launcher is not running the simulation clock (another Launcher is), so it cannot control it.";
+            Report(notHosting);
+            return notHosting;
+        }
+
+        try
+        {
+            HandleControl(request);
+            return null;
+        }
+        catch (ArgumentException ex)
+        {
+            Report($"Rejected clock request: {ex.Message}");
+            return ex.Message;
+        }
+    }
+
     /// <summary>Runs the clock until <paramref name="cancellationToken"/> is cancelled.</summary>
     public async Task RunAsync(CancellationToken cancellationToken)
     {
@@ -171,7 +209,8 @@ public sealed class SimulationClockHost
 
         using var held = instance;
         _shutdownToken = cancellationToken;
-        Report("Simulation clock started (paused). Control it from the CTC Office.");
+        Volatile.Write(ref _isHostingClock, true);
+        Report("Simulation clock started (paused). Control it from the Launcher toolbar or the CTC Office.");
 
         await Task.WhenAll(
             PublishLoopAsync(cancellationToken),

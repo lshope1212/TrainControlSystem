@@ -340,6 +340,15 @@ public sealed class MainWindowViewModel : ViewModelBase
         get => _selectedTrainId;
         set
         {
+            // The "Running Trains" ListBox binds SelectedValue TwoWay to this property. When its items are
+            // cleared (ResetSystem calls Roster.Clear()) WPF pushes null here. A null ID used to reach
+            // _fleet.GetTrain(null) inside RefreshAll and throw "Value cannot be null. (Parameter 'key')",
+            // which failed the whole-system reset and then broke every later UI refresh. Keep the last ID.
+            if (string.IsNullOrEmpty(value))
+            {
+                return;
+            }
+
             if (SetProperty(ref _selectedTrainId, value))
             {
                 foreach (var r in Roster) r.IsSelected = r.TrainId == value;
@@ -348,9 +357,11 @@ public sealed class MainWindowViewModel : ViewModelBase
         }
     }
 
-    private ITrainSimulationService? SelectedPlant => _fleet.GetTrain(SelectedTrainId);
+    // Null-safe as a second guard: a dictionary lookup with a null key throws.
+    private ITrainSimulationService? SelectedPlant =>
+        string.IsNullOrEmpty(SelectedTrainId) ? null : _fleet.GetTrain(SelectedTrainId);
     private TrainInputs? SelectedInputs =>
-        _inputsByTrain.TryGetValue(SelectedTrainId, out var i) ? i : null;
+        !string.IsNullOrEmpty(SelectedTrainId) && _inputsByTrain.TryGetValue(SelectedTrainId, out var i) ? i : null;
 
     private void ToggleFault(string which)
     {

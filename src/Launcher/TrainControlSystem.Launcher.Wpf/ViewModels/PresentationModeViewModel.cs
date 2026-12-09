@@ -31,8 +31,9 @@ public sealed class PresentationNavigationItem : ViewModelBase
 
 /// <summary>
 /// Presentation Mode: a thin always-on-top navigation bar that brings each module's EXISTING window to the
-/// front, beneath the bar. It only moves windows. It never starts, restarts, pauses or messages a module, so
-/// switching leaves the simulation, the modules' communication and every module's UI state untouched.
+/// front, beneath the bar. Its module buttons only move windows: they never start, restart or message a module,
+/// so switching leaves the simulation, the modules' communication and every module's UI state untouched. The
+/// bar also carries the shared clock's controls (<see cref="Simulation"/>), which act on the clock only.
 /// </summary>
 public sealed class PresentationModeViewModel : ViewModelBase
 {
@@ -53,9 +54,12 @@ public sealed class PresentationModeViewModel : ViewModelBase
     /// <param name="modules">The Launcher's modules (the same instances, so their running state is shared).</param>
     /// <param name="processIdOf">The running process id of a module the Launcher started, or null.</param>
     /// <param name="windows">Window operations; see <see cref="ModuleWindowManager"/>.</param>
+    /// <param name="simulation">Clock controls shown on the bar; null hides them (tests).</param>
     public PresentationModeViewModel(
-        IEnumerable<ModuleInfo> modules, Func<ModuleInfo, int?> processIdOf, IModuleWindowManager windows)
+        IEnumerable<ModuleInfo> modules, Func<ModuleInfo, int?> processIdOf, IModuleWindowManager windows,
+        SimulationControlsViewModel? simulation = null)
     {
+        Simulation = simulation;
         ArgumentNullException.ThrowIfNull(modules);
         _processIdOf = processIdOf ?? throw new ArgumentNullException(nameof(processIdOf));
         _windows = windows ?? throw new ArgumentNullException(nameof(windows));
@@ -78,6 +82,15 @@ public sealed class PresentationModeViewModel : ViewModelBase
         });
         ExitCommand = new RelayCommand(_ => Exit());
     }
+
+    /// <summary>
+    /// Run / Pause / speed / resets on the bar, so the simulation can be paused from whichever module is on
+    /// screen. These are the only bar buttons that change the simulation; the module buttons only move windows.
+    /// </summary>
+    public SimulationControlsViewModel? Simulation { get; }
+
+    /// <summary>True when the bar shows the clock controls.</summary>
+    public bool HasSimulationControls => Simulation is not null;
 
     /// <summary>The five module buttons, in bar order.</summary>
     public ObservableCollection<PresentationNavigationItem> Items { get; }

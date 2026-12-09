@@ -50,6 +50,11 @@
                     <TextBlock Text="{Binding InputSourceText}" Style="{StaticResource HeaderBadgeText}"/>
                 </Border>
 
+                <!-- Developer tool: opens the Test UI (Train Model stand-in) on demand. -->
+                <Button DockPanel.Dock="Right" Content="Test UI" Click="OnOpenTestUiClick"
+                        Style="{StaticResource FlatButton}" VerticalAlignment="Center" Margin="20,0,0,0"
+                        ToolTip="Open the Test UI (Train Model stand-in) for standalone testing"/>
+
                 <StackPanel DockPanel.Dock="Right" VerticalAlignment="Center">
                     <TextBlock Text="Simulation time" Style="{StaticResource HeaderLabel}" HorizontalAlignment="Right"/>
                     <TextBlock Text="{Binding HeaderTimeText}" Style="{StaticResource HeaderClock}" HorizontalAlignment="Right"/>

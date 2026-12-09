@@ -111,7 +111,7 @@
                 </Border>
 
                 <!-- ======================= Simulation Clock ======================= -->
-                <!-- Read-only view of the authoritative clock hosted by this process. -->
+                <!-- The authoritative clock hosted by this process, with its controls. -->
                 <Border Grid.Column="2" Style="{StaticResource Card}" VerticalAlignment="Top">
                     <StackPanel>
                         <Border Style="{StaticResource CardHeader}">
@@ -178,8 +178,27 @@
                                 </ItemsControl.ItemTemplate>
                             </ItemsControl>
 
-                            <TextBlock Margin="0,12,0,0" Style="{StaticResource MutedText}"
-                                       Text="Read-only. Run, pause, speed and time are controlled from the CTC Office."/>
+                            <!-- Clock controls (also on the Presentation Mode bar and in the CTC Office). -->
+                            <WrapPanel Margin="0,12,0,0" DataContext="{Binding Simulation}">
+                                <Button Content="Run" Command="{Binding RunCommand}" Style="{StaticResource PrimaryButton}"
+                                        Margin="0,0,6,6" ToolTip="Run / resume the simulation clock"/>
+                                <Button Content="Pause" Command="{Binding PauseCommand}" Style="{StaticResource SecondaryButton}"
+                                        Margin="0,0,6,6" ToolTip="Pause the simulation clock"/>
+                                <ComboBox ItemsSource="{Binding SpeedOptions}" SelectedItem="{Binding SelectedSpeed}" Width="64"
+                                          Margin="0,0,6,6" VerticalAlignment="Center" ToolTip="Simulation speed">
+                                    <ComboBox.ItemTemplate>
+                                        <DataTemplate>
+                                            <TextBlock Text="{Binding StringFormat={}{0:0.#}x}"/>
+                                        </DataTemplate>
+                                    </ComboBox.ItemTemplate>
+                                </ComboBox>
+                                <Button Content="Reset Clock" Command="{Binding ResetClockCommand}" Style="{StaticResource SecondaryButton}"
+                                        Margin="0,0,6,6" ToolTip="Back to the start time, paused, 1x (modules keep their state)"/>
+                                <Button Content="Reset System" Command="{Binding ResetSystemCommand}" Style="{StaticResource SecondaryButton}"
+                                        Margin="0,0,6,6" ToolTip="Every module returns to its start-up state, then the clock does"/>
+                            </WrapPanel>
+                            <TextBlock Style="{StaticResource MutedText}" TextWrapping="Wrap"
+                                       Text="The same controls are on the Presentation Mode bar and in the CTC Office; all act on this one clock."/>
                         </StackPanel>
                     </StackPanel>
                 </Border>
