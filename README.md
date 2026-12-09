@@ -1,387 +1,186 @@
-# TrainControl System
+# Train Control System
 
-`TrainControlSystem.sln` is the overall Visual Studio solution for the train
-control / simulation project. CTC and Track Model now have working domain state,
-WPF interfaces, and local named-pipe communication. Train Model, Train Controller,
-and Track Controller remain architecture placeholders; train physics and hardware
-communication are not implemented yet.
+The Train Control System is an integrated railway control and simulation application for Windows. It models a
+light-rail network (the Red and Green Lines, plus the smaller Blue test line) and the five subsystems that run it,
+from centralized dispatching down to the physics of each train. The subsystems run as separate desktop
+applications that exchange messages in real time and share one simulation clock. A central launcher starts them
+together.
 
-For the independent Track Model dashboard and external-module Test UI, see
-[Track Model running and integration instructions](src/TrackModel/README.md).
+## System Modules
 
-For the live Track Model → Track Controller → CTC integration (shared block and train
-identifiers, layout synchronization, live block status, movement requests and
-acknowledgements, a step-by-step demonstration and the outstanding blockers), see the
-[live integration guide](docs/integration/LIVE_INTEGRATION_GUIDE.md).
+| Module | Responsibility |
+| --- | --- |
+| **CTC Office** (Centralized Traffic Control) | Dispatches trains manually or from an uploaded schedule, computes routes, suggested speeds and authorities, tracks trains block by block, closes and reopens blocks for maintenance, commands switches, shows ticket sales and line throughput, and owns the simulation-time controls. |
+| **Track Controller** | Runs the wayside safety logic for each track territory from Boolean PLC programs. It turns CTC requests into authorized speed and authority, and controls switches, signals and railway crossings from Track Model feedback. Supports maintenance mode and manual commands. |
+| **Track Model** | Holds the track layout and the state of every block: occupancy, switches, signals, crossings and stations. It simulates passenger boarding and ticket sales, and lets the operator inject broken-rail, track-circuit and power failures. |
+| **Train Model** | Simulates train physics, passengers, doors, lights and cabin systems. It applies commands from the Train Controller, reports position and speed to the Track Model, and injects engine, brake and signal-pickup failures. |
+| **Train Controller** | Controls each train in Automatic or Manual mode: speed regulation, authority and station stops, service and emergency braking, doors, lights, announcements and failure detection. The driver and engineer work from its Main UI. |
+| **Launcher and shared clock** | Starts the five applications and hosts the single authoritative simulation clock, which it shows read-only. |
 
-## The launcher
+## Key Features
 
-`TrainControlSystem.Launcher.Wpf` is the **entry point for the overall system**.
+- Red and Green Line operation, viewable together in the CTC **Red + Green Overview** or one line at a time.
+- Track and territory visualization in CTC, Track Controller and Track Model, with live block occupancy and train
+  tracking.
+- Scheduled dispatch (CSV schedule upload or generated template) and manual dispatch from a chosen starting block.
+- Route planning, suggested speed and authority from CTC, and safety-checked authorization by the wayside.
+- Switch, signal and railway-crossing control, with block closures for maintenance.
+- Train physics on a fixed 0.1 s timestep, with automatic or manual train control and explicit station stops.
+- Passenger boarding and alighting, ticket sales, and line throughput (tickets per hour).
+- Failure injection, detection and recovery: track failures, train failures and passenger emergency brake.
+- Shared simulation clock: run, pause, 1x / 2x / 5x / 10x speed, set time, clock reset and whole-system reset.
+- Optional Raspberry Pi hardware integration for a Track Controller territory and for the hardware-controlled
+  trains (see [Optional hardware](#optional-hardware)).
 
-```
-              TrainControlSystem.Launcher.Wpf
-                          |
-                          |  Process.Start
-                          |
-     +------------+-------+-------+------------+------------+
-     |            |               |            |            |
-     v            v               v            v            v
- TrainModel   TrackModel   TrainController TrackController  CTC
-    .Wpf         .Wpf            .Wpf           .Wpf        .Wpf
-     |            |               |              |           |
-     v            v               v              v           v
-   .Core        .Core           .Core          .Core       .Core
-     |            |               |              |           |
-     +------------+-------+-------+--------------+-----------+
-                          |
-                          v
-            TrainControl.Contracts / Common
-```
+## System Requirements
 
-What this means:
+- **Operating system:** Windows 10 or 11. The applications are WPF (`net10.0-windows`).
+- **.NET:** .NET 10 SDK. All projects target .NET 10. No other NuGet packages are needed beyond MSTest for the tests.
+- **Visual Studio (optional, to build from source):** a version that supports .NET 10, with the *.NET desktop
+  development* workload. The solution was last saved with Visual Studio 2026 (version 18).
+- **Optional hardware:** Raspberry Pi 5 running 64-bit Raspberry Pi OS, connected to the PC by Ethernet.
 
-- **The launcher is the entry point for the overall system**, and nothing more.
-- **The launcher is not a train-control subsystem.** It contains no domain logic, no
-  physics, no control algorithms. That is why it has no `Launcher.Core` project.
-- **Subsystem WPF applications remain independent executables.** They are not
-  `UserControl`s hosted inside the launcher window, and the launcher holds **no C#
-  project reference** to any of them.
-- **The launcher starts subsystem executables as separate OS processes**, using
-  `System.Diagnostics.Process.Start`.
-- **Subsystem communication happens through shared contracts** sent over local
-  Windows named pipes: one newline-delimited JSON envelope (`messageType` + `payload`)
-  per connection. The envelope format, transport and endpoint names live in
-  `TrainControl.Common/Communication`. No networking, sockets, or message bus between
-  Windows modules. The single exception is the Train Controller's link to its Raspberry
-  Pi Hardware controller, which uses TCP/IP over the local network (see
-  `src/TrainController/README.md`).
-- **Process launching and subsystem communication are two separate concerns.**
-  Starting an executable says nothing about how the running programs will talk to
-  each other. Do not let the launcher grow into a message broker.
-- **The launcher hosts the shared simulation clock** (and only that): the one
-  authoritative clock for the whole system runs inside the launcher process. The
-  launcher only *displays* it; the clock is controlled from the CTC Office. See
-  [Simulation timing](#simulation-timing).
+## Getting Started
 
-### How the launcher finds the module executables
+1. Clone or obtain the repository.
+2. Open `TrainControlSystem.sln` in Visual Studio.
+3. Build the **entire solution** (*Build → Build Solution*). This restores dependencies, and the launcher needs every
+   module's executable to be built.
+4. In Solution Explorer, right-click **TrainControlSystem.Launcher.Wpf** → *Set as Startup Project*.
+5. Run the launcher (F5 or Ctrl+F5).
+6. Select **Launch All Modules**.
 
-Visual Studio builds every project into its own
-`bin\{Configuration}\{TargetFramework}` folder, so the subsystem executables are not
-siblings of the launcher executable. `ModuleLauncherService` resolves them at run time
-by walking up from its own output folder to the directory containing
-`TrainControlSystem.sln`, then reusing its own build-output suffix under each module's
-project directory:
+Launch All starts exactly one instance of each of the five production applications: CTC Office, Track Controller,
+Track Model, Train Controller and Train Model. It skips any module the launcher already has running, and each module
+can also be started on its own with its **Launch** button. The Test UI projects are development and diagnostic
+tools. They are not needed for normal operation and should stay closed, because they use the same communication
+channels as the modules they stand in for.
 
-```
-<repo root>\src\TrainModel\TrainModel.Wpf\bin\Debug\net10.0-windows\TrainModel.Wpf.exe
-            └──────── from ModuleInfo ────────┘└─ same suffix the launcher ─┘
-                                                  was built into
-```
+From the command line:
 
-This needs no configuration file and keeps working across Debug/Release and target
-framework changes.
-
-**Limitations of this development-time approach:**
-
-- It only works from a build tree. Build the **whole solution** at least once —
-  building only the launcher leaves the other `bin` folders empty and *Launch* will
-  report that the executable was not found.
-- Launcher and modules must share a configuration. Running the launcher from `Debug`
-  looks for modules in `Debug`.
-- Only processes this launcher started are tracked. A module you started yourself
-  from Visual Studio still shows as *Stopped*.
-- Module status is tracked via the `Process.Exited` event, so a module that crashes
-  correctly flips back to *Stopped*, but the launcher does not restart it.
-- There is no deployment or install story yet; a published layout would need a
-  different resolution strategy (the service falls back to looking next to itself).
-
-## Simulation timing
-
-The system has **one authoritative simulation clock**.
-
-```text
-                   clock control (SimulationTimeControlMessage)
-CTC --------------------------------------------------------->
-                                              Shared Clock
-                                    (SimulationClockService, hosted
-                                     by the Launcher process; pipe
-                                     TrainControl.SimulationClock)
-                                                   |
-                                                   | SystemTimeMessage, every 100 ms
-                                    +--------------+--------------+
-                                    |              |              |
-                                    v              v              v
-                                   CTC        Train Model    Track Model
-                                                             (ticket sales)
-```
-
-1. **CTC is the sole simulation-time authority from the user's perspective.** The CTC
-   Office header has *Run*, *Pause*, speed *1x/2x/5x/10x*, *Set Time*, *Reset Clock* and
-   *Reset System*. *Set Time* moves the clock to the entered time AND makes it the configured
-   start time for the session (12:00:00 at launch); *Reset Clock* and *Reset System* return to it.
-2. **The shared clock is the single source of truth.** `SimulationClockService`
-   (`TrainControl.Common/Timing`) owns `SystemTime`, `SpeedMultiplier` (1..10) and
-   `IsPaused`. Exactly one instance runs, inside the Launcher
-   (`Services/SimulationClockHost`). Modules are separate processes, so it is shared
-   over named pipes, not as a DI singleton. A named mutex stops a second Launcher from
-   running a second clock.
-3. **CTC sends clock CONTROL requests**, `SimulationTimeControlMessage { Command = Run |
-   Pause | SetSpeed | SetTime | ConfigureStartTime | Reset | ResetSystem, SpeedMultiplier?,
-   SystemTime? }`, to the
-   `TrainControl.SimulationClock` pipe. A request is not an acknowledgement. CTC shows
-   only the state the clock reports back, never the state it asked for. Invalid
-   requests (e.g. 50x) are rejected and leave the clock unchanged.
-4. **The shared clock sends `SystemTimeMessage { SystemTime, SpeedMultiplier, IsPaused,
-   Sequence, ClockId, StartTime, TimelineVersion, SystemReset }`** to each subscribed module pipe, once per module, every 100 ms (and
-   right after each control request). Each tick advances by the *measured* real time
-   (Stopwatch) times the speed, so a late timer causes no drift. At 1x a tick is about
-   +0.1 s of simulated time, at 5x about +0.5 s, at 10x about +1.0 s. A module that is not
-   running only misses updates. The clock keeps advancing and the other modules keep
-   receiving. Each module has at most one send in flight, so a stalled module never
-   blocks the clock. Receivers drop a state whose `Sequence` is lower than one already
-   applied from the same `ClockId` (`TrainControl.SystemClock/SystemTimeMessageFilter`).
-   `TimelineVersion` changes on every deliberate jump (set, configure, reset), so the Train
-   Model re-baselines instead of simulating the jump.
-5. **Real modules consume time but never change it.** Each module applies the messages
-   one at a time, in arrival order (CTC on its UI thread, Train Model on its UI thread).
-6. **TestUIs may simulate time for isolated module testing** (CTC.TestUI's 1x clock,
-   TrainModel.TestUI's test clock). They are test clock sources only. While the Launcher's
-   clock is publishing, CTC and the Train Model ignore TestUI clock states (no `ClockId`).
-7. **The Train Model always keeps a fixed 0.1 s physics timestep** whatever the speed.
-   It runs `newSystemTime - previousSystemTime` as N fixed steps (0.5 s elapsed is
-   5 x `Step(0.1 s)`, at any speed) and carries any remainder to the next update
-   (`TrainModel.Core/Simulation/SystemTimeStepper`).
-
-Behaviour at the edges:
-
-| Situation | Clock | CTC | Train Model |
-| --------- | ----- | --- | ----------- |
-| Startup | 12:00:00, 1x, **paused**, so nothing moves before track and schedule are loaded | Shows "Clock not connected" until the first state arrives | Trains hold still until the first time arrives |
-| First message | - | Releases trains already due | Sets its baseline only (does not simulate from 00:00) |
-| Paused | Time does not advance; state keeps being sent | Nothing becomes due | No physics steps |
-| Time set backwards / Reset | Allowed | Never un-dispatches a train; pending trains wait | Rebases. No negative or reversed physics |
-| Time set far forward (> 10 s jump) | Allowed | Releases every train it passed, in order | Rebases without simulating the gap |
-| End of day | Stops at 23:59:59 and pauses (no rollover) | - | - |
-
-**Whole-system reset (Reset System).** The Launcher's clock host coordinates it
-(`TrainControl.SystemClock/SystemResetCoordinator`): the clock pauses, clock requests other than
-Pause are refused, and each module receives a uniquely numbered `ResetMessage` in turn, upstream
-first (CTC, Track Controller, Track Model, Train Model, Train Controller). Each module confirms with
-a `ResetDoneMessage` carrying the same ID only once its reset is complete and the previous run's
-outputs are drained (`SystemResetParticipant`: repeated IDs are confirmed without resetting twice,
-older IDs ignored). Only when all five confirmed does the clock return to the start time, paused at
-1x, reported as `SystemReset.Stage = Completed`. A module that is unreachable, times out or reports a
-failure fails the reset (named in CTC); the clock stays paused, CTC refuses dispatches, and the
-dispatcher can retry. After a completed reset CTC shows every block Unknown until fresh Track
-Controller feedback arrives.
-
-**Running it:** start the Launcher, then launch CTC Office and Train Model from it (or
-run them from Visual Studio while the Launcher is open). The Launcher window shows the
-clock's state and whether CTC and Train Model are receiving it.
-
-**Subscribing another module:** handle `SystemTimeMessage` in that module's pipe
-receiver (apply it on one thread, in order, and never change it), then add the module's
-pipe to the subscriber list in `SimulationClockHost`. Only CTC may send
-`SimulationTimeControlMessage`. Current status:
-
-- **Track Model** is subscribed: its station ticket sales follow simulated time. A clock
-  state only publishes a Track Model snapshot when a station's rolling-hour sales changed
-  (about once per simulated minute), never at the 10 Hz clock rate. See
-  *Ticket sales and throughput* below.
-- **Train Controller** and **Track Controller** run their own internal test
-  simulation loops with their own speed multipliers. Their receivers do not handle
-  `SystemTimeMessage` yet. For integration they should follow system-time deltas the way
-  the Train Model does, rather than keeping independent speed controls.
-
-## Ticket sales and throughput
-
-**Throughput (tickets/hour) of a line = the sum of the tickets sold at each of its physical
-stations during the preceding simulation hour.**
-
-- **Track Model (source).** `StationTicketLedger` (`TrackModel.Core/Services`) gives every
-  physical station (blocks sharing a station name are one station) its own sales history.
-  Every simulated minute each station draws 0-3 new tickets from one persistent random source
-  (`TicketSalesOptions` holds the interval, the range and the one-hour window). Elapsed time
-  comes only from the shared clock: nothing while paused or for a repeated time, every
-  completed minute exactly once however many minutes one clock state covers, and nothing for a
-  deliberate jump (`TimelineVersion` changed, time moved backwards, another clock). A station's
-  hourly tickets are its sales in (now - 60 min, now]; older sales expire. Ticket purchases are
-  independent of trains: boarding, alighting and the waiting population never change them.
-  Customers recorded in the Track Model window ("customers arrive") are sales in the same history.
-- **Transport.** Each Track Model snapshot carries one `TicketSalesMessage` per line: a
-  complete station list (zero-sale stations included), stamped with the run's `RunId` and an
-  increasing `Sequence`. A new run (start, layout load, system reset) has a new `RunId`.
-- **CTC (aggregation).** `CTCService.ApplyTicketSales` replaces the line's station values with
-  the snapshot (never adds to them) and computes the line throughput as the sum of the known,
-  unique stations; the incoming line total is not used. A repeated or older snapshot of the same
-  run is ignored, and after a system reset so is every snapshot of the run before it. A message
-  without stations (older senders, the CTC TestUI) is a separate line-total compatibility path.
-- **CTC Office.** The Line Summary shows the selected line's throughput (tickets/hour) and each
-  station's rolling-hour sales; every line keeps updating while another one is selected.
-
-## Project types
-
-| Suffix     | What it is                                                                   |
-| ---------- | ---------------------------------------------------------------------------- |
-| `.Core`    | Class library holding domain models, business logic, and simulation logic.    |
-| `.Wpf`     | Runnable WPF desktop application — the UI for one subsystem, or the launcher. |
-
-Rules the team should keep to:
-
-- Each `.Wpf` project references its matching `.Core` project.
-- **`.Core` projects never depend on WPF.** No `Window`, `UserControl`, XAML,
-  `ViewModel`, or `ICommand` code belongs in a `.Core` project.
-- `.Core` projects never reference `.Wpf` projects.
-- Views and ViewModels live only in `.Wpf` projects.
-
-## Shared projects
-
-- **`TrainControl.Contracts`** — defines the data exchanged *between* subsystems:
-  messages, shared enums, and cross-subsystem interfaces.
-- **`TrainControl.Common`** — generic shared functionality (unit conversion, timing
-  abstractions, validation helpers) that is not specific to any subsystem.
-
-Subsystems communicate **through shared contracts**, not by referencing each other's
-internal classes. For example, `TrainController.Core` does not reference
-`TrainModel.Core`; it consumes a `TrainStateMessage` from `TrainControl.Contracts`
-instead. This keeps the five subsystems independently developable by different team
-members.
-
-## Dependency direction
-
-```
-TrainModel.Wpf
-      |
-      v
-TrainModel.Core
-      |
-      v
-TrainControl.Contracts
-```
-
-The same shape holds for every subsystem. The architectural dependency is strictly
-one-directional:
-
-```
-UI  ->  Core  ->  Contracts / Common
-```
-
-Nothing ever points back up the chain, and no arrow runs sideways between two
-subsystems' `.Core` projects.
-
-## Solution layout
-
-```
-TrainControlSystem
-│
-├── Shared
-│   ├── TrainControl.Contracts
-│   └── TrainControl.Common
-│
-├── Launcher
-│   └── TrainControlSystem.Launcher.Wpf
-│
-├── TrainModel
-│   ├── TrainModel.Core
-│   └── TrainModel.Wpf
-│
-├── TrackModel
-│   ├── TrackModel.Core
-│   └── TrackModel.Wpf
-│
-├── TrainController
-│   ├── TrainController.Abstractions
-│   ├── TrainController.Core
-│   ├── TrainController.Integration
-│   ├── TrainController.Hardware.Pi   (runs on the Raspberry Pi)
-│   └── TrainController.Wpf
-│
-├── TrackController
-│   ├── TrackController.Core
-│   └── TrackController.Wpf
-│
-├── CTC
-│   ├── CTC.Core
-│   ├── CTC.Wpf
-│   └── CTC.TestUI.Wpf   (development-only external-module simulator)
-│
-└── Tests
-    ├── TrainControl.Tests
-    └── TrainController.Wpf.Tests   (Windows-only view-model tests)
-```
-
-Those are Visual Studio **solution folders**. On disk the projects live under
-`/src/<Subsystem>/<Project>`, `/src/Launcher/TrainControlSystem.Launcher.Wpf`, and
-`/tests/TrainControl.Tests`.
-
-## Running the applications
-
-### Set the launcher as the Startup Project
-
-In Solution Explorer, right-click **TrainControlSystem.Launcher.Wpf** →
-*Set as Startup Project*.
-
-This is a per-developer Visual Studio setting stored in the `.vs` folder, which is
-not committed, so **each team member needs to do this once** after cloning.
-
-- **Pressing F5 with the launcher set as Startup Project** starts the central system
-  launcher. From there you can start individual modules or all of them.
-- **Each subsystem WPF project can still be set as the Startup Project and run by
-  itself** — right-click it → *Set as Startup Project* → F5. Nothing about the
-  launcher makes the subsystems dependent on it.
-- **Visual Studio's Multiple Startup Projects feature** (right-click the solution →
-  *Configure Startup Projects…* → *Multiple startup projects*) can also be used
-  during integration and debugging, when you want the debugger attached to several
-  subsystems at once. The launcher starts modules as plain processes, so modules
-  started *through* the launcher are not debugged by your Visual Studio session.
-
-Build the whole solution once before using the launcher, so that every module's
-executable exists.
-
-### From the command line
-
-Each `.Wpf` project is a standalone executable and can be run independently:
-
-```
-dotnet run --project src/Launcher/TrainControlSystem.Launcher.Wpf
-dotnet run --project src/TrainModel/TrainModel.Wpf
-dotnet run --project src/TrackModel/TrackModel.Wpf
-dotnet run --project src/TrainController/TrainController.Wpf
-dotnet run --project src/TrackController/TrackController.Wpf
-dotnet run --project src/CTC/CTC.Wpf
-```
-
-## Building and testing
-
-```
+```powershell
 dotnet build TrainControlSystem.sln
-dotnet test  TrainControlSystem.sln
+dotnet run --project src/Launcher/TrainControlSystem.Launcher.Wpf --no-build
 ```
 
-- Target framework: `net10.0` for libraries and tests, `net10.0-windows` for the
-  WPF applications.
-- Test framework: MSTest.
+The launcher finds the modules in the build output of the same configuration (for example `Debug`). There is no
+installer. The system runs from a build of this repository.
 
-## MVVM conventions
+## Basic System Operation
 
-Each WPF application follows the same minimal pattern:
+1. **Start the system.** Run the launcher and select **Launch All Modules**. The clock starts **paused** at 12:00:00
+   and 1x.
+2. **Track layout.** No manual loading is needed. The Track Model loads the course lines at startup, the Track
+   Controller loads its default deployment (all territories on the PC), and CTC takes its layout from the Track
+   Model. Alternative layouts and deployments can be loaded from the Track Model (*Import layout*) and the Track
+   Controller (*Controller setup*).
+3. **Set the time (optional).** In the CTC Office header, enter a time and select **Set Time**. That time also
+   becomes the start time that resets return to.
+4. **Dispatch trains.** In CTC, choose the line. Then either use **Manual Dispatch** (train ID, starting block,
+   destination, arrival time) or switch to **Automatic** and use **Schedule Builder → Upload Schedule → Queue
+   Schedule**.
+5. **Run the simulation.** Select **Run** in the CTC header and pick a speed (1x, 2x, 5x or 10x). **Pause** stops
+   time for every module. The launcher's Simulation Clock panel shows the shared time and which modules receive it.
+6. **Monitor.** Follow trains in CTC (*Dispatched Trains* and the track map), movement permissions in the Track
+   Controller, block occupancy and stations in the Track Model, and train state in the Train Model and the Train
+   Controller's Main UI.
+7. **Reset.** **Reset Clock** returns the clock to the start time. **Reset System** clears trains, schedules and
+   requests in all five modules and returns the clock to the start time, paused at 1x. All five modules must be
+   running for it to complete.
 
-- `MainWindow.xaml` is the one and only application window. (Exception:
-  `TrainController.Wpf` has two peer windows, a Main UI and a Test UI — see
-  `src/TrainController/README.md`.)
-- `MainWindow` sets its `DataContext` to `MainWindowViewModel`; code-behind contains
-  nothing else.
-- `ViewModels/ViewModelBase.cs` provides `INotifyPropertyChanged`.
-- `Commands/RelayCommand.cs` is a plain `ICommand` implementation.
-- `Views/` is for future `UserControl`s, not for a second main window.
-- No simulation or business logic in ViewModels — that belongs in `.Core`.
+### Presentation Mode
 
-The launcher follows the same pattern: its `MainWindowViewModel` exposes an
-`ObservableCollection<ModuleInfo>` plus `LaunchModuleCommand` and `LaunchAllCommand`,
-and a read-only view of the shared clock. All process work lives in
-`Services/ModuleLauncherService.cs` and the clock in `Services/SimulationClockHost.cs`,
-**never** in `MainWindow.xaml.cs`.
+Presentation Mode adds a thin navigation bar across the top of the screen for switching between the module windows,
+like tabs. It only moves the existing windows: nothing is started, restarted or paused, so the simulation and all
+communication carry on while you switch.
 
-`ViewModelBase` and `RelayCommand` are deliberately duplicated across the six WPF
-projects rather than extracted into a shared presentation library. A few duplicate
-lines are cheaper than another project for a team of this size.
+1. Select **Launch All Modules** and wait for the five windows to open.
+2. Select **Presentation Mode** in the launcher. The bar appears on the display the launcher is on, so move the
+   launcher to the projector first if needed.
+3. Select **CTC**, **Track Controller**, **Track Model**, **Train Model** or **Train Controller**. That module's
+   window comes to the front beneath the bar, and its button is highlighted. Modules that are not running are
+   greyed out.
+4. Select **Exit Presentation** on the bar (or **Exit Presentation Mode** in the launcher). The bar closes, and the
+   windows return to where they were. Every module keeps running.
+
+Presentation Mode is designed for 1920×1080 at 100% display scaling. At higher scaling, a module window that is
+larger than the space left under the bar can extend behind the taskbar.
+
+Train IDs with odd numbers are software-controlled. Even-numbered trains are assigned to the Raspberry Pi hardware
+controller and hold a fail-safe emergency brake when no Pi is connected, so use odd IDs for software-only operation.
+
+## Architecture
+
+The system is a modular C#/.NET WPF solution. Each subsystem has a `.Core` library (domain and simulation logic)
+and a `.Wpf` application (user interface), and each application runs as its own Windows process.
+
+```
+                    Launcher  (starts the modules; hosts the shared simulation clock)
+                       │  time updates to CTC, Track Model, Train Model
+    CTC Office ◄──► Track Controller ◄──► Track Model ◄──► Train Model ◄──► Train Controller
+                       ┊ TCP (optional)                                         ┊ TCP (optional)
+                 Raspberry Pi wayside                                Raspberry Pi train controller
+```
+
+- Messages between modules are defined in the shared `TrainControl.Contracts` project. Modules never reference
+  each other's internal code.
+- Local communication uses Windows named pipes (`TrainControl.Common/Communication`).
+- The launcher hosts the one authoritative simulation clock. CTC is the only module that may control it. Every other
+  module consumes time and never changes it.
+- The optional Raspberry Pi links use TCP/IP over a direct Ethernet connection.
+
+Details: [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md).
+
+## Optional hardware
+
+The standard system runs entirely in software. Two parts can optionally run on a Raspberry Pi: a Track Controller
+territory (`TrackController.Pi`) and the hardware train controller for the even-numbered trains
+(`TrainController.Hardware.Pi`). Setup, deployment and network configuration are described in their READMEs (linked
+below) and in the [hardware verification checklist](Documentation/WP3_Presentation_Readiness/Hardware_Verification_Checklist.md).
+
+## Testing
+
+The automated tests use MSTest. From the repository root:
+
+```powershell
+dotnet test TrainControlSystem.sln
+```
+
+| Project | Covers |
+| --- | --- |
+| `tests/TrainControl.Tests` | Core logic of every subsystem and the shared libraries |
+| `tests/TrackController.Tests` | Wayside logic, PLC interpreter and territory runtime |
+| `tests/CTC.Wpf.Tests`, `tests/TrackModel.Wpf.Tests`, `tests/TrackController.Wpf.Tests`, `tests/TrainController.Wpf.Tests` | View models and UI behaviour (Windows only) |
+| `tests/Launcher.Tests` | Launcher module list and Presentation Mode window layout and navigation (Windows only) |
+| `tests/Integration.Tests` | Production modules end to end over isolated pipes (long-running) |
+
+A single project can be run with, for example, `dotnet test tests/TrainControl.Tests`. Close all module windows
+before running the integration tests, because heavy CPU load affects their timing.
+
+## Known limitations
+
+- Runs from a source build only: there is no installer or packaged distribution yet.
+- The launcher tracks only the modules it started. A module started separately (from Visual Studio, for example)
+  shows as Stopped, and launching it again from the launcher starts a second copy.
+- Issues found during final acceptance testing, with workarounds, are listed in
+  [Remaining_Issues.md](Documentation/WP3_Presentation_Readiness/Remaining_Issues.md).
+
+## Documentation
+
+- [Architecture and technical reference](docs/ARCHITECTURE.md): process model, simulation clock, system reset,
+  ticket sales, project conventions
+- [Live integration guide](docs/integration/LIVE_INTEGRATION_GUIDE.md): message flow, dispatch, occupancy,
+  authority, signals, switches
+- [Failure recovery demonstration](docs/integration/FAILURE_RECOVERY_DEMO.md) ·
+  [Throughput demonstration](docs/integration/THROUGHPUT_DEMO.md)
+- [Presentation runbook](Documentation/WP3_Presentation_Readiness/Presentation_Runbook.md) and
+  [acceptance-testing results](Documentation/WP3_Presentation_Readiness/README.md)
+- Subsystems: [CTC](src/CTC/CTC.Core/README.md) · [Track Controller](src/TrackController/TrackController.Wpf/README.md)
+  ([territories](src/TrackController/TrackController.Runtime/README.md),
+  [PLC language](src/TrackController/TrackController.Core/Control/README.md),
+  [Raspberry Pi](src/TrackController/TrackController.Pi/README.md)) ·
+  [Track Model](src/TrackModel/README.md) · [Train Controller](src/TrainController/README.md)
+  ([Raspberry Pi](src/TrainController/TrainController.Hardware.Pi/README.md))
+- Shared libraries: [Contracts](src/Shared/TrainControl.Contracts/README.md) ·
+  [Common](src/Shared/TrainControl.Common/README.md)
+- UML diagrams: [docs/uml](docs/uml)

@@ -16,9 +16,13 @@ namespace TrainController.Wpf;
 /// <see cref="TrainControllerSubsystem"/> and opens the two PEER windows on it:
 /// the Main UI (Driver / Engineer) and the Test UI (Train Model stand-in).
 /// Neither window owns the other; the application exits when both are closed.
+/// When started by the central Launcher (<c>--no-test-ui</c>) only the Main UI opens.
 /// </summary>
 public partial class App : Application
 {
+    /// <summary>Command-line switch the central Launcher passes so only the Main UI opens.</summary>
+    private const string NoTestUiArgument = "--no-test-ui";
+
     private TrainControllerSubsystem? _subsystem;
     private TcpHardwareTrainControllerBackend? _hardware;
     private TrainControllerPipeReceiver? _pipeReceiver;
@@ -79,11 +83,16 @@ public partial class App : Application
         _subsystem.TestMode.SetSimplePhysics(true);
 
         var mainWindow = new MainWindow(new MainWindowViewModel(_subsystem));
-        var testWindow = new TestWindow(new TestWindowViewModel(_subsystem));
 
         MainWindow = mainWindow;
         mainWindow.Show();
-        testWindow.Show();
+
+        // The central Launcher passes --no-test-ui: integrated operation opens only the Main UI (Test
+        // Mode stays off, so model input comes from the Train Model). Run on its own, both windows open.
+        if (!e.Args.Contains(NoTestUiArgument, StringComparer.OrdinalIgnoreCase))
+        {
+            new TestWindow(new TestWindowViewModel(_subsystem)).Show();
+        }
     }
 
     protected override void OnExit(ExitEventArgs e)

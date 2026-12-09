@@ -64,6 +64,30 @@ public class ModuleLauncherService
     }
 
     /// <summary>
+    /// The process id of the module's running instance, if this launcher started it and it is still alive;
+    /// otherwise null. Used by Presentation Mode to find the module's window without starting anything.
+    /// </summary>
+    public int? GetProcessId(ModuleInfo module)
+    {
+        lock (_gate)
+        {
+            if (!_processes.TryGetValue(module.Name, out var process))
+            {
+                return null;
+            }
+
+            try
+            {
+                return process.HasExited ? null : process.Id;
+            }
+            catch (InvalidOperationException)
+            {
+                return null;
+            }
+        }
+    }
+
+    /// <summary>
     /// Starts the module's executable. Returns false and sets <paramref name="error"/>
     /// if the module is already running or its executable could not be found.
     /// </summary>
@@ -85,6 +109,7 @@ public class ModuleLauncherService
         var startInfo = new ProcessStartInfo
         {
             FileName = executablePath,
+            Arguments = module.Arguments,
             WorkingDirectory = Path.GetDirectoryName(executablePath)!,
             UseShellExecute = false
         };
@@ -107,23 +132,36 @@ public class ModuleLauncherService
             return false;
         }
 
-        process.EnableRaisingEvents = true;
-        process.Exited += (_, _) =>
-        {
-            lock (_gate)
-            {
-                _processes.Remove(module.Name);
-            }
-
-            ModuleExited?.Invoke(this, module);
-        };
-
+        // Tracked before exit notification is enabled, so even a process that exits at once is
+        // removed again by its own Exited handler.
         lock (_gate)
         {
             _processes[module.Name] = process;
         }
 
         module.IsRunning = true;
+
+        process.Exited += (_, _) =>
+        {
+            // Only the process currently tracked for this module may clear it: a late Exited from
+            // a previous instance must not untrack (and so allow a duplicate of) its replacement.
+            bool current;
+            lock (_gate)
+            {
+                current = _processes.TryGetValue(module.Name, out var tracked) && ReferenceEquals(tracked, process);
+                if (current)
+                {
+                    _processes.Remove(module.Name);
+                }
+            }
+
+            if (current)
+            {
+                ModuleExited?.Invoke(this, module);
+            }
+        };
+        process.EnableRaisingEvents = true;
+
         error = null;
         return true;
     }

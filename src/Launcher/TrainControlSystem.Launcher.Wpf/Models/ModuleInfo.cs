@@ -15,6 +15,7 @@ namespace TrainControlSystem.Launcher.Wpf.Models;
 public class ModuleInfo : INotifyPropertyChanged
 {
     private bool _isRunning;
+    private string? _navigationLabel;
 
     /// <summary>Display name shown in the launcher UI, e.g. "Train Model".</summary>
     public required string Name { get; init; }
@@ -27,6 +28,26 @@ public class ModuleInfo : INotifyPropertyChanged
     /// "src/TrainModel/TrainModel.Wpf". Used to locate the module's build output.
     /// </summary>
     public required string ProjectDirectory { get; init; }
+
+    /// <summary>
+    /// Short label for the Presentation Mode navigation bar, e.g. "CTC" for the CTC Office. Defaults to
+    /// <see cref="Name"/>.
+    /// </summary>
+    public string NavigationLabel
+    {
+        get => string.IsNullOrEmpty(_navigationLabel) ? Name : _navigationLabel;
+        init => _navigationLabel = value;
+    }
+
+    /// <summary>One-line description of the subsystem's role, shown under its name.</summary>
+    public string Description { get; init; } = string.Empty;
+
+    /// <summary>
+    /// Command-line arguments passed when the launcher starts the module, e.g. "--no-test-ui"
+    /// so the Train Controller opens only its production window during integrated operation.
+    /// Empty for modules that need none.
+    /// </summary>
+    public string Arguments { get; init; } = string.Empty;
 
     /// <summary>True while a process started by this launcher is still alive.</summary>
     public bool IsRunning

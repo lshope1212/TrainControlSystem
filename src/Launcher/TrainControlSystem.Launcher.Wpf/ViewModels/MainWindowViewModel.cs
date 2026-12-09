@@ -1,5 +1,5 @@
 using System.Collections.ObjectModel;
-using System.Windows;
+using System.ComponentModel;
 using System.Windows.Input;
 using System.Windows.Threading;
 using TrainControl.Common.Timing;
@@ -17,83 +17,130 @@ namespace TrainControlSystem.Launcher.Wpf.ViewModels;
 /// </summary>
 public class MainWindowViewModel : ViewModelBase
 {
+    /// <summary>
+    /// Passed to the Train Controller when the launcher starts it: integrated operation opens only its
+    /// production (Driver / Engineer) window, not its Test UI. Run on its own, it still opens both.
+    /// </summary>
+    public const string NoTestUiArgument = "--no-test-ui";
+
     private readonly ModuleLauncherService _launcher;
     private readonly Dispatcher _dispatcher;
-    private readonly Dictionary<string, string> _deliveryByModule = new Dictionary<string, string>();
-
     private SimulationClockState _clockState;
-    private string _clockDelivery = string.Empty;
     private string _clockNotice = string.Empty;
-    private string _statusMessage = string.Empty;
+    private string _statusMessage = "Ready. Select Launch All Modules to start the system.";
+    private bool _statusIsError;
 
-    public MainWindowViewModel(ModuleLauncherService launcher, SimulationClockHost clockHost, Dispatcher dispatcher)
+    public MainWindowViewModel(
+        ModuleLauncherService launcher, SimulationClockHost clockHost, Dispatcher dispatcher,
+        IModuleWindowManager windowManager)
     {
+        ArgumentNullException.ThrowIfNull(windowManager);
         _launcher = launcher ?? throw new ArgumentNullException(nameof(launcher));
         ArgumentNullException.ThrowIfNull(clockHost);
         _dispatcher = dispatcher ?? throw new ArgumentNullException(nameof(dispatcher));
         _launcher.ModuleExited += OnModuleExited;
 
         _clockState = clockHost.Current;
-        foreach (var name in clockHost.SubscriberNames)
-        {
-            _deliveryByModule[name] = "waiting";
-        }
-
-        _clockDelivery = FormatDelivery();
+        ClockDelivery = new ObservableCollection<ClockDeliveryRow>(
+            clockHost.SubscriberNames.Select(name => new ClockDeliveryRow(name, "waiting")));
 
         // Clock events arrive on background threads.
         clockHost.StatePublished += (_, state) => _dispatcher.BeginInvoke(() => ClockState = state);
         clockHost.DeliveryStatusChanged += (_, status) => _dispatcher.BeginInvoke(() => ApplyDelivery(status));
         clockHost.StatusReported += (_, notice) => _dispatcher.BeginInvoke(() => ClockNotice = notice);
 
+        // The five production subsystems, and only these: Launch All never starts a Test UI or other
+        // development tool. Launch order is the list order.
         Modules = new ObservableCollection<ModuleInfo>
         {
             new()
             {
                 Name = "Train Model",
+                Description = "Train physics, passengers and on-board systems",
                 ExecutableName = "TrainModel.Wpf.exe",
                 ProjectDirectory = "src/TrainModel/TrainModel.Wpf"
             },
             new()
             {
                 Name = "Track Model",
+                Description = "Track layout, occupancy, stations and ticket sales",
                 ExecutableName = "TrackModel.Wpf.exe",
                 ProjectDirectory = "src/TrackModel/TrackModel.Wpf"
             },
             new()
             {
                 Name = "Train Controller",
+                Description = "Automatic and manual train control",
                 ExecutableName = "TrainController.Wpf.exe",
-                ProjectDirectory = "src/TrainController/TrainController.Wpf"
+                ProjectDirectory = "src/TrainController/TrainController.Wpf",
+                Arguments = NoTestUiArgument
             },
             new()
             {
                 Name = "Track Controller",
+                Description = "Wayside safety logic, switches, signals and crossings",
                 ExecutableName = "TrackController.Wpf.exe",
                 ProjectDirectory = "src/TrackController/TrackController.Wpf"
             },
             new()
             {
                 Name = "CTC Office",
+                NavigationLabel = "CTC",
+                Description = "Dispatching, scheduling and simulation-time control",
                 ExecutableName = "CTC.Wpf.exe",
                 ProjectDirectory = "src/CTC/CTC.Wpf"
             }
         };
 
+        foreach (var module in Modules)
+        {
+            module.PropertyChanged += OnModulePropertyChanged;
+        }
+
         LaunchModuleCommand = new RelayCommand(
             execute: parameter => LaunchModule(parameter as ModuleInfo),
             canExecute: parameter => parameter is ModuleInfo { IsRunning: false });
 
-        LaunchAllCommand = new RelayCommand(_ => LaunchAll());
+        LaunchAllCommand = new RelayCommand(_ => LaunchAll(), _ => RunningCount < Modules.Count);
+
+        Presentation = new PresentationModeViewModel(Modules, _launcher.GetProcessId, windowManager);
+        Presentation.PropertyChanged += (_, e) =>
+        {
+            if (e.PropertyName == nameof(PresentationModeViewModel.IsActive))
+            {
+                OnPropertyChanged(nameof(PresentationButtonText));
+                if (!Presentation.IsActive)
+                {
+                    // However it ended: the Launcher's button, the bar's Exit button or closing the Launcher.
+                    SetStatus("Presentation Mode ended. Module windows are back where they were.", isError: false);
+                }
+            }
+        };
+        TogglePresentationModeCommand = new RelayCommand(_ => TogglePresentationMode());
     }
 
+    /// <summary>Presentation Mode's navigation bar: switches between the running module windows.</summary>
+    public PresentationModeViewModel Presentation { get; }
+
+    public ICommand TogglePresentationModeCommand { get; }
+
+    public string PresentationButtonText => Presentation.IsActive ? "Exit Presentation Mode" : "Presentation Mode";
+
     public string Title => "Train Control System";
+
+    public string Subtitle => "Integrated railway control and simulation";
 
     public ObservableCollection<ModuleInfo> Modules { get; }
 
     public ICommand LaunchModuleCommand { get; }
 
     public ICommand LaunchAllCommand { get; }
+
+    /// <summary>Number of modules this launcher started that are still running.</summary>
+    public int RunningCount => Modules.Count(module => module.IsRunning);
+
+    /// <summary>E.g. "3 of 5 running".</summary>
+    public string RunningSummary => $"{RunningCount} of {Modules.Count} running";
 
     /// <summary>Authoritative state of the shared simulation clock, as last distributed.</summary>
     public SimulationClockState ClockState
@@ -107,6 +154,7 @@ public class MainWindowViewModel : ViewModelBase
                 OnPropertyChanged(nameof(StartTimeDisplay));
                 OnPropertyChanged(nameof(SimulationSpeedDisplay));
                 OnPropertyChanged(nameof(ClockStatusDisplay));
+                OnPropertyChanged(nameof(IsClockRunning));
             }
         }
     }
@@ -120,12 +168,11 @@ public class MainWindowViewModel : ViewModelBase
 
     public string ClockStatusDisplay => ClockState.IsPaused ? "Paused" : "Running";
 
+    /// <summary>True while the shared clock is advancing (drives the clock status badge colour).</summary>
+    public bool IsClockRunning => !ClockState.IsPaused;
+
     /// <summary>Whether each subscribed module is receiving clock updates, e.g. "CTC: receiving".</summary>
-    public string ClockDelivery
-    {
-        get => _clockDelivery;
-        private set => SetProperty(ref _clockDelivery, value);
-    }
+    public ObservableCollection<ClockDeliveryRow> ClockDelivery { get; }
 
     /// <summary>Latest clock notice (e.g. the last control request CTC sent).</summary>
     public string ClockNotice
@@ -141,6 +188,13 @@ public class MainWindowViewModel : ViewModelBase
         private set => SetProperty(ref _statusMessage, value);
     }
 
+    /// <summary>True when <see cref="StatusMessage"/> reports a launch failure.</summary>
+    public bool StatusIsError
+    {
+        get => _statusIsError;
+        private set => SetProperty(ref _statusIsError, value);
+    }
+
     private void LaunchModule(ModuleInfo? module)
     {
         if (module is null)
@@ -148,32 +202,83 @@ public class MainWindowViewModel : ViewModelBase
             return;
         }
 
-        StatusMessage = _launcher.LaunchModule(module, out var error)
-            ? $"Started {module.Name}."
-            : error ?? string.Empty;
+        var started = _launcher.LaunchModule(module, out var error);
+        SetStatus(started ? $"Started {module.Name}." : error ?? $"{module.Name} could not be started.", isError: !started);
     }
 
     private void LaunchAll()
     {
-        var errors = _launcher.LaunchAll(Modules);
+        var alreadyRunning = RunningCount;
+        if (alreadyRunning == Modules.Count)
+        {
+            SetStatus("All modules are already running.", isError: false);
+            return;
+        }
 
-        StatusMessage = errors.Count == 0
-            ? "Started all modules."
-            : string.Join("  ", errors);
+        // Starts only the modules that are not running; one failure does not stop the others.
+        var errors = _launcher.LaunchAll(Modules);
+        var started = RunningCount - alreadyRunning;
+
+        var summary = started == 1 ? "Started 1 module." : $"Started {started} modules.";
+        if (alreadyRunning > 0)
+        {
+            summary += $" {alreadyRunning} already running.";
+        }
+
+        SetStatus(errors.Count == 0 ? summary : $"{summary}  {string.Join("  ", errors)}", isError: errors.Count > 0);
+    }
+
+    private void TogglePresentationMode()
+    {
+        if (Presentation.IsActive)
+        {
+            Presentation.Exit();
+            return;
+        }
+
+        Presentation.Enter();
+        SetStatus(RunningCount == Modules.Count
+            ? "Presentation Mode: use the bar at the top of the screen to switch modules."
+            : $"Presentation Mode: {RunningSummary}. Modules that are not running are unavailable on the bar.",
+            isError: false);
+    }
+
+    private void SetStatus(string message, bool isError)
+    {
+        StatusMessage = message;
+        StatusIsError = isError;
     }
 
     private void ApplyDelivery(ClockDeliveryStatus status)
     {
-        _deliveryByModule[status.ModuleName] = status.Detail;
-        ClockDelivery = FormatDelivery();
+        var row = ClockDelivery.FirstOrDefault(candidate => candidate.ModuleName == status.ModuleName);
+        if (row is null)
+        {
+            row = new ClockDeliveryRow(status.ModuleName, status.Detail);
+            ClockDelivery.Add(row);
+        }
+
+        row.Detail = status.Detail;
+        row.IsReceiving = status.IsReachable;
     }
 
-    private string FormatDelivery() =>
-        string.Join("  •  ", _deliveryByModule.Select(module => $"{module.Key}: {module.Value}"));
+    private void OnModulePropertyChanged(object? sender, PropertyChangedEventArgs e)
+    {
+        if (e.PropertyName == nameof(ModuleInfo.IsRunning))
+        {
+            OnPropertyChanged(nameof(RunningCount));
+            OnPropertyChanged(nameof(RunningSummary));
+        }
+    }
 
     private void OnModuleExited(object? sender, ModuleInfo module)
     {
-        // Process.Exited fires on a background thread; marshal back to the UI thread.
-        Application.Current?.Dispatcher.Invoke(() => module.IsRunning = false);
+        // Process.Exited fires on a background thread; marshal back to the UI thread. Re-query the
+        // commands at once so the module's Launch button re-enables without waiting for user input.
+        _dispatcher.BeginInvoke(() =>
+        {
+            module.IsRunning = false;
+            CommandManager.InvalidateRequerySuggested();
+        });
     }
 }
