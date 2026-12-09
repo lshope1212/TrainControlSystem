@@ -88,6 +88,24 @@ installer. The system runs from a build of this repository.
    requests in all five modules and returns the clock to the start time, paused at 1x. All five modules must be
    running for it to complete.
 
+### Presentation Mode
+
+Presentation Mode adds a thin navigation bar across the top of the screen for switching between the module windows,
+like tabs. It only moves the existing windows: nothing is started, restarted or paused, so the simulation and all
+communication carry on while you switch.
+
+1. Select **Launch All Modules** and wait for the five windows to open.
+2. Select **Presentation Mode** in the launcher. The bar appears on the display the launcher is on, so move the
+   launcher to the projector first if needed.
+3. Select **CTC**, **Track Controller**, **Track Model**, **Train Model** or **Train Controller**. That module's
+   window comes to the front beneath the bar, and its button is highlighted. Modules that are not running are
+   greyed out.
+4. Select **Exit Presentation** on the bar (or **Exit Presentation Mode** in the launcher). The bar closes, and the
+   windows return to where they were. Every module keeps running.
+
+Presentation Mode is designed for 1920×1080 at 100% display scaling. At higher scaling, a module window that is
+larger than the space left under the bar can extend behind the taskbar.
+
 Train IDs with odd numbers are software-controlled. Even-numbered trains are assigned to the Raspberry Pi hardware
 controller and hold a fail-safe emergency brake when no Pi is connected, so use odd IDs for software-only operation.
 
@@ -133,6 +151,7 @@ dotnet test TrainControlSystem.sln
 | `tests/TrainControl.Tests` | Core logic of every subsystem and the shared libraries |
 | `tests/TrackController.Tests` | Wayside logic, PLC interpreter and territory runtime |
 | `tests/CTC.Wpf.Tests`, `tests/TrackModel.Wpf.Tests`, `tests/TrackController.Wpf.Tests`, `tests/TrainController.Wpf.Tests` | View models and UI behaviour (Windows only) |
+| `tests/Launcher.Tests` | Launcher module list and Presentation Mode window layout and navigation (Windows only) |
 | `tests/Integration.Tests` | Production modules end to end over isolated pipes (long-running) |
 
 A single project can be run with, for example, `dotnet test tests/TrainControl.Tests`. Close all module windows

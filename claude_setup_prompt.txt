@@ -1,265 +1,228 @@
-We are approaching final delivery and packaging of the Train Control System. The integrated system is now largely complete, and I want to make two final product-polish changes before packaging.
+# Implement Lightweight Presentation Mode Navigation Bar
 
-Inspect the current repository and implement the following changes. Keep the scope narrow, avoid unnecessary architectural changes, and preserve all existing integrated system behavior.
+## Objective
 
-# Task 1: Polish the Central Launcher
+The Train Control System is approaching final packaging and its WP3 system demonstration. Currently, the Launcher starts each module in its own independent window, and users navigate between modules using the Windows taskbar.
 
-The launcher is the primary entry point for the finished Train Control System. Its current appearance is functional but resembles an internal development utility rather than a finished software product.
+During our final presentation, we will frequently need to switch between module interfaces to demonstrate communication, integration, and system behavior.
 
-The relevant project is:
+Implement a lightweight, optional **Presentation Mode** in the Launcher that provides persistent, tab-like navigation between the existing module windows.
 
-`src/Launcher/TrainControlSystem.Launcher.Wpf`
+This should be a window management enhancement, NOT an architectural refactor of the system.
 
-Relevant files include:
+## 1. Investigate the Existing Implementation
 
-- `MainWindow.xaml`
-- `ViewModels/MainWindowViewModel.cs`
-- `Models/ModuleInfo.cs`
-- `Services/ModuleLauncherService.cs`
-- `Services/SimulationClockHost.cs`
+Before making changes, inspect the current repository and determine:
 
-## 1.1 Visual improvements
+- How the Launcher starts and manages each module.
+- Whether the module windows are hosted in separate processes or within the same process.
+- How existing module instances and window handles can be identified.
+- How module startup, shutdown, and window activation are currently handled.
+- Whether any module windows have minimum size constraints.
 
-Redesign the launcher to look clean, modern, professional, and appropriate for a railway control software product.
+Choose the simplest implementation compatible with the existing architecture. Reuse existing functionality wherever possible.
 
-Do not make the interface more complex. This is primarily a visual refinement of the existing functionality.
+## 2. Presentation Mode
 
-Use the following design direction:
+Add a clearly labeled **Presentation Mode** button to the existing Launcher.
 
-- A professional header containing the Train Control System title and a short subtitle, such as "Integrated railway control and simulation."
-- A restrained, light-colored interface with a navy-blue or similarly professional accent color.
-- Consistent typography, margins, alignment, and spacing.
-- A clearly defined System Modules section.
-- Clean, consistently sized rows for each production subsystem.
-- Clearly visible Running and Stopped status indicators, using green and neutral gray respectively, alongside text labels.
-- Consistently styled individual Launch buttons.
-- A prominent primary Launch All Modules button.
-- A dedicated Simulation Clock section with a larger, easily readable system time display.
-- A clean presentation of the existing simulation speed, clock status, configured start time, and clock delivery information.
-- A small status area for launch results, errors, and other existing notices.
-- Optionally, a simple running-module count if it can be implemented cleanly using existing module state.
+When enabled, Presentation Mode should display a thin, persistent, always-on-top navigation bar across the top of the selected display.
 
-Keep the interface compact and straightforward. Do not introduce navigation menus, tabs, settings pages, unnecessary animations, external UI libraries, or new dependencies.
+The navigation bar should contain five buttons, in this order:
 
-Use native WPF controls, styles, and resources. Maintain the existing MVVM structure.
+1. CTC
+2. Track Controller
+3. Track Model
+4. Train Model
+5. Train Controller
 
-Ensure the window displays correctly at typical Windows display scaling settings and that content is not clipped when the window is resized.
+Include a small, clearly identifiable control for exiting Presentation Mode.
 
-## 1.2 Launch All behavior
+Conceptually, the layout should resemble:
 
-The Launch All button must launch exactly one instance of each of the five production subsystem applications:
+```text
+┌──────────────────────────────────────────────────────────────────────────────┐
+│ Train Control System                                      Exit Presentation │
+├─────────┬──────────────────┬─────────────┬─────────────┬─────────────────────┤
+│   CTC   │ Track Controller │ Track Model │ Train Model │  Train Controller   │
+├─────────┴──────────────────┴─────────────┴─────────────┴─────────────────────┤
+│                                                                              │
+│                                                                              │
+│                    Existing Selected Module Window                           │
+│                                                                              │
+│                                                                              │
+└──────────────────────────────────────────────────────────────────────────────┘
+```
 
-1. CTC Office — `CTC.Wpf.exe`
-2. Track Controller — `TrackController.Wpf.exe`
-3. Track Model — `TrackModel.Wpf.exe`
-4. Train Controller — `TrainController.Wpf.exe`
-5. Train Model — `TrainModel.Wpf.exe`
+The navigation bar and module windows should remain independent windows. The appearance should resemble a tabbed application without actually embedding the modules into tabs.
 
-No Test UI, test harness, external-module simulator, smoke-test application, or other development-only application should be launched as part of this operation.
+## 3. Module Navigation Behavior
 
-The existing MainWindowViewModel already appears to explicitly enumerate the five production executables, and ModuleLauncherService already contains process-tracking and duplicate-prevention logic. Inspect and verify this implementation before changing it. Do not rewrite working functionality unnecessarily.
+When a module button is clicked:
 
-Specifically verify that:
+- Locate the existing running instance of that module.
+- Restore its window if minimized.
+- Bring its window to the foreground.
+- Position and size its window appropriately beneath the navigation bar.
+- Visually highlight the active module button.
+- Keep the navigation bar visible and accessible.
 
-- Launch All starts one instance of each production module from a clean startup.
-- Clicking Launch All repeatedly does not create duplicate module instances.
-- If some modules are already running through the launcher, Launch All starts only the remaining modules.
-- Individual Launch buttons continue to work correctly.
-- Closing a module correctly updates its status in the launcher.
-- A closed module can be relaunched.
-- No production module indirectly starts a Test UI during normal integrated startup.
-- Launch failures are reported clearly without preventing other modules from launching.
+Switching between modules must NOT:
 
-Keep the production module list explicit. Do not dynamically discover and launch every executable in the solution.
+- Create new module instances.
+- Restart or reinitialize modules.
+- Reset simulation state.
+- Pause the simulation.
+- Interrupt communication between modules.
+- Interrupt Raspberry Pi connections.
+- Clear any previously entered information or UI selections.
 
-Test UI projects should remain available in the repository for development and testing. Do not delete them or remove their existing standalone functionality. They simply must not be part of normal integrated system startup.
+All modules should continue running normally regardless of which module is currently being displayed.
 
-Preserve the current executable path-resolution behavior unless a specific defect is discovered. Do not introduce a new deployment or installer architecture as part of this task.
+Use existing WPF window references when appropriate. If modules are running in separate processes, consider using process tracking and standard Win32 APIs such as `ShowWindow`, `SetForegroundWindow`, and `SetWindowPos`.
 
-## 1.3 Preserve simulation clock behavior
+Account for Windows foreground activation restrictions and stale window handles. Avoid unnecessary polling, aggressive focus stealing, or complicated workarounds.
 
-The launcher hosts the authoritative shared simulation clock. Its appearance may be improved, but its underlying behavior must remain unchanged.
+## 4. Window Positioning and Screen Management
 
-Preserve:
+While Presentation Mode is enabled:
 
-- The single authoritative system clock.
-- CTC ownership of simulation-time controls.
-- Clock startup in the paused state.
-- Existing clock subscriptions and delivery reporting.
-- Simulation speed and configured start time behavior.
-- Reset Clock and Reset System behavior.
-- Existing named-pipe communication.
-- Existing clock-host lifetime and single-instance protections.
+- Reserve a small amount of vertical screen space for the navigation bar.
+- Display the selected module beneath the navigation bar, using the remaining available screen space.
+- Avoid overlapping existing module controls.
+- Respect existing module minimum window sizes.
+- Account for Windows display scaling and DPI.
+- Support the display on which Presentation Mode is activated, including an external presentation monitor or projector.
+- Ensure modal dialogs, file selection dialogs, and other module popups remain usable.
 
-The launcher must remain a read-only display of simulation time. Do not add simulation controls to the launcher.
+The primary target resolution for the final presentation is 1920×1080.
 
-Do not modify train routing, dispatching, authority, occupancy, train physics, throughput, hardware communication, or other subsystem behavior as part of the visual redesign.
+Do not make significant changes to individual module layouts to accommodate Presentation Mode. If a module cannot fit perfectly, prioritize usability and preserving its existing functionality.
 
-# Task 2: Finalize the Root README
+## 5. Visual Design
 
-Replace the root `README.md` with a concise, professional README appropriate for the final delivered Train Control System.
+Keep the navigation bar simple, compact, and professional.
 
-The current README contains outdated development-status statements, including references to subsystems being architecture placeholders. It also contains extensive implementation-level explanations that are no longer appropriate for the primary repository README.
+- Match the updated Launcher styling where practical.
+- Use evenly spaced, clearly labeled module buttons.
+- Provide an obvious visual indication of the currently active module.
+- Use subtle hover effects.
+- Make the text sufficiently readable when projected onto a screen.
+- Minimize unnecessary vertical space.
 
-Review the actual current implementation before writing the replacement. Do not rely on outdated descriptions in the existing README.
+Do not introduce animations, complex navigation menus, additional dashboards, or unnecessary decorative elements.
 
-The new README should present the system as an integrated railway control and simulation software product rather than an ongoing development journal.
+The goal is to maximize the amount of screen space available for the actual module interfaces.
 
-## 2.1 Recommended README structure
+## 6. Startup and Shutdown Behavior
 
-### Train Control System
+Preserve the existing normal Launcher functionality.
 
-Provide a brief overview of the system, its purpose, and its integrated operation.
+The recommended presentation workflow should be:
 
-### System Modules
+1. Open the Launcher.
+2. Click Launch All.
+3. Wait for the five production modules to initialize.
+4. Click Presentation Mode.
+5. Navigate between the modules using the persistent navigation bar.
+6. Exit Presentation Mode when finished.
 
-Briefly describe the responsibilities of:
+Launch All must continue to launch exactly one instance of each production module and must not launch any Test UIs.
 
-- Centralized Traffic Control (CTC Office)
-- Track Controller
-- Track Model
-- Train Controller
-- Train Model
-- Central Launcher and shared simulation clock
+If Presentation Mode is enabled before all modules have initialized, handle unavailable modules gracefully. Do not automatically create duplicate instances.
 
-Keep these descriptions concise and accurate to the actual implementation.
+If a module is closed unexpectedly while Presentation Mode is active, handle the missing window gracefully without crashing the Launcher or affecting the remaining modules.
 
-### Key Features
+When exiting Presentation Mode:
 
-Summarize the major implemented capabilities of the system. Verify each capability against the current codebase before including it.
+- Remove the persistent navigation bar.
+- Restore normal independent window behavior.
+- Restore previous module window placement and state where practical.
+- Leave all running modules and simulation state intact.
 
-Potential features include:
+Closing or exiting Presentation Mode must not shut down the system.
 
-- Integrated Red and Green Line operation
-- Track territory visualization and monitoring
-- Scheduled and manual train dispatch
-- Train routing, speed commands, and movement authority
-- Block occupancy and train tracking
-- Switches, signals, and railway crossing control
-- Train physics and movement simulation
-- Automatic and manual train control
-- Station stops and passenger simulation
-- Ticket sales and line throughput monitoring
-- Failure detection and recovery
-- Shared simulation clock and adjustable simulation speed
-- Whole-system reset
-- Raspberry Pi hardware integration, where applicable
+## 7. Architectural Constraints
 
-Do not claim functionality that is not actually implemented. Distinguish optional hardware functionality from the standard software-only simulation.
+This is a final-stage usability enhancement. The existing system architecture must be preserved.
 
-### System Requirements
+Do NOT:
 
-Identify the actual requirements based on the solution and project files, including:
+- Refactor module windows into WPF UserControls.
+- Embed or reparent existing module windows using `SetParent` or similar techniques.
+- Consolidate independent module processes.
+- Modify module communication protocols.
+- Modify module business logic or ViewModels.
+- Modify the shared clock or simulation lifecycle.
+- Modify train dispatching, routing, tracking, authority, or safety logic.
+- Modify Raspberry Pi communication.
+- Introduce unnecessary third-party dependencies.
+- Remove the existing standalone window workflow.
 
-- Supported operating system
-- Required .NET SDK version
-- Visual Studio requirements for building from source
-- Any additional required dependencies
-- Optional hardware requirements
+Keep changes confined to the Launcher project wherever possible.
 
-Do not guess version numbers.
+If implementing this feature requires significant architectural changes outside the Launcher, stop and report the limitation rather than proceeding with a risky refactor.
 
-### Getting Started
+## 8. Testing and Validation
 
-Provide clear, concise instructions for running the system from the repository:
+Build the solution and run the existing automated tests.
 
-1. Clone or obtain the repository.
-2. Open `TrainControlSystem.sln` in Visual Studio.
-3. Restore dependencies and build the entire solution.
-4. Set `TrainControlSystem.Launcher.Wpf` as the startup project.
-5. Run the launcher.
-6. Select Launch All Modules.
+Add focused tests for any new Launcher window-management logic that can reasonably be tested automatically.
 
-Explain that normal integrated operation launches the five production subsystem applications and does not require Test UIs.
+Where Windows-specific UI behavior requires manual testing, provide a concise checklist and clearly distinguish verified behavior from behavior that still requires manual verification.
 
-Include command-line build or launch instructions if they are useful and verified against the actual project structure.
+Validate the following:
 
-### Basic System Operation
+- Launch All starts exactly five production modules.
+- No Test UIs are launched.
+- Presentation Mode activates successfully.
+- All five navigation buttons activate their corresponding existing windows.
+- Repeated navigation does not create duplicate instances.
+- The navigation bar remains visible.
+- Module controls and dialogs remain accessible.
+- System time continues advancing while switching modules.
+- Trains continue propagating through the system while switching modules.
+- Module communication remains uninterrupted.
+- Pause, Run, and 10x simulation speed continue functioning.
+- Reset System continues functioning.
+- Presentation Mode can be entered and exited repeatedly.
+- Normal standalone window operation remains available.
+- The interface is usable at 1920×1080.
+- Missing, minimized, or closed module windows are handled gracefully.
 
-Provide a short explanation of the normal integrated startup workflow, including:
+Specifically consider the following WP3 presentation workflows:
 
-- Starting the launcher and production modules.
-- Loading or initializing the appropriate track layout.
-- Loading a schedule or manually dispatching trains through the CTC Office.
-- Starting and controlling simulation time from the CTC Office.
-- Monitoring train movement and subsystem state.
-- Resetting the system when necessary.
+**Opening Scenario:**
+- Launch the entire system.
+- Briefly display each of the five module interfaces.
+- Return to the CTC and demonstrate wall-clock simulation speed.
 
-Verify the actual startup sequence and required user actions. Do not invent steps or reference nonexistent files.
+**Scenario 1 — Morning Service:**
+- Dispatch a train from the CTC.
+- Switch to the Track Controller to demonstrate received speed and authority.
+- Switch between the Track Model, Track Controller, and CTC to demonstrate occupancy propagation.
+- Return to the CTC to demonstrate manual and automatic dispatching, schedules, and throughput.
+- Switch between the CTC, Train Model, and Train Controller to demonstrate pausing and resuming the simulation.
 
-### Architecture
+These workflows should become easier to demonstrate without changing their underlying behavior.
 
-Provide a brief overview of the modular C#/.NET WPF architecture.
+## 9. Documentation
 
-Explain that:
+Add a brief explanation of Presentation Mode to the README, including how to activate it, navigate between modules, and exit it.
 
-- The subsystem applications run as separate processes.
-- Shared contracts define inter-module communication.
-- Windows named pipes are used for local subsystem communication.
-- The launcher hosts the authoritative shared simulation clock.
-- Hardware communication uses its applicable separate interface.
+Keep the documentation concise and consistent with the final customer-facing README.
 
-A small architecture diagram is acceptable if it improves clarity, but avoid large diagrams or extensive implementation details.
+## 10. Final Deliverables
 
-### Testing
+After completing the implementation, provide:
 
-Provide a concise explanation of how to run the automated tests using the actual test projects and supported commands.
-
-Explain that Test UIs are development and diagnostic tools and are not required for normal integrated system operation.
-
-### Documentation
-
-Link to existing relevant user documentation, technical documentation, and other useful resources within the repository.
-
-Verify that every linked file actually exists.
-
-## 2.2 README quality requirements
-
-- Keep the README concise and easy to navigate.
-- Use professional, customer-facing language.
-- Remove outdated development-status statements.
-- Remove obsolete TODOs, temporary integration instructions, and historical development commentary.
-- Avoid framing the software primarily as a course assignment.
-- Avoid unnecessarily detailed internal implementation explanations.
-- Do not invent capabilities, contributors, licenses, version numbers, or deployment instructions.
-- Do not claim that an installer or packaged distribution exists unless one actually exists.
-- Document genuine remaining limitations accurately.
-- Preserve important technical information from the old README in an appropriate existing technical documentation location if it is not already documented elsewhere.
-- Do not create a large collection of new documentation files unnecessarily.
-
-Aim for approximately 100–150 lines or fewer, provided all essential information is covered.
-
-# Task 3: Verification
-
-After completing both changes:
-
-1. Build the entire solution and resolve any build errors introduced by these changes.
-2. Run the existing automated test suites and report the results.
-3. Run the launcher and verify its visual appearance if the environment supports WPF execution.
-4. Verify Launch All from a clean startup.
-5. Verify repeated Launch All operations do not create duplicate processes.
-6. Verify no Test UI processes are launched.
-7. Verify individual module launching and relaunching.
-8. Verify that the existing shared simulation clock remains functional.
-9. Verify that the README instructions and documentation links are accurate.
-10. Review the final diff to ensure no unrelated subsystem functionality was changed.
-
-If any live UI verification cannot be performed, explicitly state which checks remain unverified rather than reporting them as passed.
-
-# Final Deliverables
-
-Implement the changes directly in the current working branch.
-
-Provide a concise summary containing:
-
-- Files modified.
-- Launcher visual improvements.
-- Launch All behavior and any defects discovered.
-- README changes.
+- A summary of the changes.
+- A list of modified and added files.
+- An explanation of how module windows are identified, positioned, and activated.
 - Build and test results.
-- Any remaining limitations or manual verification steps.
-- Any issues that may affect upcoming final packaging.
+- Any remaining manual verification requirements.
+- Any known limitations.
 
-Do not commit, push, or merge changes automatically.
+Keep the implementation as simple and maintainable as possible. Prioritize system stability over visual perfection.
 
-The objective is a polished, reliable entry point and a professional final README, without introducing unnecessary complexity or destabilizing the integrated system before delivery.
+The existing system is approaching completion. This enhancement should make it easier to operate and demonstrate, not introduce a new layer of architectural complexity.

@@ -64,6 +64,30 @@ public class ModuleLauncherService
     }
 
     /// <summary>
+    /// The process id of the module's running instance, if this launcher started it and it is still alive;
+    /// otherwise null. Used by Presentation Mode to find the module's window without starting anything.
+    /// </summary>
+    public int? GetProcessId(ModuleInfo module)
+    {
+        lock (_gate)
+        {
+            if (!_processes.TryGetValue(module.Name, out var process))
+            {
+                return null;
+            }
+
+            try
+            {
+                return process.HasExited ? null : process.Id;
+            }
+            catch (InvalidOperationException)
+            {
+                return null;
+            }
+        }
+    }
+
+    /// <summary>
     /// Starts the module's executable. Returns false and sets <paramref name="error"/>
     /// if the module is already running or its executable could not be found.
     /// </summary>

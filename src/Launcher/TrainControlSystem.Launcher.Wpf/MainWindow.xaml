@@ -54,6 +54,10 @@
                                         Style="{StaticResource PrimaryButton}"
                                         Command="{Binding LaunchAllCommand}"
                                         ToolTip="Start every module that is not already running"/>
+                                <Button DockPanel.Dock="Right" Content="{Binding PresentationButtonText}"
+                                        Style="{StaticResource SecondaryButton}" MinHeight="40" Margin="0,0,10,0"
+                                        Command="{Binding TogglePresentationModeCommand}"
+                                        ToolTip="Show a navigation bar across the top of this display for switching between the running module windows. Modules keep running; nothing is restarted."/>
                                 <TextBlock Text="Starts each subsystem that is not already running. Already running modules are not started twice."
                                            Style="{StaticResource MutedText}" VerticalAlignment="Center" Margin="0,0,16,0"/>
                             </DockPanel>

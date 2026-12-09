@@ -30,8 +30,11 @@ public class MainWindowViewModel : ViewModelBase
     private string _statusMessage = "Ready. Select Launch All Modules to start the system.";
     private bool _statusIsError;
 
-    public MainWindowViewModel(ModuleLauncherService launcher, SimulationClockHost clockHost, Dispatcher dispatcher)
+    public MainWindowViewModel(
+        ModuleLauncherService launcher, SimulationClockHost clockHost, Dispatcher dispatcher,
+        IModuleWindowManager windowManager)
     {
+        ArgumentNullException.ThrowIfNull(windowManager);
         _launcher = launcher ?? throw new ArgumentNullException(nameof(launcher));
         ArgumentNullException.ThrowIfNull(clockHost);
         _dispatcher = dispatcher ?? throw new ArgumentNullException(nameof(dispatcher));
@@ -82,6 +85,7 @@ public class MainWindowViewModel : ViewModelBase
             new()
             {
                 Name = "CTC Office",
+                NavigationLabel = "CTC",
                 Description = "Dispatching, scheduling and simulation-time control",
                 ExecutableName = "CTC.Wpf.exe",
                 ProjectDirectory = "src/CTC/CTC.Wpf"
@@ -98,7 +102,29 @@ public class MainWindowViewModel : ViewModelBase
             canExecute: parameter => parameter is ModuleInfo { IsRunning: false });
 
         LaunchAllCommand = new RelayCommand(_ => LaunchAll(), _ => RunningCount < Modules.Count);
+
+        Presentation = new PresentationModeViewModel(Modules, _launcher.GetProcessId, windowManager);
+        Presentation.PropertyChanged += (_, e) =>
+        {
+            if (e.PropertyName == nameof(PresentationModeViewModel.IsActive))
+            {
+                OnPropertyChanged(nameof(PresentationButtonText));
+                if (!Presentation.IsActive)
+                {
+                    // However it ended: the Launcher's button, the bar's Exit button or closing the Launcher.
+                    SetStatus("Presentation Mode ended. Module windows are back where they were.", isError: false);
+                }
+            }
+        };
+        TogglePresentationModeCommand = new RelayCommand(_ => TogglePresentationMode());
     }
+
+    /// <summary>Presentation Mode's navigation bar: switches between the running module windows.</summary>
+    public PresentationModeViewModel Presentation { get; }
+
+    public ICommand TogglePresentationModeCommand { get; }
+
+    public string PresentationButtonText => Presentation.IsActive ? "Exit Presentation Mode" : "Presentation Mode";
 
     public string Title => "Train Control System";
 
@@ -200,6 +226,21 @@ public class MainWindowViewModel : ViewModelBase
         }
 
         SetStatus(errors.Count == 0 ? summary : $"{summary}  {string.Join("  ", errors)}", isError: errors.Count > 0);
+    }
+
+    private void TogglePresentationMode()
+    {
+        if (Presentation.IsActive)
+        {
+            Presentation.Exit();
+            return;
+        }
+
+        Presentation.Enter();
+        SetStatus(RunningCount == Modules.Count
+            ? "Presentation Mode: use the bar at the top of the screen to switch modules."
+            : $"Presentation Mode: {RunningSummary}. Modules that are not running are unavailable on the bar.",
+            isError: false);
     }
 
     private void SetStatus(string message, bool isError)
