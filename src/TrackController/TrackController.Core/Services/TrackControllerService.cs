@@ -349,6 +349,7 @@ public sealed partial class TrackControllerService
 
     private void InitializeBlocks()
     {
+        _bufferMinimums.Clear();
         _blocks = _configuration.Blocks.ToDictionary(blockDefinition => blockDefinition.BlockId, blockDefinition => new Block(blockDefinition), StringComparer.Ordinal);
         _owned = WaysideConfiguration.GetOwnedIds(_configuration);
         _neighbors = WaysideConfiguration.GetNeighborIds(_configuration);

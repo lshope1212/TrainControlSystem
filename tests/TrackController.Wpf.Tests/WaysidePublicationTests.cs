@@ -122,6 +122,31 @@ public sealed class WaysidePublicationTests
             Assert.AreEqual("Approved", movement.MovementStatus);
             Assert.IsFalse(MessageSerializer.CreateEnvelope(nameof(WaysideSnapshotMessage), reportedSnapshot).Payload.TryGetProperty("authorizations", out _), "Results are serialized only on the target blocks.");
 
+            // A temporary stop keeps the protected route and request ID on both wire interfaces.
+            runtime.LatestSnapshot = snapshot with
+            {
+                Blocks = snapshot.Blocks.Select(b => b.BlockId == "A" ? b with
+                {
+                    ObstructionSpeedHold = true, ObstructionBlockId = "blocked",
+                    MovementStatus = "Restricted", MovementReason = "Zero-speed obstruction buffer"
+                } : b.BlockId == "B" ? b with
+                {
+                    Continuation = new WaysideContinuation("request", "next", "A", 7, 150)
+                    { ObstructionSpeedHold = true, ObstructionBlockId = "blocked" }
+                } : b).ToArray()
+            };
+            await UntilAsync(() => latest["A"].CommandedSpeedMetersPerSecond == 0 && latest["A"].AuthorityMeters == 250
+                && latest["B"].CommandedSpeedMetersPerSecond == 0 && latest["B"].AuthorityMeters == 150
+                && ctc.Any(e => e.MessageType == nameof(BlockStatusBatchMessage)
+                    && MessageSerializer.DeserializePayload<BlockStatusBatchMessage>(e).Statuses.Any(b => b.Movement is
+                        { State: MovementAuthorizationState.Restricted, AuthorizedAuthorityMeters: 250, AuthorizedSpeedMetersPerSecond: 0 })));
+            Assert.AreEqual("request", latest["B"].MovementRequestId);
+            Assert.AreEqual("A", latest["B"].AuthorityEntryBlockId);
+            Assert.AreEqual(250d, track.FindBlock("A")!.AuthorityMeters);
+            Assert.AreEqual(0d, track.FindBlock("A")!.CommandedSpeedMetersPerSecond);
+            runtime.LatestSnapshot = snapshot;
+            await UntilAsync(() => latest["A"].CommandedSpeedMetersPerSecond == 7 && latest["A"].AuthorityMeters == 250);
+
             runtime.LatestSnapshot = snapshot with { Blocks = snapshot.Blocks.Select(b => b with { Request = null }).ToArray() };
             await UntilAsync(() => latest["A"].AuthorityMeters == 0 && latest["A"].CommandedSpeedMetersPerSecond == 0);
 

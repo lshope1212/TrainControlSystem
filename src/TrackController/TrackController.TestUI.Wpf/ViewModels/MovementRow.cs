@@ -15,7 +15,7 @@ public sealed record MovementRow(WaysideBlockStatus Value, bool IsCurrent = true
 
     public string RequestedAuthority => DisplayUnits.FormatFeet(Value.Request!.SuggestedAuthorityMeters);
 
-    public string AuthorizedSpeed => IsCurrent ? DisplayUnits.FormatMph(Value.AuthorizedSpeedMetersPerSecond) : "—";
+    public string AuthorizedSpeed => IsCurrent ? DisplayUnits.FormatMph(Value.CommandedSpeedMetersPerSecond) : "—";
 
     public string AuthorizedAuthority => IsCurrent ? DisplayUnits.FormatFeet(Value.AuthorizedAuthorityMeters) : "—";
 

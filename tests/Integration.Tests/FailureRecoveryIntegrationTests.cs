@@ -25,7 +25,7 @@ namespace TrainControl.Integration.Tests;
 /// is commanded, the train physically moves again and completes its ORIGINAL plan without a redispatch, re-plan or reset.</para>
 /// </remarks>
 [TestClass]
-public sealed class FailureRecoveryIntegrationTests
+public sealed partial class FailureRecoveryIntegrationTests
 {
     internal static readonly string[] Route =
     [

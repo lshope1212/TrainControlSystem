@@ -45,6 +45,7 @@ public sealed partial class TrackControllerService
 
         _lastPulse = now;
         PruneStaged();
+        PruneObstructionBuffers();
         // What the live CTC routes need of each switch, before any switch is commanded.
         var switchDemands = ComputeSwitchDemands();
         foreach (var block in _blocks.Values.Where(block => _configuration.CoordinatedRoutes || _owned.Contains(block.Definition.BlockId)))
@@ -145,7 +146,12 @@ public sealed partial class TrackControllerService
         }
         ArmApproachLocks(_lastResults, authorizations, now);
         _lastResults = authorizations;
+        var buffers = authorizations.Where(result => result.AuthorizedAuthorityMeters > 0)
+            .ToDictionary(result => result.Request.RequestId, result => FindObstructionBuffer(result.Request));
         var continuations = ComputeContinuations(authorizations);
+        foreach (var (id, continuation) in continuations.ToArray())
+            if (buffers.GetValueOrDefault(continuation.PredecessorRequestId) is { } buffer && buffer.Blocks.Contains(id))
+                continuations[id] = continuation with { ObstructionSpeedHold = true, ObstructionBlockId = buffer.ObstructionId };
         var resultsByBlock = authorizations.ToDictionary(result => result.Request.TargetBlockId);
         var blockStatuses = _blocks.Values.Where(block => _configuration.CoordinatedRoutes || _owned.Contains(block.Definition.BlockId) || _neighbors.Contains(block.Definition.BlockId)).Select(block =>
         {
@@ -154,6 +160,8 @@ public sealed partial class TrackControllerService
             bool fresh = IsFresh(block);
             resultsByBlock.TryGetValue(definition.BlockId, out var movement);
             var request = movement.Request;
+            var buffer = request is null ? null : buffers.GetValueOrDefault(request.RequestId);
+            bool bufferStop = buffer?.Blocks.Contains(definition.BlockId) == true;
             return new WaysideBlockStatus(definition.BlockId, definition.LengthMeters, definition.SpeedLimitMetersPerSecond,
                 definition.NextBlockIds.AsReadOnly(), definition.MapX, definition.MapY, definition.NormalNextBlockId is not null,
                 definition.HasSignal, definition.HasCrossing, feedback?.Occupancy ?? OccupancyState.Unknown,
@@ -173,7 +181,10 @@ public sealed partial class TrackControllerService
                 },
                 AuthorizedSpeedMetersPerSecond = movement.AuthorizedSpeedMetersPerSecond,
                 AuthorizedAuthorityMeters = movement.AuthorizedAuthorityMeters,
-                MovementStatus = movement.Status ?? "", MovementReason = movement.Reason ?? "",
+                ObstructionSpeedHold = bufferStop,
+                ObstructionBlockId = bufferStop ? buffer!.ObstructionId : "",
+                MovementStatus = bufferStop ? "Restricted" : movement.Status ?? "",
+                MovementReason = bufferStop ? $"Zero-speed buffer before block {buffer!.ObstructionId}; authority remains protected." : movement.Reason ?? "",
                 SwitchAlignment = block.SwitchStatus,
                 Continuation = continuations.GetValueOrDefault(definition.BlockId)
             };

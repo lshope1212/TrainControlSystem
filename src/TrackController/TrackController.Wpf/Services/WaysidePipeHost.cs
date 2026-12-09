@@ -423,7 +423,7 @@ public sealed class WaysidePipeHost : IAsyncDisposable
     {
         string signature = string.Join(";", snapshot.Blocks
             .Where(block => block.Request is not null || block.Continuation is not null)
-            .Select(block => $"{block.BlockId}|{block.Request?.RequestId}|{block.MovementStatus}|{block.AuthorizedSpeedMetersPerSecond:R}|{block.AuthorizedAuthorityMeters:R}|{block.Continuation}"))
+            .Select(block => $"{block.BlockId}|{block.Request?.RequestId}|{block.MovementStatus}|{block.CommandedSpeedMetersPerSecond:R}|{block.AuthorizedAuthorityMeters:R}|{block.Continuation}"))
             + $"|{snapshot.IsPaused}|{snapshot.IsMaintenanceMode}"
             // Signal commands too: a prepared route's proceed aspect (whose report the grant waits for)
             // and a restrictive aspect after a revocation reach the Track Model without the periodic wait.
@@ -480,7 +480,7 @@ public sealed class WaysidePipeHost : IAsyncDisposable
             RequestId = request.RequestId,
             TrainId = request.TrainId,
             State = granted ? evaluated : MovementAuthorizationState.Withheld,
-            AuthorizedSpeedMetersPerSecond = granted ? block.AuthorizedSpeedMetersPerSecond : 0,
+            AuthorizedSpeedMetersPerSecond = granted ? block.CommandedSpeedMetersPerSecond : 0,
             AuthorizedAuthorityMeters = granted ? block.AuthorizedAuthorityMeters : 0,
             Reason = granted || evaluated == MovementAuthorizationState.Withheld ? block.MovementReason : WithheldReason(snapshot, block, current),
             SupersededRequestId = request.PredecessorRequestId ?? string.Empty
@@ -533,7 +533,7 @@ public sealed class WaysidePipeHost : IAsyncDisposable
             yield return new TrackModelCommandMessage
             {
                 BlockId = block.BlockId,
-                CommandedSpeedMetersPerSecond = permitted ? block.AuthorizedSpeedMetersPerSecond : continuation?.AuthorizedSpeedMetersPerSecond ?? 0,
+                CommandedSpeedMetersPerSecond = permitted ? block.CommandedSpeedMetersPerSecond : continuation?.CommandedSpeedMetersPerSecond ?? 0,
                 // Preserve the fixed limit measured from this target block's entry; never copy it unchanged onto
                 // route blocks. A continuation is the same end point measured from the next block's entry.
                 AuthorityMeters = permitted ? block.AuthorizedAuthorityMeters : continuation?.AuthorizedAuthorityMeters ?? 0,

@@ -46,7 +46,7 @@ runtime.StatusChanged += message => Console.WriteLine($"{DateTimeOffset.Now:T} {
 string? previousStatus = null;
 runtime.SnapshotProduced += snapshot =>
 {
-    string state = snapshot.IsPaused ? "CONTROLLER NOT READY" : snapshot.Authorizations.Any(authorization => authorization.AuthorizedAuthorityMeters > 0) ? "MOVEMENT PERMITTED" : "STOP / NO AUTHORIZATION";
+    string state = snapshot.IsPaused ? "CONTROLLER NOT READY" : snapshot.Authorizations.Any(authorization => authorization.AuthorizedAuthorityMeters > 0 && authorization.CommandedSpeedMetersPerSecond > 0) ? "MOVEMENT PERMITTED" : "STOP / SPEED OR AUTHORITY RESTRICTED";
     string status = $"{snapshot.WaysideId}: {state}; fresh blocks {snapshot.Blocks.Count(blockStatus => blockStatus.IsFresh)}/{snapshot.Blocks.Count}; PLC {snapshot.PlcName}";
     if (status != previousStatus)
     {

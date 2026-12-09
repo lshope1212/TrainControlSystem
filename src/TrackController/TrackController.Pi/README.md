@@ -8,7 +8,7 @@ The original **PLC program** option was only a local preview. To execute on hard
 
 The Pi executes the assigned `plc boolean_v1` source with the same scalar Boolean interpreter as Windows. The program evaluates the interlocks and calculates commanded speed and authority through explicit AND/OR/NOT equations in the PLC file. C# handles I/O, unit encoding/decoding, clocks, and an independent unsafe-output veto. It does not precompute the normal movement decision for the PLC.
 
-The [PLC language contract](../TrackController.Core/Control/README.md) explains the inputs, output bits, fixed-point representation and scan sequence. Select **Wayside territories → Advanced → Replace selected PLC…** in maintenance mode to assign a program, then save applied choices to retain it. The source is uploaded when establishing each Pi session. Old permission-only PLC files are rejected. Rebuild/redeploy the Pi package for protocol version 11.
+The [PLC language contract](../TrackController.Core/Control/README.md) explains the inputs, output bits, fixed-point representation and scan sequence. Select **Wayside territories → Advanced → Replace selected PLC…** in maintenance mode to assign a program, then save applied choices to retain it. The source is uploaded when establishing each Pi session. Old permission-only PLC files are rejected. Rebuild/redeploy the Pi package for protocol version 13.
 
 ## Recommended connection at school
 
@@ -145,7 +145,7 @@ For existing tunneled setups, run the Pi executable with `--bind 127.0.0.1`, sta
 
 ### Versions and shared hardware
 
-Windows and Pi runtimes must use compatible protocol versions (currently 11). Rebuild, copy and restart after runtime/protocol changes; a current Git branch does not make an old published folder or installed binary current. The optional LED process uses BCM GPIO 17, 27 and 22; reserve these from the Train Controller's hardware if using it. The Track Controller publish script does not modify or start her program.
+Windows and Pi runtimes must use compatible protocol versions (currently 13). Rebuild, copy and restart after runtime/protocol changes; a current Git branch does not make an old published folder or installed binary current. The optional LED process uses BCM GPIO 17, 27 and 22; reserve these from the Train Controller's hardware if using it. The Track Controller publish script does not modify or start her program.
 
 ## Optional indication LEDs
 

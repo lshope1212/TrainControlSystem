@@ -30,7 +30,11 @@ public sealed record WaysideBlockStatus(
     string? StationName = null)
 {
     public MovementSuggestionMessage? Request { get; init; }
+    /// <summary>Validated route speed ceiling before the independent obstruction stop. Use CommandedSpeedMetersPerSecond for the actual output.</summary>
     public double AuthorizedSpeedMetersPerSecond { get; init; }
+    public bool ObstructionSpeedHold { get; init; }
+    public string ObstructionBlockId { get; init; } = "";
+    public double CommandedSpeedMetersPerSecond => ObstructionSpeedHold ? 0 : AuthorizedSpeedMetersPerSecond;
     public double AuthorizedAuthorityMeters { get; init; }
     public string MovementStatus { get; init; } = "";
     public string MovementReason { get; init; } = "";
@@ -64,4 +68,9 @@ public sealed record WaysideContinuation(
     string SuccessorRequestId,
     string EntryBlockId,
     double AuthorizedSpeedMetersPerSecond,
-    double AuthorizedAuthorityMeters);
+    double AuthorizedAuthorityMeters)
+{
+    public bool ObstructionSpeedHold { get; init; }
+    public string ObstructionBlockId { get; init; } = "";
+    public double CommandedSpeedMetersPerSecond => ObstructionSpeedHold ? 0 : AuthorizedSpeedMetersPerSecond;
+}

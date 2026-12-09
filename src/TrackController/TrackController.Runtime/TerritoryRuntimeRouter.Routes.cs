@@ -133,6 +133,7 @@ public sealed partial class TerritoryRuntimeRouter
             if (speed <= 0) authority = 0;
             if (authority <= 0) speed = 0;
             else _issued.TryAdd(key, (request, authority));
+            var bufferHold = checks.FirstOrDefault(check => check?.ObstructionSpeedHold == true);
             string status = "Withheld";
             if (authority > 0)
             {
@@ -150,7 +151,10 @@ public sealed partial class TerritoryRuntimeRouter
             blocks[original.BlockId] = original with
             {
                 AuthorizedAuthorityMeters = authority, AuthorizedSpeedMetersPerSecond = speed,
-                MovementStatus = status, MovementReason = reason
+                ObstructionSpeedHold = authority > 0 && bufferHold is not null,
+                ObstructionBlockId = bufferHold?.ObstructionBlockId ?? "",
+                MovementStatus = authority > 0 && bufferHold is not null ? "Restricted" : status,
+                MovementReason = authority > 0 && bufferHold is not null ? bufferHold.MovementReason : reason
             };
         }
         var grants = blocks.Values.Where(block => block.Request is not null).ToDictionary(block => (_entries[Owner(block.BlockId)].Configuration.LineName, block.Request!.RequestId));
@@ -166,8 +170,13 @@ public sealed partial class TerritoryRuntimeRouter
             if (prepared && grants.TryGetValue((_entries[owner].Configuration.LineName, continuation.PredecessorRequestId), out var predecessor)
                 && predecessor.AuthorizedAuthorityMeters > predecessor.LengthMeters + 1e-6 && predecessor.AuthorizedSpeedMetersPerSecond > 0)
             {
+                var heldContinuation = peers.Select(index => snapshots[index].RouteAssessments
+                    .FirstOrDefault(check => check.BlockId == original.BlockId)?.Continuation)
+                    .FirstOrDefault(item => item?.ObstructionSpeedHold == true);
                 approved = continuation with
                 {
+                    ObstructionSpeedHold = predecessor.ObstructionSpeedHold || heldContinuation is not null,
+                    ObstructionBlockId = heldContinuation?.ObstructionBlockId ?? predecessor.ObstructionBlockId,
                     AuthorizedAuthorityMeters = Math.Min(continuation.AuthorizedAuthorityMeters, predecessor.AuthorizedAuthorityMeters - predecessor.LengthMeters),
                     AuthorizedSpeedMetersPerSecond = Math.Min(continuation.AuthorizedSpeedMetersPerSecond, predecessor.AuthorizedSpeedMetersPerSecond)
                 };

@@ -13,3 +13,18 @@ The sample is longer because all gates are visible. Policy statements such as `a
 Limits: 256 KiB UTF-8 source, 4,096 assignments, 512 tokens per expression, 32 nested expressions. Inputs cannot be overwritten; duplicate names, missing output bits, forward references, helper calls and non-Boolean expressions are rejected. Old permission-only and `vital_bits_v1` files are rejected. Use the updated files and matching protocol-v6 Windows/Pi binaries.
 
 This is a tested course simulation, not a certified vital controller.
+
+
+## Obstruction speed buffer
+
+After the PLC and independent checks validate a route, the Track Controller can apply an additional zero-speed hold while retaining that route's authority. This is an independent restrictive interlock; it never grants authority the PLC withheld. The Boolean PLC source and the shared CTC/Train Model message formats are unchanged.
+
+Starting immediately before the first occupied, closed, pending-closure, unknown or stale block ahead, the controller collects whole clear blocks backwards until their total length covers at least the current block's full length. It also enforces a braking minimum: `v² / (2 × 0.6) + v × 2 + 5` metres, using the greater of the requested speed and the highest track speed limit on the approach. The 0.6 m/s² effective deceleration is conservative against the project's 1.2 m/s² service brake and course grades (up to 5%); the delay allowance is two simulated seconds and the clearance margin is 5 m. This is a project operating envelope, not protection against arbitrary brake failure or a new obstruction inside the distance already needed to stop.
+
+The largest buffer requirement seen for that train/obstruction is retained until the obstruction clears, so entry into a shorter block cannot release the hold prematurely. A CTC request normally ends just before the obstruction: the controller also checks the unambiguous next connection beyond that request, respecting switch direction. An unrelated switch branch does not create a buffer.
+
+The buffer applies a zero command in its blocks and in prepared next-block codes. The clear buffer remains protected by the original authority, keeping reservations, CTC tracking and handoffs valid. The actual obstruction is never included. Renewals preserve the hold; clear feedback releases it without permanently capping a successor's speed at zero. Normal watchdog, lease, switch, crossing and PLC vetoes still withdraw authority as before.
+
+`WaysideBlockStatus.AuthorizedSpeedMetersPerSecond` and the continuation's matching field retain the validated route ceiling internally. `ObstructionSpeedHold` overlays the stop; `CommandedSpeedMetersPerSecond` is the actual speed published to **both** CTC and Track Model and displayed in both Track Controller UIs. This distinction stays within the Track Controller module. No CTC or Train Controller production code changes are required.
+
+Both the Windows Track Controller and Pi service must run protocol **13** builds so every participant understands the temporary hold. The existing original or readable WP3 PLC remains uploadable. Older Pi binaries must be rebuilt/redeployed and restarted; their version mismatch is rejected.
