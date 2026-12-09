@@ -6,7 +6,8 @@ namespace TrackController.Runtime;
 /// <summary>Shared message envelopes over an ordered request/reply stream over TCP (direct Pi connection or optional SSH tunnel).</summary>
 internal sealed class PiProtocol : IDisposable
 {
-    public const int Version = 11;
+    // Version 12 requires both peers to run the diverse PLC voter; an older Pi must not silently bypass it.
+    public const int Version = 12;
     private const int MaxCharacters = 1_048_576;
     private readonly StreamReader _reader;
     private readonly StreamWriter _writer;
