@@ -1,457 +1,265 @@
-# WP3 Final Presentation — Full System Acceptance Testing and Dry Run
+We are approaching final delivery and packaging of the Train Control System. The integrated system is now largely complete, and I want to make two final product-polish changes before packaging.
 
-## Background
+Inspect the current repository and implement the following changes. Keep the scope narrow, avoid unnecessary architectural changes, and preserve all existing integrated system behavior.
 
-We are approaching the final Work Package 3 presentation for the Train Control System. Development is nearly complete, and our team is preparing to record a video demonstrating all required presentation rubric items.
+# Task 1: Polish the Central Launcher
 
-Our presentation strategy is documented in `WP3_plan.pdf`. The presentation consists of a series of interconnected scenarios representing one continuous day of operation on the Green Line.
+The launcher is the primary entry point for the finished Train Control System. Its current appearance is functional but resembles an internal development utility rather than a finished software product.
 
-The goal of this task is to perform a comprehensive pre-presentation dry run, verify that the current implementation can successfully execute every planned scenario, identify any remaining defects, and prepare the materials necessary to make the actual presentation reliable and repeatable.
+The relevant project is:
 
-This is primarily a system acceptance testing and integration verification task, not a feature development task.
+`src/Launcher/TrainControlSystem.Launcher.Wpf`
 
-## 1. Understand the current system
+Relevant files include:
 
-Before making any changes:
+- `MainWindow.xaml`
+- `ViewModels/MainWindowViewModel.cs`
+- `Models/ModuleInfo.cs`
+- `Services/ModuleLauncherService.cs`
+- `Services/SimulationClockHost.cs`
 
-- Read the entirety of `WP3_plan.pdf`, including the scenario descriptions, rubric coverage tables, setup instructions, open issues, and fallback procedures.
-- Inspect the current repository and understand the latest implementation of all modules.
-- Identify the current communication interfaces, shared services, simulation clock, track layouts, routing algorithms, schedule formats, PLC logic, hardware communication, and reset mechanisms.
-- Inspect all existing unit, integration, and end-to-end tests.
-- Identify existing test harnesses that can exercise the actual production module implementations.
-- Record the current branch and commit used for testing.
-- Preserve all existing uncommitted teammate changes.
+## 1.1 Visual improvements
 
-Do not assume that the presentation document accurately reflects the current implementation. Some of the issues mentioned in the document may have already been resolved, and some planned demonstration steps may not match the actual UI.
+Redesign the launcher to look clean, modern, professional, and appropriate for a railway control software product.
 
-Build the entire solution and run all existing automated tests before proceeding. Record the baseline results.
+Do not make the interface more complex. This is primarily a visual refinement of the existing functionality.
 
-## 2. Establish a rubric verification matrix
+Use the following design direction:
 
-Create a verification matrix covering every rubric item listed in the presentation plan.
+- A professional header containing the Train Control System title and a short subtitle, such as "Integrated railway control and simulation."
+- A restrained, light-colored interface with a navy-blue or similarly professional accent color.
+- Consistent typography, margins, alignment, and spacing.
+- A clearly defined System Modules section.
+- Clean, consistently sized rows for each production subsystem.
+- Clearly visible Running and Stopped status indicators, using green and neutral gray respectively, alongside text labels.
+- Consistently styled individual Launch buttons.
+- A prominent primary Launch All Modules button.
+- A dedicated Simulation Clock section with a larger, easily readable system time display.
+- A clean presentation of the existing simulation speed, clock status, configured start time, and clock delivery information.
+- A small status area for launch results, errors, and other existing notices.
+- Optionally, a simple running-module count if it can be implemented cleanly using existing module state.
 
-For each rubric item, identify:
+Keep the interface compact and straightforward. Do not introduce navigation menus, tabs, settings pages, unnecessary animations, external UI libraries, or new dependencies.
 
-- Rubric item number.
-- Description and point value.
-- Associated presentation scenario.
-- Responsible module.
-- Relevant implementation files.
-- Existing test coverage.
-- Required UI interaction.
-- Expected observable behavior.
-- Actual observed behavior.
-- Verification method.
-- Pass, fail, partial, or unverified status.
+Use native WPF controls, styles, and resources. Maintain the existing MVVM structure.
 
-Distinguish between functionality that:
+Ensure the window displays correctly at typical Windows display scaling settings and that content is not clipped when the window is resized.
 
-- Exists in the source code.
-- Passes an isolated unit test.
-- Passes a production-path integration test.
-- Has been verified through the actual UI.
-- Requires physical hardware verification.
+## 1.2 Launch All behavior
 
-Do not mark a rubric item as fully verified merely because its implementation exists or an isolated test passes.
+The Launch All button must launch exactly one instance of each of the five production subsystem applications:
 
-## 3. Scenario 0 — System startup
+1. CTC Office — `CTC.Wpf.exe`
+2. Track Controller — `TrackController.Wpf.exe`
+3. Track Model — `TrackModel.Wpf.exe`
+4. Train Controller — `TrainController.Wpf.exe`
+5. Train Model — `TrainModel.Wpf.exe`
 
-Verify the complete system startup sequence.
+No Test UI, test harness, external-module simulator, smoke-test application, or other development-only application should be launched as part of this operation.
 
-Test:
+The existing MainWindowViewModel already appears to explicitly enumerate the five production executables, and ModuleLauncherService already contains process-tracking and duplicate-prevention logic. Inspect and verify this implementation before changing it. Do not rewrite working functionality unnecessarily.
 
-- Starting all modules through the Launcher.
-- Availability of all five module UIs.
-- Shared simulation clock initialization.
-- Wall-clock operation at 1x speed.
-- Successful initialization of all required module communication.
-- Loading the Green Line track layout.
-- Loading and assigning Track Controller territories.
-- Initialization of both software and hardware controller configurations.
-- System reset immediately before beginning operation.
+Specifically verify that:
 
-Determine the exact startup and loading order required.
+- Launch All starts one instance of each production module from a clean startup.
+- Clicking Launch All repeatedly does not create duplicate module instances.
+- If some modules are already running through the launcher, Launch All starts only the remaining modules.
+- Individual Launch buttons continue to work correctly.
+- Closing a module correctly updates its status in the launcher.
+- A closed module can be relaunched.
+- No production module indirectly starts a Test UI during normal integrated startup.
+- Launch failures are reported clearly without preventing other modules from launching.
 
-Verify whether the Launcher, reset, and hardware initialization issues identified in the presentation document still exist.
+Keep the production module list explicit. Do not dynamically discover and launch every executable in the solution.
 
-## 4. Scenario 1 — Morning service: dispatch and schedule
+Test UI projects should remain available in the repository for development and testing. Do not delete them or remove their existing standalone functionality. They simply must not be part of normal integrated system startup.
 
-Execute the complete CTC scenario.
+Preserve the current executable path-resolution behavior unless a specific defect is discovered. Do not introduce a new deployment or installer architecture as part of this task.
 
-Test the following:
+## 1.3 Preserve simulation clock behavior
 
-1. Manually dispatch Train 001 using a destination station and desired arrival time.
-2. Verify that CTC generates a valid route, suggested speed, and authority.
-3. Verify that speed and authority are transmitted to the Track Controller and remain within applicable safety limits.
-4. Track the train as it leaves the yard.
-5. Verify occupancy propagation from the Train Model through the Track Model and Track Controller to the CTC.
-6. Manually dispatch a separate train to a specific destination block.
-7. Switch from manual to automatic dispatch mode.
-8. Load a valid demonstration schedule.
-9. Verify automatic dispatch of scheduled trains.
-10. Verify that Train 002 is assigned to the hardware Train Controller as intended.
-11. Verify throughput calculation and display.
-12. Pause the system and verify that simulation time and train movement stop consistently across modules.
-13. Resume operation.
-14. Enable 10x simulation speed and verify that the system continues functioning correctly.
-15. Return to 1x simulation speed.
-
-Pay particular attention to:
+The launcher hosts the authoritative shared simulation clock. Its appearance may be improved, but its underlying behavior must remain unchanged.
 
-- Train ID uniqueness.
-- Potential conflicts between manually dispatched and scheduled trains.
-- Invalid or conflicting routes.
-- Dispatch queue behavior.
-- Starting block availability.
-- Authority gaps during block transitions.
-- Incorrect or stale occupancy information.
-- Schedule timing.
-- Throughput calculation.
-- Train behavior when switching simulation speed.
-- Hardware timing limitations.
-
-Throughput is defined as ticket sales per line per hour. Ticket sales originate in the Track Model at individual stations, are communicated to the CTC, and are aggregated by the CTC. Verify correct line separation, simulation-time handling, reset behavior, and absence of duplicate counting. Determine and document the implemented hourly calculation convention.
-
-Identify the exact destination stations, blocks, train IDs, arrival times, and schedule entries necessary for a reliable demonstration.
-
-## 5. Scenario 2 — Wayside safety
-
-Execute the Track Controller scenario using the trains dispatched during Scenario 1.
-
-Verify:
-
-- Successful loading of the demonstration PLC file.
-- Compliance with the Boolean-only PLC requirement.
-- Automatic switch positioning for an approaching train.
-- Correct switch positions displayed in the Track Model.
-- Correct traffic signal behavior.
-- Consistency of traffic signal states across modules.
-- Crossing light and gate activation as a train approaches.
-- Crossing deactivation after the train passes.
-- Operation of PLC logic and independent safety checks.
-- Authority withholding when safe movement cannot be established.
-- Closing a block for maintenance through CTC.
-- Safe stopping before a closed block.
-- Manual switch commands originating from CTC and passing through the Track Controller.
-- Manual switch commands originating from the Track Controller UI.
-- Reopening blocks and returning the affected territory to normal operation.
-
-Specifically investigate the GREEN-19 and GREEN-108 crossings identified in the presentation document.
-
-Identify the exact switches, crossings, signals, blocks, and train routes that should be used during the presentation.
-
-Ensure that the maintenance demonstration does not leave the trains permanently stranded or prevent subsequent scenarios from being completed.
-
-## 6. Scenario 3 — Track and environment
-
-Execute the Track Model scenario.
-
-Verify:
-
-- Loading and displaying the Green Line layout.
-- Display of track properties including length, grade, elevation, speed limit, direction, crossing information, heaters, and beacons.
-- Transmission of track circuit speed and authority to the Train Model.
-- Consistency between transmitted and received track circuit data.
-- Ticket sales generation at stations.
-- Waiting passenger counts.
-- Passenger boarding and disembarking during station stops.
-- Appropriate updates to train passenger counts.
-- Environmental temperature changes.
-- Track heater activation below the configured temperature threshold.
-- Broken rail failure.
-- Track circuit failure.
-- Power failure.
-
-For each failure:
-
-- Inject the failure using the actual supported mechanism.
-- Verify the appropriate indication in the Track Model.
-- Verify propagation to other affected modules.
-- Verify safe authority and train behavior.
-- Clear the failure.
-- Verify that normal operation can resume.
-
-Determine which specific blocks should be used for each failure demonstration so that the main presentation trains remain available for later scenarios.
-
-## 7. Scenario 4 — Inside the train
-
-Execute the Train Model scenario.
-
-Verify:
-
-- Power command effects on force, acceleration, and velocity.
-- Consistency with the implemented physical equations and units.
-- Grade and passenger mass effects.
-- Display of train properties and dimensions.
-- Crew and passenger counts.
-- Track circuit speed and authority reception.
-- Beacon information reception.
-- Cabin temperature behavior.
-- Exterior light commands.
-- Door commands.
-- Appropriate door-side behavior at stations.
-- Passenger emergency brake activation.
-- Passenger emergency brake reset behavior.
-- Service brake operation.
-- Engine failure.
-- Signal pickup failure.
-- Brake failure.
-
-For each failure, verify the actual detection, indication, fail-safe response, clearing procedure, and recovery behavior across the Train Model and Train Controller.
-
-Pay particular attention to whether a train can resume movement after the failure is cleared and the Train Controller is reset.
-
-Determine the exact sequence of operations necessary to demonstrate these features without leaving Train 001 unusable for Scenario 5.
-
-## 8. Scenario 5 — Driver and engineer
-
-Execute the Train Controller scenario.
+Preserve:
 
-Verify:
+- The single authoritative system clock.
+- CTC ownership of simulation-time controls.
+- Clock startup in the paused state.
+- Existing clock subscriptions and delivery reporting.
+- Simulation speed and configured start time behavior.
+- Reset Clock and Reset System behavior.
+- Existing named-pipe communication.
+- Existing clock-host lifetime and single-instance protections.
 
-- Automatic speed regulation.
-- Compliance with commanded speed and authority.
-- Display and interpretation of remaining authority.
-- Manual speed regulation.
-- Increasing and decreasing driver-requested speed.
-- Enforcement of safety limits in manual mode.
-- Engineer adjustment of Kp and Ki.
-- Restoration of the original controller gains.
-- Driver service brake.
-- Driver emergency brake.
-- Emergency brake reset.
-- Cabin temperature setpoint.
-- Light controls.
-- Door controls.
-- Prevention of unsafe door opening while moving.
-- Station announcements.
-- Station approach braking.
-- Correct station stopping behavior.
-- Correct platform-side door operation.
-- Station dwell and departure.
-- Software and hardware controller safety-critical architecture.
-- Fail-safe behavior following loss of hardware communication.
-- Recovery after hardware communication is restored.
+The launcher must remain a read-only display of simulation time. Do not add simulation controls to the launcher.
 
-Verify that Train 002 is actually being controlled by the Raspberry Pi controller rather than silently using the software controller.
+Do not modify train routing, dispatching, authority, occupancy, train physics, throughput, hardware communication, or other subsystem behavior as part of the visual redesign.
 
-Verify that a hardware failure affecting Train 002 does not unnecessarily interrupt Train 001.
+# Task 2: Finalize the Root README
 
-Where the physical Raspberry Pi is unavailable, use the existing integration harnesses or appropriate simulated communication failures. Clearly distinguish simulated verification from actual hardware verification.
+Replace the root `README.md` with a concise, professional README appropriate for the final delivered Train Control System.
 
-Do not claim that hardware behavior has been physically verified unless it has actually been tested on the hardware.
+The current README contains outdated development-status statements, including references to subsystems being architecture placeholders. It also contains extensive implementation-level explanations that are no longer appropriate for the primary repository README.
 
-## 9. Continuous end-to-end presentation dry run
+Review the actual current implementation before writing the replacement. Do not rely on outdated descriptions in the existing README.
 
-After testing the individual scenarios, perform the complete operational presentation in the intended order:
+The new README should present the system as an integrated railway control and simulation software product rather than an ongoing development journal.
 
-Scenario 0 → Scenario 1 → Scenario 2 → Scenario 3 → Scenario 4 → Scenario 5.
+## 2.1 Recommended README structure
 
-Unlike the independent scenario tests, this run must preserve system state between scenarios.
+### Train Control System
 
-Do not reset the system between scenarios unless the presentation plan explicitly requires it or a failure makes continuation impossible.
+Provide a brief overview of the system, its purpose, and its integrated operation.
 
-Track the following throughout the run:
+### System Modules
 
-- Simulation time.
-- Train IDs.
-- Train locations.
-- Train destinations.
-- Active movement plans.
-- Schedule state.
-- Block occupancies.
-- Suggested and granted authority.
-- Suggested and commanded speeds.
-- Switch positions.
-- Signal states.
-- Maintenance closures.
-- Active failures.
-- Passenger counts.
-- Ticket sales and throughput.
-- Hardware connection states.
+Briefly describe the responsibilities of:
 
-Verify that each scenario leaves the system in an appropriate state for the next scenario.
+- Centralized Traffic Control (CTC Office)
+- Track Controller
+- Track Model
+- Train Controller
+- Train Model
+- Central Launcher and shared simulation clock
 
-If the proposed presentation sequence is not practically executable, determine the smallest necessary adjustments to the presentation procedure.
+Keep these descriptions concise and accurate to the actual implementation.
 
-For example:
+### Key Features
 
-- Changing the initial destination of a train.
-- Selecting a different switch or maintenance block.
-- Adjusting schedule dispatch times.
-- Changing when simulation speed is increased or decreased.
-- Using the second train for a particular demonstration.
-- Performing a specific recovery procedure between failure demonstrations.
+Summarize the major implemented capabilities of the system. Verify each capability against the current codebase before including it.
 
-Preserve the rubric coverage and overall continuous-day-of-operation storyline.
+Potential features include:
 
-Run the complete sequence multiple times from a clean system reset if possible. Record any nondeterministic or intermittent behavior.
+- Integrated Red and Green Line operation
+- Track territory visualization and monitoring
+- Scheduled and manual train dispatch
+- Train routing, speed commands, and movement authority
+- Block occupancy and train tracking
+- Switches, signals, and railway crossing control
+- Train physics and movement simulation
+- Automatic and manual train control
+- Station stops and passenger simulation
+- Ticket sales and line throughput monitoring
+- Failure detection and recovery
+- Shared simulation clock and adjustable simulation speed
+- Whole-system reset
+- Raspberry Pi hardware integration, where applicable
 
-## 10. Create demonstration-specific assets
+Do not claim functionality that is not actually implemented. Distinguish optional hardware functionality from the standard software-only simulation.
 
-Create any necessary input files to make the presentation repeatable.
+### System Requirements
 
-These should include, where applicable:
+Identify the actual requirements based on the solution and project files, including:
 
-- Green Line demonstration schedule CSV.
-- Compatible demonstration PLC file.
-- Any required territory or configuration files.
-- A documented initial system configuration.
-- Automated scenario integration tests.
-- A repeatable end-to-end demonstration test harness.
+- Supported operating system
+- Required .NET SDK version
+- Visual Studio requirements for building from source
+- Any additional required dependencies
+- Optional hardware requirements
 
-Use existing production file formats and interfaces.
+Do not guess version numbers.
 
-Do not create an artificial implementation that makes the tests pass while bypassing the actual module communication or production safety logic.
+### Getting Started
 
-Do not introduce presentation-specific shortcuts that compromise normal system behavior.
+Provide clear, concise instructions for running the system from the repository:
 
-The schedule should support the intended Train 001 and Train 002 storyline without conflicting train IDs, dispatch times, or starting blocks.
+1. Clone or obtain the repository.
+2. Open `TrainControlSystem.sln` in Visual Studio.
+3. Restore dependencies and build the entire solution.
+4. Set `TrainControlSystem.Launcher.Wpf` as the startup project.
+5. Run the launcher.
+6. Select Launch All Modules.
 
-## 11. Investigate system reset and failure recovery
+Explain that normal integrated operation launches the five production subsystem applications and does not require Test UIs.
 
-Explicitly test the following sequences:
+Include command-line build or launch instructions if they are useful and verified against the actual project structure.
 
-**Normal reset:**
+### Basic System Operation
 
-Startup → Dispatch trains → Run system → Reset System → Reload required inputs → Dispatch trains again.
+Provide a short explanation of the normal integrated startup workflow, including:
 
-**Failure reset:**
+- Starting the launcher and production modules.
+- Loading or initializing the appropriate track layout.
+- Loading a schedule or manually dispatching trains through the CTC Office.
+- Starting and controlling simulation time from the CTC Office.
+- Monitoring train movement and subsystem state.
+- Resetting the system when necessary.
 
-Startup → Dispatch trains → Inject failures → Reset System → Reload required inputs → Dispatch trains again.
+Verify the actual startup sequence and required user actions. Do not invent steps or reference nonexistent files.
 
-**Repeated presentation:**
+### Architecture
 
-Complete presentation scenarios → Reset System → Complete presentation scenarios again.
+Provide a brief overview of the modular C#/.NET WPF architecture.
 
-Verify that reset correctly handles all relevant state, including:
+Explain that:
 
-- Active trains.
-- Dispatch queues.
-- Schedule state.
-- Occupancies.
-- Authority.
-- Switches.
-- Signals.
-- Maintenance state.
-- Failures.
-- Ticket sales.
-- Throughput.
-- Simulation clock.
-- Controller state.
-- Hardware communication and assignments.
+- The subsystem applications run as separate processes.
+- Shared contracts define inter-module communication.
+- Windows named pipes are used for local subsystem communication.
+- The launcher hosts the authoritative shared simulation clock.
+- Hardware communication uses its applicable separate interface.
 
-Determine which configuration values should persist across reset and which operational values should be cleared.
+A small architecture diagram is acceptable if it improves clarity, but avoid large diagrams or extensive implementation details.
 
-Document the exact recovery procedure for every failure demonstrated in the presentation.
+### Testing
 
-## 12. Handle discovered defects
+Provide a concise explanation of how to run the automated tests using the actual test projects and supported commands.
 
-The primary goal of this task is to identify and verify presentation readiness, not to immediately redesign the system.
+Explain that Test UIs are development and diagnostic tools and are not required for normal integrated system operation.
 
-If defects are discovered:
+### Documentation
 
-- Reproduce the defect.
-- Identify the root cause.
-- Identify the responsible module and affected interfaces.
-- Determine which rubric items and scenarios are affected.
-- Add regression tests where practical.
-- Recommend the smallest appropriate fix.
-- Estimate its implementation complexity.
+Link to existing relevant user documentation, technical documentation, and other useful resources within the repository.
 
-Classify each defect as:
+Verify that every linked file actually exists.
 
-- P0 — Prevents the presentation or compromises safety behavior.
-- P1 — Prevents earning a rubric point.
-- P2 — Makes the presentation unreliable, confusing, or difficult.
-- P3 — Cosmetic or nonessential improvement.
+## 2.2 README quality requirements
 
-Do not make major architectural changes or broad production-code fixes during this task. Keep production fixes separate from the acceptance testing effort so that the team can review and prioritize them afterward.
+- Keep the README concise and easy to navigate.
+- Use professional, customer-facing language.
+- Remove outdated development-status statements.
+- Remove obsolete TODOs, temporary integration instructions, and historical development commentary.
+- Avoid framing the software primarily as a course assignment.
+- Avoid unnecessarily detailed internal implementation explanations.
+- Do not invent capabilities, contributors, licenses, version numbers, or deployment instructions.
+- Do not claim that an installer or packaged distribution exists unless one actually exists.
+- Document genuine remaining limitations accurately.
+- Preserve important technical information from the old README in an appropriate existing technical documentation location if it is not already documented elsewhere.
+- Do not create a large collection of new documentation files unnecessarily.
 
-You may add test code, documentation, and demonstration assets.
+Aim for approximately 100–150 lines or fewer, provided all essential information is covered.
 
-Never weaken safety logic simply to make a presentation scenario pass.
+# Task 3: Verification
 
-## 13. Create a presentation readiness folder
+After completing both changes:
 
-Create the following folder, or use an equivalent location consistent with the existing repository organization:
+1. Build the entire solution and resolve any build errors introduced by these changes.
+2. Run the existing automated test suites and report the results.
+3. Run the launcher and verify its visual appearance if the environment supports WPF execution.
+4. Verify Launch All from a clean startup.
+5. Verify repeated Launch All operations do not create duplicate processes.
+6. Verify no Test UI processes are launched.
+7. Verify individual module launching and relaunching.
+8. Verify that the existing shared simulation clock remains functional.
+9. Verify that the README instructions and documentation links are accurate.
+10. Review the final diff to ensure no unrelated subsystem functionality was changed.
 
-`Documentation/WP3_Presentation_Readiness/`
+If any live UI verification cannot be performed, explicitly state which checks remain unverified rather than reporting them as passed.
 
-Include the following deliverables:
+# Final Deliverables
 
-### README.md
+Implement the changes directly in the current working branch.
 
-Explain the purpose of the folder and how to use its contents.
+Provide a concise summary containing:
 
-### Rubric_Verification_Matrix.md
+- Files modified.
+- Launcher visual improvements.
+- Launch All behavior and any defects discovered.
+- README changes.
+- Build and test results.
+- Any remaining limitations or manual verification steps.
+- Any issues that may affect upcoming final packaging.
 
-Include every rubric item, associated scenario, point value, verification status, evidence, and remaining work.
+Do not commit, push, or merge changes automatically.
 
-### Scenario_Test_Results.md
-
-Provide detailed results for each independently executed scenario, including expected versus actual behavior and relevant logs.
-
-### Continuous_Dry_Run_Results.md
-
-Document the complete continuous scenario run, including any failed transitions, timing issues, interruptions, and state inconsistencies.
-
-### Remaining_Issues.md
-
-List all discovered defects by priority, responsible module, root cause, affected rubric items, and recommended fix.
-
-### Presentation_Runbook.md
-
-Create an actionable, step-by-step guide that the team can follow while recording the presentation.
-
-For every demonstration step, specify:
-
-- Which module UI to open.
-- Which control to select.
-- Exact values to enter.
-- Which train, block, station, or switch to select.
-- Required simulation speed.
-- Expected visible result.
-- Which rubric item is being demonstrated.
-- How to recover if the expected result does not occur.
-- How to transition into the next demonstration step.
-
-Do not simply reproduce the existing presentation document. Convert it into a precise, implementation-verified operator procedure.
-
-### Hardware_Verification_Checklist.md
-
-Document everything that must still be physically verified on the presentation laptop and Raspberry Pi, including networking, service availability, hardware train assignment, disconnection behavior, reconnection, and reset recovery.
-
-### Demo_Assets/
-
-Include all required schedules, PLC files, configuration files, and supporting demonstration inputs.
-
-### Test_Evidence/
-
-Include relevant build results, test results, integration logs, and other available evidence.
-
-## 14. Final readiness report
-
-At the conclusion of the task, provide a concise executive summary containing:
-
-1. Overall presentation readiness assessment.
-2. Number of rubric items fully verified.
-3. Number of rubric items partially verified.
-4. Number of rubric items failed or unverified.
-5. Verified rubric points versus total applicable points.
-6. Results of the continuous end-to-end dry run.
-7. Remaining presentation blockers.
-8. Remaining physical hardware verification requirements.
-9. Recommended next development tasks, ordered by priority.
-10. Exact instructions for running the presentation verification tests again.
-11. List of all files created or modified.
-
-Classify the overall system as one of the following:
-
-- READY — All operational scenarios verified and no known presentation blockers.
-- CONDITIONALLY READY — Operational scenarios mostly verified, but specific issues or physical verification requirements remain.
-- NOT READY — One or more essential scenarios cannot be completed reliably.
-
-Treat slide content, presentation organization, project metrics, advertisements, and other non-software rubric items as separately requiring team verification. Do not invent project metrics or claim those items are satisfied through software testing.
-
-Be thorough. The purpose of this task is to eliminate surprises during the final WP3 recording and establish evidence that the complete integrated system can satisfy the planned presentation requirements.
+The objective is a polished, reliable entry point and a professional final README, without introducing unnecessary complexity or destabilizing the integrated system before delivery.

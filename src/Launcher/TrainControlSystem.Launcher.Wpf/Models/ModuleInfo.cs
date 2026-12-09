@@ -28,6 +28,16 @@ public class ModuleInfo : INotifyPropertyChanged
     /// </summary>
     public required string ProjectDirectory { get; init; }
 
+    /// <summary>One-line description of the subsystem's role, shown under its name.</summary>
+    public string Description { get; init; } = string.Empty;
+
+    /// <summary>
+    /// Command-line arguments passed when the launcher starts the module, e.g. "--no-test-ui"
+    /// so the Train Controller opens only its production window during integrated operation.
+    /// Empty for modules that need none.
+    /// </summary>
+    public string Arguments { get; init; } = string.Empty;
+
     /// <summary>True while a process started by this launcher is still alive.</summary>
     public bool IsRunning
     {

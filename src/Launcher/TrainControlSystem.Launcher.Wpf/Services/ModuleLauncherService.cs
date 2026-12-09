@@ -85,6 +85,7 @@ public class ModuleLauncherService
         var startInfo = new ProcessStartInfo
         {
             FileName = executablePath,
+            Arguments = module.Arguments,
             WorkingDirectory = Path.GetDirectoryName(executablePath)!,
             UseShellExecute = false
         };
@@ -107,23 +108,36 @@ public class ModuleLauncherService
             return false;
         }
 
-        process.EnableRaisingEvents = true;
-        process.Exited += (_, _) =>
-        {
-            lock (_gate)
-            {
-                _processes.Remove(module.Name);
-            }
-
-            ModuleExited?.Invoke(this, module);
-        };
-
+        // Tracked before exit notification is enabled, so even a process that exits at once is
+        // removed again by its own Exited handler.
         lock (_gate)
         {
             _processes[module.Name] = process;
         }
 
         module.IsRunning = true;
+
+        process.Exited += (_, _) =>
+        {
+            // Only the process currently tracked for this module may clear it: a late Exited from
+            // a previous instance must not untrack (and so allow a duplicate of) its replacement.
+            bool current;
+            lock (_gate)
+            {
+                current = _processes.TryGetValue(module.Name, out var tracked) && ReferenceEquals(tracked, process);
+                if (current)
+                {
+                    _processes.Remove(module.Name);
+                }
+            }
+
+            if (current)
+            {
+                ModuleExited?.Invoke(this, module);
+            }
+        };
+        process.EnableRaisingEvents = true;
+
         error = null;
         return true;
     }

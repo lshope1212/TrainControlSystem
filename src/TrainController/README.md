@@ -105,9 +105,13 @@ TrainControllerSubsystem (composition root, one per process)
 ## User interfaces (TrainController.Wpf)
 
 Two PEER windows open at startup on the same `TrainControllerSubsystem`; the app exits when
-both are closed. Visual style follows the team's CTC Office / Track Model wireframes (dark
-navy header, white panels with gray header bands, label/value status cards, flat buttons,
-green/red/orange/blue status colors).
+both are closed. When the central Launcher starts the Train Controller it passes `--no-test-ui`,
+so integrated operation opens only the Main UI (Test Mode stays off; model input comes from the
+Train Model). Run the project on its own to get the Test UI as well.
+
+Visual style follows the team's CTC Office / Track Model wireframes (dark navy header, white
+panels with gray header bands, label/value status cards, flat buttons, green/red/orange/blue
+status colors).
 
 | Window | Contains | Never contains |
 | ------ | -------- | -------------- |

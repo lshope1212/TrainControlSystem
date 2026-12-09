@@ -28,8 +28,8 @@ Simulated times below are from the dry run with the clock started at 09:00:00; a
 | --- | --- | --- | --- |
 | P1 | Laptop / Pi | Complete `Hardware_Verification_Checklist.md` sections A-C (build, network, services). `ping 192.168.50.2` | Replies |
 | P2 | Windows Explorer | Copy `Documentation\WP3_Presentation_Readiness\Demo_Assets` somewhere short, e.g. `C:\WP3\` | Files ready |
-| P3 | Train Controller **Test UI** window | Test Mode **off** | Main UI badge "INPUT: TRAIN MODEL" |
-| P4 | Launcher | **Launch All** | Five module windows open; Launcher shows CTC, Train Model, Track Model receiving the clock |
+| P3 | (no action) | The Launcher starts the Train Controller without its Test UI, so Test Mode stays **off** | Checked in P4 |
+| P4 | Launcher | **Launch All Modules** | Five module windows open (no Test UI); Train Controller Main UI badge "INPUT: TRAIN MODEL"; Launcher shows CTC, Train Model, Track Model receiving the clock |
 | P5 | Track Controller → **Controller setup** | Layout selector **Saved setup file…** → `C:\WP3\wp3-green-pi.deployment.json` → **Load layout** | Status "… loaded"; *Wayside territories*: 16; **GL-H · Dormont return & crossing** shows **Pi 192.168.50.2 : 11405**, connected |
 | P6 | Arrange windows | Agreed fixed layout (the Launcher is not tabbed) | Everything readable on the projector |
 
