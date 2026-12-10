@@ -39,6 +39,14 @@ public class Train
     // --- Automatic station-exchange arm state ---
     /// <summary>Absolute position (m) of the stop point the current beacon armed, or null if unarmed.</summary>
     public double? StationStopTargetMeters { get; set; }
+
+    /// <summary>ReadSequence of the beacon that armed the current stop target. Used so the target
+    /// is latched ONCE per beacon read and not recomputed from the moving live position each tick.</summary>
+    public long ArmedBeaconReadSequence { get; set; } = -1;
+
+    /// <summary>Fallback identity (station + distance) of the armed beacon, used to detect a new
+    /// beacon read when ReadSequence is not provided (0), e.g. from the Test UI.</summary>
+    public string ArmedBeaconKey { get; set; } = string.Empty;
     /// <summary>True once an exchange has fired for the currently-armed stop (prevents re-firing while
     /// the train sits at the platform). Re-armed when a new beacon sets a new target.</summary>
     public bool HasExchangedAtArmedStop { get; set; }
