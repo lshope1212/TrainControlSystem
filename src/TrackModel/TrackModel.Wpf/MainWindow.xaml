@@ -68,6 +68,15 @@
    <ScrollViewer Grid.Column="1" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled" TextElement.FontSize="20">
     <StackPanel>
      <Border Style="{StaticResource Card}" Margin="0,0,0,12"><StackPanel>
+      <TextBlock Text="Environment" Style="{StaticResource Heading}"/>
+      <TextBlock Text="Outdoor temperature (°F) — all lines" Style="{StaticResource Label}" Margin="0,0,0,6"/>
+      <WrapPanel>
+       <TextBox Text="{Binding EnvironmentTemperatureFahrenheit, UpdateSourceTrigger=PropertyChanged}" Width="100" Margin="0,0,8,6" AutomationProperties.Name="Set environment temperature in Fahrenheit"/>
+       <Button Content="Apply temperature" Command="{Binding ApplyEnvironmentTemperatureCommand}" Margin="0,0,0,6" AutomationProperties.Name="Apply environment temperature"/>
+      </WrapPanel>
+      <TextBlock Text="Track heaters turn on at or below 32 °F and off above 32 °F. Power failures turn heaters off." FontSize="16" TextWrapping="Wrap"/>
+     </StackPanel></Border>
+     <Border Style="{StaticResource Card}" Margin="0,0,0,12"><StackPanel>
       <TextBlock Text="Block Information" Style="{StaticResource Heading}"/>
       <Grid Margin="0,0,0,12">
        <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="150"/></Grid.ColumnDefinitions>

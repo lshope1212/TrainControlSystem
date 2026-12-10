@@ -18,6 +18,8 @@ namespace TrackModel.Core.Services;
 /// </remarks>
 public partial class TrackService : ITrackService
 {
+    public TrackService() => _tickets.TicketsGenerated += AddGeneratedPassengers;
+
     private readonly HashSet<(string TrainId, string ExchangeId)> _exchanges = [];
     public TrackLayout Layout { get; private set; } = new();
     public TimeSpan SystemTime { get; private set; }
@@ -51,7 +53,8 @@ public partial class TrackService : ITrackService
     public void LoadLayout(TrackLayout layout)
     {
         TrackLayoutValidator.Validate(layout); // Validate before replacing live state.
-        if (!ReferenceEquals(layout, Layout))
+        bool newLayout = !ReferenceEquals(layout, Layout);
+        if (newLayout)
         {
             // A new layout: its environmental values are its startup values.
             _initialTemperatures = new Dictionary<string, double>(StringComparer.Ordinal);
@@ -77,6 +80,7 @@ public partial class TrackService : ITrackService
             b.BoardingPassengers = b.DisembarkingPassengers = b.TicketsSold = b.StationTicketsPerHour = 0;
         }
         Layout = layout;
+        StartPassengerRun(newLayout);
         LayoutRevision++;
         _exchanges.Clear();
         StartTicketSalesRun(); // a new run: no sales history, zero throughput, no generation interval processed
@@ -317,10 +321,23 @@ public partial class TrackService : ITrackService
     {
         ArgumentNullException.ThrowIfNull(message);
         var block = RequireBlock(message.BlockId);
-        if (!double.IsFinite(message.TemperatureCelsius) || message.TemperatureCelsius < -273.15)
-            throw new ArgumentException("Temperature must be finite and at least absolute zero (-459.67 °F).");
+        ValidateTemperature(message.TemperatureCelsius);
         block.TemperatureCelsius = message.TemperatureCelsius;
         Changed();
+    }
+
+    /// <summary>Sets the outdoor temperature across every loaded line and publishes one state change.</summary>
+    public void SetEnvironmentTemperature(double temperatureCelsius)
+    {
+        ValidateTemperature(temperatureCelsius);
+        foreach (var block in Layout.Blocks) block.TemperatureCelsius = temperatureCelsius;
+        Changed();
+    }
+
+    private static void ValidateTemperature(double temperatureCelsius)
+    {
+        if (!double.IsFinite(temperatureCelsius) || temperatureCelsius < -273.15)
+            throw new ArgumentException("Temperature must be finite and at least absolute zero (-459.67 °F).");
     }
 
     public void ApplyPassengerDemand(TrackModelPassengerDemandMessage message)

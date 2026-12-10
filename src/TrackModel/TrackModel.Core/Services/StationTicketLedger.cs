@@ -51,6 +51,9 @@ public sealed class StationTicketLedger
     private long _timelineVersion;
     private TimeSpan _lastTimeOfDay;
 
+    // Generated purchases also bring customers into the Track Model's station queues when enabled.
+    internal event Action<TicketSale>? TicketsGenerated;
+
     public StationTicketLedger(TicketSalesOptions? options = null)
     {
         Options = options ?? TicketSalesOptions.Default;
@@ -190,7 +193,9 @@ public sealed class StationTicketLedger
             // Each station draws independently, in layout order, from the one persistent source.
             int tickets = _random!.Next(Options.MinTicketsPerInterval, Options.MaxTicketsPerInterval + 1);
             if (tickets == 0) continue;
-            Add(new TicketSale(station.LineId, station.StationId, at, tickets));
+            var sale = new TicketSale(station.LineId, station.StationId, at, tickets);
+            Add(sale);
+            TicketsGenerated?.Invoke(sale);
             sold = true;
         }
 

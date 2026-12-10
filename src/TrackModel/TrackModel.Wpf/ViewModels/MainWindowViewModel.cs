@@ -1,5 +1,6 @@
 using System.Collections.ObjectModel;
 using System.IO;
+using System.Globalization;
 using System.Text.Json;
 using System.Windows.Input;
 using Microsoft.Win32;
@@ -18,6 +19,7 @@ public class MainWindowViewModel : ViewModelBase
     private BlockViewModel? _selectedBlock;
     private BlockViewModel? _selectedStation;
     private string _arrivingCustomers = "10";
+    private string _environmentTemperatureFahrenheit = "68";
     private string _status = "Ready";
     private string _delivery = "Waiting for external modules.";
     private int _diagramRevision;
@@ -28,6 +30,7 @@ public class MainWindowViewModel : ViewModelBase
         ExportCommand = new RelayCommand(_ => Export());
         DemoCommand = new RelayCommand(_ => LoadDemo());
         RecordArrivalsCommand = new RelayCommand(_ => RecordArrivals());
+        ApplyEnvironmentTemperatureCommand = new RelayCommand(_ => ApplyEnvironmentTemperature());
         _track.StateChanged += (_, _) => Refresh();
         _track.SystemTimeChanged += (_, _) => OnPropertyChanged(nameof(SystemTime));
         Refresh();
@@ -40,6 +43,12 @@ public class MainWindowViewModel : ViewModelBase
     public ICommand ExportCommand { get; }
     public ICommand DemoCommand { get; }
     public ICommand RecordArrivalsCommand { get; }
+    public ICommand ApplyEnvironmentTemperatureCommand { get; }
+    public string EnvironmentTemperatureFahrenheit
+    {
+        get => _environmentTemperatureFahrenheit;
+        set => SetProperty(ref _environmentTemperatureFahrenheit, value);
+    }
     public BlockViewModel? SelectedStation { get => _selectedStation; set => SetProperty(ref _selectedStation, value); }
     public string ArrivingCustomers { get => _arrivingCustomers; set => SetProperty(ref _arrivingCustomers, value); }
     public string LayoutName => _track.Layout.Name;
@@ -66,6 +75,8 @@ public class MainWindowViewModel : ViewModelBase
         if (_layoutRevision != _track.LayoutRevision)
         {
             _layoutRevision = _track.LayoutRevision;
+            EnvironmentTemperatureFahrenheit = ((_track.Layout.Blocks.FirstOrDefault()?.TemperatureCelsius ?? 20) * 1.8 + 32)
+                .ToString("0.##", CultureInfo.InvariantCulture);
             var previous = SelectedLine?.Id;
             Lines.Clear();
             foreach (var line in _track.Layout.Blocks.Select(b => b.LineId).Distinct()) Lines.Add(new(line));
@@ -103,6 +114,22 @@ public class MainWindowViewModel : ViewModelBase
         OnPropertyChanged(nameof(DiagramHeight));
         OnPropertyChanged(nameof(BlockCount));
         OnPropertyChanged(nameof(OccupiedCount));
+    }
+
+    private void ApplyEnvironmentTemperature()
+    {
+        if (!double.TryParse(EnvironmentTemperatureFahrenheit, NumberStyles.Float, CultureInfo.InvariantCulture, out var fahrenheit)
+            || !double.IsFinite(fahrenheit) || fahrenheit < -459.67)
+        {
+            Status = "Enter a finite temperature in °F, at least -459.67 °F.";
+            return;
+        }
+        try
+        {
+            _track.SetEnvironmentTemperature(Math.Max(-273.15, (fahrenheit - 32) / 1.8));
+            Status = $"Environment set to {fahrenheit:0.##} °F on all lines. Track heaters run at or below 32 °F when powered.";
+        }
+        catch (ArgumentException ex) { Status = ex.Message; }
     }
 
     private void RecordArrivals()
