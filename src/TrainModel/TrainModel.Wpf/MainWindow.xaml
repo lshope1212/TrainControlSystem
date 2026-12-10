@@ -146,6 +146,7 @@
                     <RowDefinition Height="Auto"/>
                     <RowDefinition Height="Auto"/>
                     <RowDefinition Height="Auto"/>
+                    <RowDefinition Height="Auto"/>
                 </Grid.RowDefinitions>
 
                 <!-- ROW 0: Telemetry Summary (full width) -->
@@ -608,6 +609,32 @@
                         </StackPanel>
                     </Border>
                 </Grid>
+
+                <!-- ROW 3: Simulated in-car advertisement banner (full width, rotates over time) -->
+                <Border Grid.Row="3" Margin="0,8,0,0" CornerRadius="6" Padding="14,10"
+                        BorderBrush="#1D4ED8" BorderThickness="1">
+                    <Border.Background>
+                        <LinearGradientBrush StartPoint="0,0" EndPoint="1,0">
+                            <GradientStop Color="#1E3A8A" Offset="0"/>
+                            <GradientStop Color="#2563EB" Offset="1"/>
+                        </LinearGradientBrush>
+                    </Border.Background>
+                    <Grid>
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="Auto"/>
+                            <ColumnDefinition Width="*"/>
+                            <ColumnDefinition Width="Auto"/>
+                        </Grid.ColumnDefinitions>
+                        <Border Grid.Column="0" Background="#FACC15" CornerRadius="3" Padding="6,2" VerticalAlignment="Center">
+                            <TextBlock Text="ADVERTISEMENT" Foreground="#1E3A8A" FontSize="12" FontWeight="Bold"/>
+                        </Border>
+                        <TextBlock Grid.Column="1" Text="{Binding Advertisement}" Foreground="White"
+                                   FontSize="18" FontWeight="SemiBold" VerticalAlignment="Center"
+                                   TextTrimming="CharacterEllipsis" Margin="12,0,0,0"/>
+                        <TextBlock Grid.Column="2" Text="PAAC" Foreground="#BFDBFE" FontSize="14"
+                                   FontWeight="Bold" VerticalAlignment="Center" Margin="12,0,0,0"/>
+                    </Grid>
+                </Border>
             </Grid>
         </ScrollViewer>
     </Grid>
