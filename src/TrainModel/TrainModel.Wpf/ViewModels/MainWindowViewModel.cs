@@ -26,10 +26,26 @@ public sealed class MainWindowViewModel : ViewModelBase
     private readonly Dictionary<string, TrainInputs> _inputsByTrain = new(StringComparer.OrdinalIgnoreCase);
     private readonly TrackCircuitReceiver _trackCircuit = new();
 
+    // --- Simulated in-car advertisements (rotating banner) ---
+    private readonly DispatcherTimer _adTimer;
+    private int _adIndex;
+    private static readonly string[] Advertisements =
+    {
+        "\uD83E\uDD68  Primanti Bros. — now at every PAAC station. Almost famous since 1933.",
+        "\uD83C\uDFBF  Visit Seven Springs — 40 minutes from downtown. Ride the T, then the lifts.",
+        "\uD83D\uDCB3  PAAC ConnectCard — tap, ride, repeat. Load it online and skip the kiosk.",
+        "\uD83C\uDF54  Hungry? Get off at Station Square for the best eats on the North Shore line.",
+        "\uD83D\uDC3C  Pittsburgh Zoo & Aquarium — kids ride free with any adult ConnectCard.",
+        "\uD83C\uDFDF\uFE0F  Catch the game! Special service to PNC Park and Acrisure Stadium on event days.",
+        "\u2615  Fuel your commute — La Prima espresso carts now on every Green Line platform.",
+        "\uD83C\uDF09  Mind the gap, enjoy the view. The Debug Express thanks you for riding PAAC.",
+    };
+
     // Last controller TickId received per train, echoed back on that train's status message
     // so the Train Controller can correlate its command (tick N) with the resulting state.
     private readonly Dictionary<string, long> _lastControllerTickByTrain = new(StringComparer.OrdinalIgnoreCase);
     private DateTime _lastFrameUtc;
+    private string _advertisement;
     private readonly TrainModelOutputPublisher _publisher;
 
     // ---- Timing (state-driven link to the Train Controller) ----
@@ -97,6 +113,17 @@ public sealed class MainWindowViewModel : ViewModelBase
         _timer = new DispatcherTimer(DispatcherPriority.Normal) { Interval = TimeSpan.FromMilliseconds(15) };
         _timer.Tick += OnTick;
         _timer.Start();
+
+        // Rotate the simulated advertisement banner every few seconds (cosmetic; independent of
+        // the simulation clock so ads keep cycling even while the sim is paused).
+        _advertisement = Advertisements[0];
+        _adTimer = new DispatcherTimer(DispatcherPriority.Background) { Interval = TimeSpan.FromSeconds(6) };
+        _adTimer.Tick += (_, _) =>
+        {
+            _adIndex = (_adIndex + 1) % Advertisements.Length;
+            Advertisement = Advertisements[_adIndex];
+        };
+        _adTimer.Start();
 
         Log("INFO", "Console", "Train Model Console started.");
         RefreshAll();
@@ -808,6 +835,9 @@ public sealed class MainWindowViewModel : ViewModelBase
         Log("ALERT", "Passenger", $"{trainId} passenger emergency brake requested (reported to controller).");
         RefreshAll();
     }
+
+    /// <summary>Current simulated in-car advertisement shown on the rotating banner.</summary>
+    public string Advertisement { get => _advertisement; private set => SetProperty(ref _advertisement, value); }
 
     /// <summary>Surface a pipe receive/routing status line into the Event Log.</summary>
     public void ReportPipeStatus(string message) => Log("INFO", "Pipe", message);
