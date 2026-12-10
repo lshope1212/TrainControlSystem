@@ -7,35 +7,35 @@
 
     <Window.Resources>
         <Style x:Key="SectionHeaderStyle" TargetType="TextBlock">
-            <Setter Property="FontSize" Value="14"/>
+            <Setter Property="FontSize" Value="20"/>
             <Setter Property="FontWeight" Value="SemiBold"/>
             <Setter Property="Foreground" Value="#1F2937"/>
         </Style>
         <Style x:Key="SubCaptionStyle" TargetType="TextBlock">
-            <Setter Property="FontSize" Value="10"/>
-            <Setter Property="Foreground" Value="#6B7280"/>
+            <Setter Property="FontSize" Value="14"/>
+            <Setter Property="Foreground" Value="#374151"/>
             <Setter Property="Margin" Value="0,1,0,6"/>
         </Style>
         <Style x:Key="FieldLabelStyle" TargetType="TextBlock">
-            <Setter Property="Foreground" Value="#374151"/>
-            <Setter Property="FontSize" Value="12"/>
+            <Setter Property="Foreground" Value="#1F2937"/>
+            <Setter Property="FontSize" Value="16"/>
             <Setter Property="VerticalAlignment" Value="Center"/>
         </Style>
         <Style x:Key="ValueStyle" TargetType="TextBlock">
             <Setter Property="Foreground" Value="#111827"/>
-            <Setter Property="FontSize" Value="12"/>
+            <Setter Property="FontSize" Value="16"/>
             <Setter Property="FontWeight" Value="SemiBold"/>
             <Setter Property="VerticalAlignment" Value="Center"/>
             <Setter Property="HorizontalAlignment" Value="Right"/>
         </Style>
         <Style x:Key="MetricValueStyle" TargetType="TextBlock">
             <Setter Property="Foreground" Value="#111827"/>
-            <Setter Property="FontSize" Value="19"/>
+            <Setter Property="FontSize" Value="28"/>
             <Setter Property="FontWeight" Value="Bold"/>
         </Style>
         <Style x:Key="MetricCaptionStyle" TargetType="TextBlock">
-            <Setter Property="Foreground" Value="#6B7280"/>
-            <Setter Property="FontSize" Value="9"/>
+            <Setter Property="Foreground" Value="#374151"/>
+            <Setter Property="FontSize" Value="13"/>
         </Style>
         <Style x:Key="CardStyle" TargetType="Border">
             <Setter Property="Background" Value="White"/>
@@ -70,9 +70,9 @@
                 </Grid.ColumnDefinitions>
 
                 <StackPanel Grid.Column="0" VerticalAlignment="Center" Margin="0,0,6,0">
-                    <TextBlock Text="{Binding Label}" Foreground="#111827" FontSize="12"
+                    <TextBlock Text="{Binding Label}" Foreground="#111827" FontSize="16"
                                FontWeight="SemiBold" TextWrapping="Wrap"/>
-                    <TextBlock Text="{Binding Source}" Foreground="#9CA3AF" FontSize="9"/>
+                    <TextBlock Text="{Binding Source}" Foreground="#4B5563" FontSize="15"/>
                 </StackPanel>
 
                 <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center">
@@ -87,11 +87,11 @@
                                 </Style.Triggers>
                             </Style>
                         </Border.Style>
-                        <TextBlock Text="{Binding Direction}" FontSize="9" FontWeight="SemiBold" Foreground="#374151"/>
+                        <TextBlock Text="{Binding Direction}" FontSize="15" FontWeight="SemiBold" Foreground="#374151"/>
                     </Border>
                     <Ellipse Width="8" Height="8" Margin="6,0" VerticalAlignment="Center" Fill="#22C55E"/>
                     <TextBlock Text="{Binding Value}" MinWidth="104" TextAlignment="Right"
-                               Foreground="#111827" FontSize="12" FontWeight="SemiBold" VerticalAlignment="Center"/>
+                               Foreground="#111827" FontSize="16" FontWeight="SemiBold" VerticalAlignment="Center"/>
                 </StackPanel>
             </Grid>
         </DataTemplate>
@@ -124,29 +124,18 @@
                 <Grid.ColumnDefinitions>
                     <ColumnDefinition Width="*"/>
                     <ColumnDefinition Width="Auto"/>
-                    <ColumnDefinition Width="Auto"/>
-                    <ColumnDefinition Width="Auto"/>
-                    <ColumnDefinition Width="Auto"/>
                 </Grid.ColumnDefinitions>
                 <StackPanel Grid.Column="0" VerticalAlignment="Center">
-                    <TextBlock Text="THE DEBUG EXPRESS / RAILWAY SIMULATOR" Foreground="#9CA3AF" FontSize="9"/>
+                    <TextBlock Text="THE DEBUG EXPRESS / RAILWAY SIMULATOR" Foreground="#4B5563" FontSize="15"/>
                     <StackPanel Orientation="Horizontal">
                         <TextBlock Text="Train Model Console" Foreground="White" FontSize="18" FontWeight="SemiBold"/>
                         <TextBlock Text="{Binding SelectedHeaderDisplay, StringFormat=[{0}]}"
-                                   Foreground="#60A5FA" FontSize="14" VerticalAlignment="Center" Margin="8,0,0,0"/>
+                                   Foreground="#60A5FA" FontSize="18" VerticalAlignment="Center" Margin="8,0,0,0"/>
                     </StackPanel>
                 </StackPanel>
-                <StackPanel Grid.Column="1" VerticalAlignment="Center" Margin="0,0,16,0">
-                    <TextBlock Text="SIM SPEED" Foreground="#9CA3AF" FontSize="9"/>
-                    <TextBlock Text="{Binding SpeedMultiplierDisplay}" Foreground="White" FontSize="15" FontWeight="SemiBold"/>
-                </StackPanel>
-                <Slider Grid.Column="2" Width="130" Minimum="1" Maximum="10" TickFrequency="1"
-                        IsSnapToTickEnabled="True" VerticalAlignment="Center" Margin="0,0,12,0"
-                        Value="{Binding SpeedMultiplier, Mode=TwoWay}"/>
-                <Button Grid.Column="3" Content="{Binding PlayPauseLabel}" Width="76" VerticalAlignment="Center"
-                        Command="{Binding PlayPauseCommand}"/>
-                <Button Grid.Column="4" Content="Reset" Width="66" VerticalAlignment="Center"
-                        Command="{Binding ResetCommand}"/>
+                <!-- Simulation clock (speed / run-pause / reset) is governed at the system level now,
+                     so the per-console sim-speed slider, play/pause, and reset have been removed. The
+                     elapsed/clock readout remains in the body. -->
             </Grid>
         </Border>
 
@@ -159,20 +148,14 @@
                     <RowDefinition Height="Auto"/>
                 </Grid.RowDefinitions>
 
-                <!-- ROW 1: Telemetry + Running Trains -->
+                <!-- ROW 0: Telemetry Summary (full width) -->
                 <Grid Grid.Row="0">
-                    <Grid.ColumnDefinitions>
-                        <ColumnDefinition Width="3*"/>
-                        <ColumnDefinition Width="2*"/>
-                    </Grid.ColumnDefinitions>
-
-                    <!-- Telemetry -->
-                    <Border Grid.Column="0" Style="{StaticResource CardStyle}">
+                                        <Border Style="{StaticResource CardStyle}">
                         <StackPanel>
                             <Grid>
                                 <TextBlock Text="Telemetry Summary" Style="{StaticResource SectionHeaderStyle}"/>
                                 <Border HorizontalAlignment="Right" Background="#DCFCE7" CornerRadius="3" Padding="6,1">
-                                    <TextBlock Text="LIVE" FontSize="9" FontWeight="SemiBold" Foreground="#166534"/>
+                                    <TextBlock Text="LIVE" FontSize="15" FontWeight="SemiBold" Foreground="#166534"/>
                                 </Border>
                             </Grid>
                             <UniformGrid Rows="1" Columns="5" Margin="0,8,0,0">
@@ -214,13 +197,13 @@
                                         <ColumnDefinition Width="Auto"/>
                                     </Grid.ColumnDefinitions>
                                     <TextBlock VerticalAlignment="Center">
-                                        <Run Text="Position: " Foreground="#6B7280"/>
+                                        <Run Text="Position: " Foreground="#374151"/>
                                         <Run Text="{Binding PositionDisplay, Mode=OneWay}" FontWeight="SemiBold"/>
-                                        <Run Text="   ·   Weight: " Foreground="#6B7280"/>
+                                        <Run Text="   ·   Weight: " Foreground="#374151"/>
                                         <Run Text="{Binding TotalWeightDisplay, Mode=OneWay}" FontWeight="SemiBold"/>
-                                        <Run Text="   ·   Passengers: " Foreground="#6B7280"/>
+                                        <Run Text="   ·   Passengers: " Foreground="#374151"/>
                                         <Run Text="{Binding OnboardLoadDisplay, Mode=OneWay}" FontWeight="SemiBold"/>
-                                        <Run Text="   ·   Next Station: " Foreground="#6B7280"/>
+                                        <Run Text="   ·   Next Station: " Foreground="#374151"/>
                                         <Run Text="{Binding NextStationDisplay, Mode=OneWay}" FontWeight="SemiBold"/>
                                     </TextBlock>
                                     <Border Grid.Column="1" CornerRadius="3" Padding="8,2">
@@ -235,7 +218,7 @@
                                                 </Style.Triggers>
                                             </Style>
                                         </Border.Style>
-                                        <TextBlock Text="{Binding ServiceBrakeDisplay, StringFormat=Service Brake: {0}}" FontSize="11">
+                                        <TextBlock Text="{Binding ServiceBrakeDisplay, StringFormat=Service Brake: {0}}" FontSize="15">
                                             <TextBlock.Style>
                                                 <Style TargetType="TextBlock">
                                                     <Setter Property="Foreground" Value="#166534"/>
@@ -255,13 +238,13 @@
                             <Border Style="{StaticResource InsetPanelStyle}" Margin="0,6,0,0">
                                 <StackPanel>
                                     <StackPanel Orientation="Horizontal" Margin="0,0,0,2">
-                                        <TextBlock Text="STATION ANNOUNCEMENT" FontSize="9" FontWeight="SemiBold" Foreground="#6B7280"/>
+                                        <TextBlock Text="STATION ANNOUNCEMENT" FontSize="15" FontWeight="SemiBold" Foreground="#374151"/>
                                         <Border Background="#DBEAFE" CornerRadius="3" Padding="5,0" Margin="6,0,0,0">
-                                            <TextBlock Text="CONTROLLER · IN" FontSize="8" FontWeight="SemiBold" Foreground="#374151"/>
+                                            <TextBlock Text="CONTROLLER · IN" FontSize="12" FontWeight="SemiBold" Foreground="#374151"/>
                                         </Border>
                                     </StackPanel>
                                     <TextBlock Text="{Binding StationAnnouncementDisplay}"
-                                               FontSize="13" Foreground="#111827" TextWrapping="Wrap"/>
+                                               FontSize="16" Foreground="#111827" TextWrapping="Wrap"/>
                                 </StackPanel>
                             </Border>
 
@@ -269,43 +252,42 @@
                             <Border Style="{StaticResource InsetPanelStyle}" Margin="0,6,0,0">
                                 <StackPanel>
                                     <StackPanel Orientation="Horizontal" Margin="0,0,0,2">
-                                        <TextBlock Text="BEACON INFORMATION" FontSize="9" FontWeight="SemiBold" Foreground="#6B7280"/>
+                                        <TextBlock Text="BEACON INFORMATION" FontSize="15" FontWeight="SemiBold" Foreground="#374151"/>
                                         <Border Background="#DCFCE7" CornerRadius="3" Padding="5,0" Margin="6,0,0,0">
-                                            <TextBlock Text="TRACK · IN" FontSize="8" FontWeight="SemiBold" Foreground="#374151"/>
+                                            <TextBlock Text="TRACK · IN" FontSize="12" FontWeight="SemiBold" Foreground="#374151"/>
                                         </Border>
                                     </StackPanel>
                                     <TextBlock Text="{Binding BeaconDisplay}"
-                                               FontSize="13" Foreground="#111827" TextWrapping="Wrap"/>
+                                               FontSize="16" Foreground="#111827" TextWrapping="Wrap"/>
                                 </StackPanel>
                             </Border>
 
-                            <!-- Passenger Exchange band: enter alighting count, run exchange, show result -->
+                            <!-- Passenger Exchange band: AUTOMATIC. Runs when the train is stopped at a
+                                 station; shows the most recent boarded/alighted so it is visible. -->
                             <Border Style="{StaticResource InsetPanelStyle}" Margin="0,6,0,0">
                                 <StackPanel>
-                                    <TextBlock Text="PASSENGER EXCHANGE" FontSize="9" FontWeight="SemiBold" Foreground="#6B7280" Margin="0,0,0,4"/>
-                                    <StackPanel Orientation="Horizontal">
-                                        <TextBlock Text="Alighting:" VerticalAlignment="Center" Foreground="#374151" Margin="0,0,6,0"/>
-                                        <TextBox Width="60" VerticalContentAlignment="Center"
-                                                 Text="{Binding AlightingCount, UpdateSourceTrigger=PropertyChanged}"/>
-                                        <Button Content="Exchange Passengers" Margin="8,0,0,0"
-                                                Command="{Binding ExchangePassengersCommand}"/>
-                                    </StackPanel>
+                                    <TextBlock Text="PASSENGER EXCHANGE (AUTOMATIC)" FontSize="15" FontWeight="SemiBold" Foreground="#374151" Margin="0,0,0,4"/>
                                     <TextBlock Text="{Binding BoardedAlightedDisplay}"
-                                               FontSize="13" FontWeight="SemiBold" Foreground="#111827" Margin="0,4,0,0"/>
-                                    <TextBlock Text="Boarding is drawn from the Track Model's passenger demand (capped by capacity); the Train Model decides who alights."
-                                               FontSize="9" Foreground="#9CA3AF" TextWrapping="Wrap" Margin="0,2,0,0"/>
+                                               FontSize="16" FontWeight="SemiBold" Foreground="#111827"/>
                                 </StackPanel>
                             </Border>
                         </StackPanel>
                     </Border>
+                </Grid>
 
-                    <!-- Running Trains -->
-                    <Border Grid.Column="1" Style="{StaticResource CardStyle}">
+                <!-- ROW 1: Running Trains (left) | Tabbed interfaces (right) -->
+                <Grid Grid.Row="1" Margin="0,8,0,0">
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="2*"/>
+                        <ColumnDefinition Width="3*"/>
+                    </Grid.ColumnDefinitions>
+
+                                        <Border Grid.Column="0" Style="{StaticResource CardStyle}">
                         <StackPanel>
                             <Grid>
                                 <TextBlock Text="Running Trains" Style="{StaticResource SectionHeaderStyle}"/>
                                 <Border HorizontalAlignment="Right" Background="#DCFCE7" CornerRadius="3" Padding="6,1">
-                                    <TextBlock Text="LIVE" FontSize="9" FontWeight="SemiBold" Foreground="#166534"/>
+                                    <TextBlock Text="LIVE" FontSize="15" FontWeight="SemiBold" Foreground="#166534"/>
                                 </Border>
                             </Grid>
                             <ListBox ItemsSource="{Binding Roster}" Margin="0,8,0,0"
@@ -332,10 +314,10 @@
                                                 <StackPanel>
                                                     <StackPanel Orientation="Horizontal">
                                                         <TextBlock Text="{Binding TrainId}" FontWeight="SemiBold" Foreground="#1D4ED8"/>
-                                                        <TextBlock Text=" · " Foreground="#9CA3AF"/>
+                                                        <TextBlock Text=" · " Foreground="#4B5563"/>
                                                         <TextBlock Text="{Binding LineName}" Foreground="#1D4ED8"/>
                                                     </StackPanel>
-                                                    <TextBlock FontSize="11" Foreground="#6B7280">
+                                                    <TextBlock FontSize="15" Foreground="#374151">
                                                         <Run Text="Pos "/><Run Text="{Binding PositionDisplay, Mode=OneWay}"/>
                                                         <Run Text=" · "/><Run Text="{Binding SpeedDisplay, Mode=OneWay}"/>
                                                     </TextBlock>
@@ -354,7 +336,7 @@
                                                             </Style.Triggers>
                                                         </Style>
                                                     </Border.Style>
-                                                    <TextBlock Text="{Binding StatusDisplay}" FontSize="9" FontWeight="SemiBold" Foreground="#374151"/>
+                                                    <TextBlock Text="{Binding StatusDisplay}" FontSize="15" FontWeight="SemiBold" Foreground="#374151"/>
                                                 </Border>
                                             </Grid>
                                         </Border>
@@ -365,33 +347,34 @@
                                        Style="{StaticResource SubCaptionStyle}" Margin="0,6,0,0"/>
                         </StackPanel>
                     </Border>
-                </Grid>
 
-                <!-- ROW 2: Track IF | Controller IF | Config -->
-                <Grid Grid.Row="1">
-                    <Grid.ColumnDefinitions>
-                        <ColumnDefinition Width="*"/>
-                        <ColumnDefinition Width="*"/>
-                        <ColumnDefinition Width="*"/>
-                    </Grid.ColumnDefinitions>
-
-                    <Border Grid.Column="0" Style="{StaticResource CardStyle}">
+                    <!-- Tabbed interface panels: one visible at a time, each scrollable, larger text. -->
+                    <TabControl Grid.Column="1" Margin="8,0,0,0" TextElement.FontSize="16">
+                        <TabItem Header="Track Model Interface">
+                            <ScrollViewer VerticalScrollBarVisibility="Auto" MaxHeight="520">
+                                                    <Border Style="{StaticResource CardStyle}">
                         <StackPanel>
                             <TextBlock Text="Track Model Interface" Style="{StaticResource SectionHeaderStyle}"/>
                             <TextBlock Text="Command inputs from physical block + motion outputs" Style="{StaticResource SubCaptionStyle}"/>
                             <ItemsControl ItemsSource="{Binding TrackRows}" ItemTemplate="{StaticResource IoRowTemplate}"/>
                         </StackPanel>
                     </Border>
-
-                    <Border Grid.Column="1" Style="{StaticResource CardStyle}">
+                            </ScrollViewer>
+                        </TabItem>
+                        <TabItem Header="Train Controller Interface">
+                            <ScrollViewer VerticalScrollBarVisibility="Auto" MaxHeight="520">
+                                                    <Border Style="{StaticResource CardStyle}">
                         <StackPanel>
                             <TextBlock Text="Train Controller Interface" Style="{StaticResource SectionHeaderStyle}"/>
                             <TextBlock Text="Cab commands and hardware feedback statuses" Style="{StaticResource SubCaptionStyle}"/>
                             <ItemsControl ItemsSource="{Binding ControllerRows}" ItemTemplate="{StaticResource IoRowTemplate}"/>
                         </StackPanel>
                     </Border>
-
-                    <Border Grid.Column="2" Style="{StaticResource CardStyle}">
+                            </ScrollViewer>
+                        </TabItem>
+                        <TabItem Header="Train Configuration Specs">
+                            <ScrollViewer VerticalScrollBarVisibility="Auto" MaxHeight="520">
+                                                    <Border Style="{StaticResource CardStyle}">
                         <StackPanel>
                             <TextBlock Text="Train Configuration Specs" Style="{StaticResource SectionHeaderStyle}"/>
                             <TextBlock Text="Physical constraints and sizing characteristics" Style="{StaticResource SubCaptionStyle}"/>
@@ -429,20 +412,22 @@
                             </Grid>
                         </StackPanel>
                     </Border>
+                            </ScrollViewer>
+                        </TabItem>
+                    </TabControl>
                 </Grid>
 
-                <!-- ROW 3: Murphy/Passenger | Event Log -->
-                <Grid Grid.Row="2">
+                <!-- ROW 2: Murphy/Passenger Controls | Event & Core I/O Log (always visible) -->
+                <Grid Grid.Row="2" Margin="0,8,0,0">
                     <Grid.ColumnDefinitions>
-                        <ColumnDefinition Width="2*"/>
-                        <ColumnDefinition Width="3*"/>
+                        <ColumnDefinition Width="*"/>
+                        <ColumnDefinition Width="*"/>
                     </Grid.ColumnDefinitions>
 
-                    <!-- Murphy & Passenger -->
-                    <Border Grid.Column="0" Style="{StaticResource CardStyle}">
+                                        <Border Grid.Column="0" Style="{StaticResource CardStyle}">
                         <StackPanel>
                             <TextBlock Text="Murphy &amp; Passenger Controls" Style="{StaticResource SectionHeaderStyle}"/>
-                            <TextBlock Text="FAULT INJECTION COMMANDS" Foreground="#6B7280" FontSize="9" Margin="0,8,0,4"/>
+                            <TextBlock Text="FAULT INJECTION COMMANDS" Foreground="#374151" FontSize="15" Margin="0,8,0,4"/>
                             <UniformGrid Rows="1" Columns="3">
                                 <Button Content="ENGINE FAIL" Command="{Binding ToggleEngineFailureCommand}" Margin="0,0,4,0"/>
                                 <Button Content="BRAKE FAIL" Command="{Binding ToggleBrakeFailureCommand}" Margin="0,0,4,0"/>
@@ -461,10 +446,10 @@
                                             </Style.Triggers>
                                         </Style>
                                     </Border.Style>
-                                    <TextBlock Text="{Binding EngineStateDisplay}" FontSize="9" HorizontalAlignment="Center">
+                                    <TextBlock Text="{Binding EngineStateDisplay}" FontSize="15" HorizontalAlignment="Center">
                                         <TextBlock.Style>
                                             <Style TargetType="TextBlock">
-                                                <Setter Property="Foreground" Value="#9CA3AF"/>
+                                                <Setter Property="Foreground" Value="#4B5563"/>
                                                 <Style.Triggers>
                                                     <DataTrigger Binding="{Binding EngineStateKind}" Value="Active">
                                                         <Setter Property="Foreground" Value="#B91C1C"/>
@@ -486,10 +471,10 @@
                                             </Style.Triggers>
                                         </Style>
                                     </Border.Style>
-                                    <TextBlock Text="{Binding BrakeStateDisplay}" FontSize="9" HorizontalAlignment="Center">
+                                    <TextBlock Text="{Binding BrakeStateDisplay}" FontSize="15" HorizontalAlignment="Center">
                                         <TextBlock.Style>
                                             <Style TargetType="TextBlock">
-                                                <Setter Property="Foreground" Value="#9CA3AF"/>
+                                                <Setter Property="Foreground" Value="#4B5563"/>
                                                 <Style.Triggers>
                                                     <DataTrigger Binding="{Binding BrakeStateKind}" Value="Active">
                                                         <Setter Property="Foreground" Value="#B91C1C"/>
@@ -511,10 +496,10 @@
                                             </Style.Triggers>
                                         </Style>
                                     </Border.Style>
-                                    <TextBlock Text="{Binding SignalStateDisplay}" FontSize="9" HorizontalAlignment="Center">
+                                    <TextBlock Text="{Binding SignalStateDisplay}" FontSize="15" HorizontalAlignment="Center">
                                         <TextBlock.Style>
                                             <Style TargetType="TextBlock">
-                                                <Setter Property="Foreground" Value="#9CA3AF"/>
+                                                <Setter Property="Foreground" Value="#4B5563"/>
                                                 <Style.Triggers>
                                                     <DataTrigger Binding="{Binding SignalStateKind}" Value="Active">
                                                         <Setter Property="Foreground" Value="#B91C1C"/>
@@ -534,8 +519,8 @@
                                         <ColumnDefinition Width="Auto"/>
                                     </Grid.ColumnDefinitions>
                                     <StackPanel>
-                                        <TextBlock Text="PASSENGER EMERGENCY BRAKE" FontSize="9" FontWeight="SemiBold" Foreground="#374151"/>
-                                        <TextBlock Text="{Binding PassengerEBrakeRequestDisplay}" FontSize="10" Foreground="#6B7280"/>
+                                        <TextBlock Text="PASSENGER EMERGENCY BRAKE" FontSize="15" FontWeight="SemiBold" Foreground="#374151"/>
+                                        <TextBlock Text="{Binding PassengerEBrakeRequestDisplay}" FontSize="16" Foreground="#374151"/>
                                     </StackPanel>
                                     <Border Grid.Column="1" CornerRadius="3" Padding="6,2" VerticalAlignment="Center">
                                         <Border.Style>
@@ -551,7 +536,7 @@
                                                 </Style.Triggers>
                                             </Style>
                                         </Border.Style>
-                                        <TextBlock Text="{Binding PassengerEBrakeStateDisplay}" FontSize="9" FontWeight="SemiBold">
+                                        <TextBlock Text="{Binding PassengerEBrakeStateDisplay}" FontSize="15" FontWeight="SemiBold">
                                             <TextBlock.Style>
                                                 <Style TargetType="TextBlock">
                                                     <Setter Property="Foreground" Value="#374151"/>
@@ -580,13 +565,12 @@
                         </StackPanel>
                     </Border>
 
-                    <!-- Event Log -->
-                    <Border Grid.Column="1" Style="{StaticResource CardStyle}">
+                                        <Border Grid.Column="1" Style="{StaticResource CardStyle}">
                         <StackPanel>
                             <Grid>
                                 <TextBlock Text="Event &amp; Core I/O Log" Style="{StaticResource SectionHeaderStyle}"/>
                                 <Border HorizontalAlignment="Right" Background="#F3F4F6" CornerRadius="3" Padding="6,1">
-                                    <TextBlock Text="Live events" FontSize="9" Foreground="#6B7280"/>
+                                    <TextBlock Text="Live events" FontSize="15" Foreground="#374151"/>
                                 </Border>
                             </Grid>
                             <TextBlock Text="Real-time transaction history between Train and Control modules"
@@ -608,15 +592,15 @@
                                                 <ColumnDefinition Width="Auto"/>
                                                 <ColumnDefinition Width="*"/>
                                             </Grid.ColumnDefinitions>
-                                            <TextBlock Grid.Column="0" Text="{Binding Timestamp}" Foreground="#9CA3AF"
-                                                       FontSize="11" VerticalAlignment="Center" Margin="0,0,8,0"/>
+                                            <TextBlock Grid.Column="0" Text="{Binding Timestamp}" Foreground="#4B5563"
+                                                       FontSize="15" VerticalAlignment="Center" Margin="0,0,8,0"/>
                                             <Border Grid.Column="1" Style="{StaticResource SeverityBadgeStyle}" VerticalAlignment="Center">
-                                                <TextBlock Text="{Binding Severity}" FontSize="9" FontWeight="SemiBold" Foreground="#374151"/>
+                                                <TextBlock Text="{Binding Severity}" FontSize="15" FontWeight="SemiBold" Foreground="#374151"/>
                                             </Border>
                                             <TextBlock Grid.Column="2" Text="{Binding Source}" FontWeight="SemiBold"
-                                                       FontSize="11" VerticalAlignment="Center" Margin="8,0"/>
+                                                       FontSize="15" VerticalAlignment="Center" Margin="8,0"/>
                                             <TextBlock Grid.Column="3" Text="{Binding Message}" Foreground="#4B5563"
-                                                       FontSize="11" VerticalAlignment="Center" TextTrimming="CharacterEllipsis"/>
+                                                       FontSize="15" VerticalAlignment="Center" TextTrimming="CharacterEllipsis"/>
                                         </Grid>
                                     </DataTemplate>
                                 </ItemsControl.ItemTemplate>

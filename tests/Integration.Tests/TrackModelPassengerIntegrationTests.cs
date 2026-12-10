@@ -104,7 +104,17 @@ public class TrackModelPassengerIntegrationTests
             });
             await LiveSystem.UntilAsync(() => trainThread.GetAsync(() => fleet.GetTrain("001")!.CurrentState.BeaconPlatformSide == "Right"),
                 "the unchanged Train Model applies the typed beacon on its next simulation tick.");
-            await trainThread.DoAsync(() => vm.ExchangePassengersCommand.Execute(null));
+            // Passenger exchange is automatic now (no manual console command). Drive one exchange
+            // directly on the plant with a deterministic alighting count (0) so the boarding /
+            // left-behind assertions below stay exact (the automatic path alights a random count),
+            // then publish it to the Track Model exactly as the Train Model does in operation.
+            var exchangePublisher = new TrainModelOutputPublisher(endpoints.Inbound, endpoints.TrainController);
+            await trainThread.DoAsync(() =>
+            {
+                var sim = fleet.GetTrain("001")!;
+                sim.ExchangePassengers(arrivals, 0);
+                exchangePublisher.PublishPassengerExchange(sim.CurrentState);
+            });
             var boarded = await trainThread.GetAsync(() => Math.Min(arrivals, fleet.GetTrain("001")!.Train.Passengers.Capacity));
             Assert.AreEqual(boarded, (await trainThread.GetAsync(() => fleet.GetTrain("001")!.CurrentState)).LastBoarded,
                 "The unchanged Train Model uses demand delivered by Track Model.");
