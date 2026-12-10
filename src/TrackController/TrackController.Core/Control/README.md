@@ -16,7 +16,7 @@ Loading any valid PLC compiles two programs: its original gates and the De Morga
 
 Every movement and equipment output is compared, including every speed/authority bit. This is two-channel unanimous agreement: disagreement or an execution exception rejects the entire scan. The controller unloads the failed program, withdraws authority and continuations, commands red signals and closed crossings, and discards pending switch commands. A manual-command failure also invalidates the published snapshot immediately. Polling cannot restore the failed PLC; reload it explicitly or initialize a new controller session. Existing independent safety checks still apply after agreement.
 
-Each territory has these two software channels regardless of its PC/Pi placement. Different territories do not act as redundant partners. The channels share the source, parser, host and input acquisition; this is logical diversity, not independent hardware or protection against every common-mode fault. Rebuild and deploy the Pi binary to enable the same voter there. Protocol version 14 requires both this voter and obstruction speed holds; older Pi binaries are rejected.
+Each territory has these two software channels regardless of its PC/Pi placement. Different territories do not act as redundant partners. The channels share the source, parser, host and input acquisition; this is logical diversity, not independent hardware or protection against every common-mode fault. Rebuild and deploy the Pi binary to enable the same voter there. Protocol version 15 requires this voter, obstruction speed holds, and bounded route preparation; older Pi binaries are rejected.
 
 Limits: 256 KiB UTF-8 source, 4,096 assignments, 512 tokens per expression, 32 nested expressions. Inputs cannot be overwritten; duplicate names, missing output bits, forward references, helper calls and non-Boolean expressions are rejected. Old permission-only and `vital_bits_v1` files are rejected. Use matching Windows/Pi binaries; PLC diversity does not change the wire format.
 
@@ -35,4 +35,17 @@ The buffer applies a zero command in its blocks and in prepared next-block codes
 
 `WaysideBlockStatus.AuthorizedSpeedMetersPerSecond` and the continuation's matching field retain the validated route ceiling internally. `ObstructionSpeedHold` overlays the stop; `CommandedSpeedMetersPerSecond` is the actual speed published to **both** CTC and Track Model and displayed in both Track Controller UIs. This distinction stays within the Track Controller module. No CTC or Train Controller production code changes are required.
 
-Both the Windows Track Controller and Pi service must run protocol **14** builds so every participant understands the temporary hold. The existing original or readable WP3 PLC remains uploadable. Older Pi binaries must be rebuilt/redeployed and restarted; their version mismatch is rejected.
+Both the Windows Track Controller and Pi service must run protocol **15** builds so every participant understands the temporary hold. The existing original or readable WP3 PLC remains uploadable. Older Pi binaries must be rebuilt/redeployed and restarted; their version mismatch is rejected.
+
+
+## Bounded authority and equipment preparation
+
+The controller evaluates and reserves the occupied origin plus at most five blocks ahead by default. Set `maxAuthorityBlocksAhead` (1–50) in a track-map/configuration JSON to change this limit; shared-map territory copies retain it. The distance cap is the sum of those blocks, further limited by the CTC request. PLC arithmetic and the independent output checker both enforce that cap. A full planning route may be received, but its distant tail cannot prepare switches, clear signals, reserve blocks, or close a crossing merely because it is in that tail. Local occupancy protection and obstruction braking buffers still apply.
+
+When the last included block is a switch, the next requested block still supplies its exit direction. The switch must be aligned and confirmed before authority is granted over it. That next block is topology context only: it receives no authority, reservation, or equipment command until it enters the window. The Boolean PLC scan, software comparison mode, and independent safety guard all check this alignment, including when the requested distance ends partway through the switch block.
+
+A switch outside the window is not prepared yet, so authority also ends before its protection zone. This prevents the train's own approach grant from locking a switch that will need to move when the window advances.
+
+Staged handoffs retain the previously granted endpoint. Their movement scan checks only that carried distance; route preparation may ready equipment in the larger window, but an unconfirmed signal or switch beyond the carried endpoint cannot revoke the still-safe grant. After CTC observes and adopts a successful block transition, it issues a new request if its desired route extends beyond the carried grant. This advances the window through normal safety evaluation while retaining the previous grant until the replacement is evaluated. Unchanged renewals inside a block do not extend authority. A window limit alone does not force a yellow signal; an additional restriction inside the window still does.
+
+Protocol 15 prevents an older Pi that prepares the full route from participating. Rebuild and copy the complete Pi package before reconnecting the physical controller.

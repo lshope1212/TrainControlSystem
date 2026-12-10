@@ -44,6 +44,7 @@ public sealed class AutomaticSwitchAlignmentTests
                 .Territories.First(candidate => candidate.Id.StartsWith(territory + "-", StringComparison.Ordinal)).Configuration;
             // The unit fixture simulates the whole line with one controller.
             configuration.OwnedBlockIds = null;
+            configuration.MaxAuthorityBlocksAhead = 50; // Whole-route switch regressions.
             Service = new(configuration, Clock);
             if (hardware)
             {

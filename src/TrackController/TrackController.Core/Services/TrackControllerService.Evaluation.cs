@@ -251,7 +251,7 @@ public sealed partial class TrackControllerService
     }
 
     /// <summary>Standalone no-PLC comparison mode only; routed PC/Pi territories use EvaluateVital.</summary>
-    private MovementResult EvaluateSoftware((MovementSuggestionMessage Value, DateTimeOffset Received) receivedRequest)
+    private MovementResult EvaluateSoftware((MovementSuggestionMessage Value, DateTimeOffset Received) receivedRequest, bool clearance = false)
     {
         var request = receivedRequest.Value;
         MovementResult output = (request, 0, 0, "Withheld", "");
@@ -286,6 +286,7 @@ public sealed partial class TrackControllerService
             return Stop(output, "Conflicting active movement requests overlap this route.");
         }
 
+        double limit = GetScanAuthorityLimit(request, clearance);
         double distance = 0, speed = request.SuggestedSpeedMetersPerSecond;
         string reason = "Requested route protected.";
         for (int i = 0; i < path.Length; i++)
@@ -304,14 +305,14 @@ public sealed partial class TrackControllerService
                     return Stop(output, $"Waiting for switch {path[i]} alignment feedback ({SwitchWaitDetail(block)}).");
                 }
 
-                if (i + 1 < path.Length)
+                if (GetRouteExit(request, i) is { } next)
                 {
                     string? connected = block.Feedback.Switch == SwitchPosition.Normal ? block.Definition.NormalNextBlockId : block.Definition.ReverseNextBlockId;
                     string? previous = i > 0 ? path[i - 1] : request.EntryBlockId;
-                    bool aligned = block.Definition.StemBlockId is { } stem ? (previous == stem && path[i + 1] == connected) || (previous == connected && path[i + 1] == stem) : connected == path[i + 1];
+                    bool aligned = block.Definition.StemBlockId is { } stem ? (previous == stem && next == connected) || (previous == connected && next == stem) : connected == next;
                     if (!aligned)
                     {
-                        return Stop(output, $"Switch {path[i]} connects to {connected}; this request needs {path[i + 1]} ({SwitchWaitDetail(block)}).");
+                        return Stop(output, $"Switch {path[i]} connects to {connected}; this request needs {next} ({SwitchWaitDetail(block)}).");
                     }
                 }
             }
@@ -330,13 +331,13 @@ public sealed partial class TrackControllerService
                 speed = Math.Min(speed, 5);
             }
 
-            if (distance >= request.SuggestedAuthorityMeters)
+            if (distance >= limit)
             {
                 break;
             }
         }
 
-        distance = Math.Min(distance, request.SuggestedAuthorityMeters);
+        distance = Math.Min(distance, limit);
         if (distance <= 0 || speed <= 0)
         {
             return Stop(output, "Zero speed or no available authority.");
@@ -390,8 +391,17 @@ public sealed partial class TrackControllerService
     /// <summary>Software comparison mode's clearance candidate: its scan does not read signals, so it is the evaluation itself.</summary>
     private (MovementResult Candidate, SignalState Aspect) EvaluateSoftwareClearance((MovementSuggestionMessage Value, DateTimeOffset Received) request)
     {
-        var candidate = EvaluateSoftware(request);
-        return (candidate, candidate.AuthorizedAuthorityMeters < candidate.Request.SuggestedAuthorityMeters ? SignalState.Yellow : SignalState.Green);
+        var candidate = EvaluateSoftware(request, clearance: true);
+        double limit = GetAuthorityLimit(request.Value);
+        double carried = GetScanAuthorityLimit(request.Value, clearance: false);
+        if (candidate.AuthorizedAuthorityMeters <= 0 && carried < limit)
+        {
+            // Equipment being prepared beyond a successor's endpoint must not reset the signals
+            // on its still-safe carried route. Recheck that prefix before clearing any of them.
+            candidate = EvaluateSoftware(request);
+            limit = carried;
+        }
+        return (candidate, candidate.AuthorizedAuthorityMeters < limit ? SignalState.Yellow : SignalState.Green);
     }
 
     /// <summary>Checks movement limits and current conditions for a previously validated request route.</summary>
@@ -411,12 +421,12 @@ public sealed partial class TrackControllerService
             return output.AuthorizedSpeedMetersPerSecond == 0;
         }
 
-        if (output.AuthorizedSpeedMetersPerSecond <= 0 || output.AuthorizedAuthorityMeters > output.Request.SuggestedAuthorityMeters || output.AuthorizedSpeedMetersPerSecond > output.Request.SuggestedSpeedMetersPerSecond)
+        if (output.AuthorizedSpeedMetersPerSecond <= 0 || output.AuthorizedAuthorityMeters > GetAuthorityLimit(output.Request) || output.AuthorizedSpeedMetersPerSecond > output.Request.SuggestedSpeedMetersPerSecond)
         {
             return false;
         }
 
-        var sequence = new[] { output.Request.TargetBlockId }.Concat(output.Request.PathBlockIds).ToArray();
+        var sequence = GetRequestPath(output.Request).ToArray();
         double remaining = output.AuthorizedAuthorityMeters;
         for (int i = 0; i < sequence.Length && (i == 0 || remaining > 0.000001); i++)
         {
@@ -468,17 +478,17 @@ public sealed partial class TrackControllerService
                 }
 
                 var exit = feedback.Switch == SwitchPosition.Normal ? definition.NormalNextBlockId : definition.ReverseNextBlockId;
-                if (remaining > 0.000001)
+                if (GetRouteExit(output.Request, i) is { } next)
                 {
                     string? entry = i > 0 ? sequence[i - 1] : output.Request.EntryBlockId;
                     if (definition.StemBlockId is { } stem)
                     {
-                        if (!((entry == stem && sequence[i + 1] == exit) || (entry == exit && sequence[i + 1] == stem)))
+                        if (!((entry == stem && next == exit) || (entry == exit && next == stem)))
                         {
                             return false;
                         }
                     }
-                    else if (sequence[i + 1] != exit)
+                    else if (next != exit)
                     {
                         return false;
                     }
@@ -493,10 +503,7 @@ public sealed partial class TrackControllerService
     {
         double remaining = authorization.AuthorizedAuthorityMeters;
         bool first = true;
-        foreach (string id in new[]
-        {
-            authorization.Request.TargetBlockId
-        }.Concat(authorization.Request.PathBlockIds))
+        foreach (string id in GetRequestPath(authorization.Request))
         {
             if (remaining <= 0 || (!first && remaining <= 0.000001))
             {

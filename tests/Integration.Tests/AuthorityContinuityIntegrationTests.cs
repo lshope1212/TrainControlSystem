@@ -101,6 +101,61 @@ public sealed class AuthorityContinuityIntegrationTests
     }
 
     [TestMethod]
+    [DataRow(5, false)]
+    [DataRow(4, true)]
+    [DataRow(3, true)]
+    public async Task BoundedWindow_AdvancesPastItsInitialEndpoint_ThroughProductionModules(int ahead, bool reverseBranch)
+    {
+        var run = new TrainRun("001", "Blue", reverseBranch
+            ? ["1", "2", "3", "4", "5", "11", "12", "13", "14", "15"]
+            : Enumerable.Range(1, 10).Select(i => i.ToString()).ToArray());
+        await using var system = await StartAsync(false,
+            live => Path.Combine(live.CopySamples(path => LiveSystem.EditJson(Path.Combine(path, "blue-line-track-map.json"),
+                json => json["maxAuthorityBlocksAhead"] = ahead)), "blue-line-all-pc.deployment.json"), run);
+        await using var onboard = new OnboardTrains(system.TrainModelPipe, run.TrainId);
+        var onboardTrain = onboard[run.TrainId];
+        int firstPickup = 0;
+        for (int i = 0; i < 7; i++)
+        {
+            string id = run.Route[i];
+            // With only three blocks ahead, switch 5 starts outside the window: its approach
+            // block 4 must also stay outside the grant until the switch can be prepared.
+            int grantedBlocks = ahead == 3 && i == 0 ? 3 : ahead + 1;
+            double expected = await system.OnTrackModel(track => run.Route.Skip(i).Take(grantedBlocks).Sum(block => track.FindBlock(block)!.LengthMeters));
+            await LiveSystem.UntilAsync(async () =>
+            {
+                var train = await Dispatched(system, run.TrainId);
+                var block = system.WaysideBlock(id);
+                return train.CurrentBlockId == id && train.MovementRequest is { IsMovementAuthorized: true } active
+                    && active.RequestId == block.Request?.RequestId
+                    && Math.Abs(block.AuthorizedAuthorityMeters - expected) < 1e-6
+                    && train.StagedMovementRequest is { Acknowledgement: RequestAcknowledgementOutcome.PreparedAsSuccessor }
+                    && system.WaysideBlock(run.Route[i + 1]).Continuation?.PredecessorRequestId == active.RequestId;
+            }, $"the fresh window and next handoff are ready at {id}", TimeSpan.FromSeconds(15));
+            foreach (string far in run.Route.Skip(i + ahead + 1))
+                Assert.IsFalse(system.WaysideBlock(far).IsReservedByCtc);
+            await LiveSystem.UntilAsync(() => Task.FromResult(onboardTrain.Received.LastOrDefault() is { } pickup
+                && pickup.BlockId == id && pickup.Authority > 0), "the train receives its grant.");
+            if (i == 0)
+            {
+                firstPickup = onboardTrain.Received.Count - 1;
+                if (reverseBranch && ahead == 4)
+                {
+                    Assert.AreEqual(SwitchPosition.Reverse, system.WaysideBlock("5").ReportedSwitch,
+                        "The edge switch must be confirmed before the first grant.");
+                    Assert.AreEqual(SignalState.Red, system.WaysideBlock("11").CommandedSignal,
+                        "Reading the exit ID must not prepare equipment outside the window.");
+                }
+            }
+            AssertNoZeroSince(onboardTrain, firstPickup, "Advancing the window must not interrupt a safe movement.");
+            if (i < 6)
+                await system.SendToTrackModelAsync(new TrackModelTrainUpdateMessage { TrainId = run.TrainId, CurrentBlockId = run.Route[i + 1] });
+        }
+        Assert.AreEqual(run.Route[6], (await Dispatched(system, run.TrainId)).CurrentBlockId,
+            "The train travels beyond the initial grant and continues to receive authority.");
+    }
+
+    [TestMethod]
     public async Task ProjectSplit_CrossesWaysidesWithoutFalseZero_ThroughAllProductionModules()
     {
         var run = new TrainRun("001", "Green", ["GREEN-109", "GREEN-110", "GREEN-111", "GREEN-112"]);

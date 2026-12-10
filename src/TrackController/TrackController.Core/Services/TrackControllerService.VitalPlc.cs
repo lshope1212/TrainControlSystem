@@ -156,7 +156,7 @@ public sealed partial class TrackControllerService
             inputs["origin_occupied"] = [GetBlock(request.TargetBlockId).Feedback?.Occupancy == OccupancyState.Occupied];
             inputs["route_conflict"] = [_requests.Values.Any(other => other != receivedRequest && IsActive(other) && !_retiredRequests.Contains(other.Value.RequestId) && GetRequestPath(other).Intersect(path).Any())];
             inputs["suggested_speed"] = VitalPlcProgram.Encode(request.SuggestedSpeedMetersPerSecond);
-            inputs["suggested_authority"] = VitalPlcProgram.Encode(request.SuggestedAuthorityMeters);
+            inputs["suggested_authority"] = VitalPlcProgram.Encode(GetScanAuthorityLimit(request, clearance));
             inputs["speed_in"] = inputs["suggested_speed"];
             inputs["remaining_in"] = inputs["suggested_authority"];
             inputs["scan_live"] = [true];
@@ -169,10 +169,10 @@ public sealed partial class TrackControllerService
                 inputs["is_origin"] = [i == 0];
                 inputs["block_length"] = VitalPlcProgram.Encode(block.Definition.LengthMeters);
                 inputs["track_limit"] = VitalPlcProgram.Encode(block.Definition.SpeedLimitMetersPerSecond);
-                inputs["has_next"] = [i + 1 < path.Length];
                 inputs["has_stem"] = [block.Definition.StemBlockId is not null];
                 string? entry = i == 0 ? request.EntryBlockId : path[i - 1];
-                string? exit = i + 1 < path.Length ? path[i + 1] : null;
+                string? exit = GetRouteExit(request, i);
+                inputs["has_next"] = [exit is not null];
                 inputs["entry_stem"] = [entry is not null && entry == block.Definition.StemBlockId];
                 inputs["exit_stem"] = [exit is not null && exit == block.Definition.StemBlockId];
                 inputs["entry_normal"] = [entry is not null && entry == block.Definition.NormalNextBlockId];

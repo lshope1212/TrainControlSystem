@@ -363,8 +363,46 @@ public sealed partial class TrackControllerService
 
     private bool IsActive((MovementSuggestionMessage Value, DateTimeOffset Received) request) => (_clock.GetUtcNow() - request.Received).TotalSeconds <= _configuration.RequestTimeoutSeconds;
 
-    private static IEnumerable<string> GetRequestPath((MovementSuggestionMessage Value, DateTimeOffset Received) request) => new[]
+    private IEnumerable<string> GetRequestPath((MovementSuggestionMessage Value, DateTimeOffset Received) request) => GetRequestPath(request.Value);
+
+    // The same window governs permission, equipment preparation, and route reservations.
+    // Retain the original request for identity, cancellation, and fixed-endpoint handoffs.
+    private IEnumerable<string> GetRequestPath(MovementSuggestionMessage request)
+    {
+        double remaining = request.SuggestedAuthorityMeters;
+        int index = 0;
+        foreach (string id in new[] { request.TargetBlockId }.Concat(request.PathBlockIds)
+                     .Take(_configuration.MaxAuthorityBlocksAhead + 1))
         {
-        request.Value.TargetBlockId
-    }.Concat(request.Value.PathBlockIds);
+            if (index++ > 0 && remaining <= HandoffTolerance) yield break;
+            yield return id;
+            remaining -= GetBlock(id).Definition.LengthMeters;
+        }
+    }
+
+    // The block after an included switch determines alignment even when it is outside
+    // the grant window. Reading its ID never authorizes, reserves, or prepares that block.
+    private static string? GetRouteExit(MovementSuggestionMessage request, int routeIndex) =>
+        routeIndex < request.PathBlockIds.Count ? request.PathBlockIds[routeIndex] : null;
+
+    private double GetAuthorityLimit(MovementSuggestionMessage request)
+    {
+        var path = GetRequestPath(request).ToArray();
+        double limit = Math.Min(request.SuggestedAuthorityMeters, path.Sum(id => GetBlock(id).Definition.LengthMeters));
+        // This guard applies only when the block-count window truncated the request,
+        // not when CTC itself requested a shorter distance (for example a station stop).
+        if (path.Length < _configuration.MaxAuthorityBlocksAhead + 1) return limit;
+        // Do not grant into the approach of a later switch we cannot prepare yet. Such a grant
+        // would movement-lock that switch when the window advances, forcing a stop to release it.
+        // This reads protection-zone topology only; distant equipment is never commanded here.
+        foreach (string id in request.PathBlockIds.Skip(path.Length - 1))
+        {
+            var definition = GetBlock(id).Definition;
+            if (definition.NormalNextBlockId is null) continue;
+            int approach = Array.FindIndex(path, definition.SwitchProtectionBlockIds.Contains);
+            if (approach >= 0)
+                limit = Math.Min(limit, path.Take(approach).Sum(block => GetBlock(block).Definition.LengthMeters));
+        }
+        return limit;
+    }
 }

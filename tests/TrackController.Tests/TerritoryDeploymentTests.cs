@@ -207,6 +207,7 @@ public sealed class TerritoryDeploymentTests
     [DataRow(11)]
     [DataRow(12)]
     [DataRow(13)]
+    [DataRow(14)]
     public async Task Connect_OldProtocolVersion_RejectsBeforeConfiguration(int oldProtocolVersion)
     {
         using var files = new DeploymentFiles();

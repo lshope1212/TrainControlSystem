@@ -11,7 +11,7 @@ namespace TrackController.Core.Services;
 /// <remarks>
 /// <para>
 /// <b>Route demand.</b> An accepted, live CTC movement request names the train's block (its target),
-/// the block it entered from and every block of its route ahead. For each owned switch on that route
+/// the block it entered from and the requested route ahead. Only the configured authority window is prepared and reserved. For each owned switch on that route
 /// the position the route needs follows from the topology alone: crossing between a switch block and
 /// one of its legs (<see cref="WaysideBlockDefinition.NormalNextBlockId"/> /
 /// <see cref="WaysideBlockDefinition.ReverseNextBlockId"/>) needs the switch set to that leg, in either
@@ -104,7 +104,7 @@ public sealed partial class TrackControllerService
             {
                 var block = GetBlock(path[i]);
                 string? entry = i > 0 ? path[i - 1] : request.Value.EntryBlockId;
-                string? exit = i + 1 < path.Length ? path[i + 1] : null;
+                string? exit = GetRouteExit(request.Value, i);
                 if (_owned.Contains(path[i]) && RequiredSwitchPosition(block.Definition, entry, exit) is { } position)
                 {
                     if (!claims.TryGetValue(path[i], out var list))
@@ -266,7 +266,7 @@ public sealed partial class TrackControllerService
     /// <summary>A positive authority from the previous evaluation runs through the switch's protection zone.</summary>
     private bool IsMovementLocked(Block block) =>
         _lastResults.Any(authorization => authorization.AuthorizedAuthorityMeters > 0
-            && new[] { authorization.Request.TargetBlockId }.Concat(authorization.Request.PathBlockIds).Intersect(block.Definition.SwitchProtectionBlockIds).Any());
+            && GetCoveredBlocks(authorization).Intersect(block.Definition.SwitchProtectionBlockIds).Any());
 
     private bool IsApproachLocked(Block block) => block.SwitchApproachLockedUntil is { } until && _clock.GetUtcNow() < until;
 
@@ -279,7 +279,7 @@ public sealed partial class TrackControllerService
         var granted = current.Where(result => result.AuthorizedAuthorityMeters > 0).Select(result => result.Request.RequestId).ToHashSet(StringComparer.Ordinal);
         foreach (var withdrawn in previous.Where(result => result.AuthorizedAuthorityMeters > 0 && !granted.Contains(result.Request.RequestId) && !_retiredRequests.Contains(result.Request.RequestId)))
         {
-            var path = new[] { withdrawn.Request.TargetBlockId }.Concat(withdrawn.Request.PathBlockIds).ToHashSet(StringComparer.Ordinal);
+            var path = GetCoveredBlocks(withdrawn).ToHashSet(StringComparer.Ordinal);
             foreach (var block in _blocks.Values.Where(block => block.Definition.NormalNextBlockId is not null && _owned.Contains(block.Definition.BlockId) && block.Definition.SwitchProtectionBlockIds.Any(path.Contains)))
             {
                 block.SwitchApproachLockedUntil = now.AddSeconds(SwitchApproachLockSeconds);

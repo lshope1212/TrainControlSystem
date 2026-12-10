@@ -311,7 +311,7 @@ public sealed partial class TrackControllerService
             }
         }
 
-        var movement = _lastResults.FirstOrDefault(authorization => authorization.AuthorizedAuthorityMeters > 0 && new[] { authorization.Request!.TargetBlockId }.Concat(authorization.Request!.PathBlockIds).Intersect(block.Definition.SwitchProtectionBlockIds).Any());
+        var movement = _lastResults.FirstOrDefault(authorization => authorization.AuthorizedAuthorityMeters > 0 && GetCoveredBlocks(authorization).Intersect(block.Definition.SwitchProtectionBlockIds).Any());
         if (movement.Request is not null)
         {
             return $"{prefix}active movement from block {movement.Request!.TargetBlockId} uses its protection zone.";

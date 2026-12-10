@@ -18,7 +18,7 @@ public sealed class ObstructionBufferTests
 
     private static WaysideConfigurationMessage Map(double speed, params double[] lengths) => new()
     {
-        WaysideId = "buffer-test", LineName = "Buffer line",
+        WaysideId = "buffer-test", LineName = "Buffer line", MaxAuthorityBlocksAhead = 50,
         Blocks = lengths.Select((length, i) => new WaysideBlockDefinition
         {
             BlockId = (i + 1).ToString(), LengthMeters = length, SpeedLimitMetersPerSecond = speed,

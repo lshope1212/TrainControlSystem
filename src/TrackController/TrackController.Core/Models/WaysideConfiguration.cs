@@ -39,6 +39,11 @@ public static class WaysideConfiguration
             throw new ArgumentException("Feedback timeout must be 1–60 s; request timeout must be 1–120 s.");
         }
 
+        if (input.MaxAuthorityBlocksAhead is < 1 or > 50)
+        {
+            throw new ArgumentException("Authority look-ahead must be 1–50 blocks beyond the current block.");
+        }
+
         var ids = new HashSet<string>(StringComparer.Ordinal);
         foreach (var blockDefinition in input.Blocks)
         {
@@ -105,6 +110,7 @@ public static class WaysideConfiguration
             LineName = input.LineName,
             FeedbackTimeoutSeconds = input.FeedbackTimeoutSeconds,
             RequestTimeoutSeconds = input.RequestTimeoutSeconds,
+            MaxAuthorityBlocksAhead = input.MaxAuthorityBlocksAhead,
             OwnedBlockIds = input.OwnedBlockIds is null ? null : [.. input.OwnedBlockIds],
             Blocks = input.Blocks.Select(block => new WaysideBlockDefinition { BlockId = block.BlockId, LengthMeters = block.LengthMeters, SpeedLimitMetersPerSecond = block.SpeedLimitMetersPerSecond, NextBlockIds = [.. block.NextBlockIds], HasSignal = block.HasSignal, NormalNextBlockId = block.NormalNextBlockId, ReverseNextBlockId = block.ReverseNextBlockId, StemBlockId = block.StemBlockId, SwitchProtectionBlockIds = [.. block.SwitchProtectionBlockIds], HasCrossing = block.HasCrossing, CrossingProtectionBlockIds = [.. block.CrossingProtectionBlockIds], MapX = block.MapX, MapY = block.MapY, StationName = block.StationName }).ToList()
         };

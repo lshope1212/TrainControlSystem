@@ -48,6 +48,7 @@ public sealed class SignalClearanceTests
             var configuration = System.Text.Json.JsonSerializer.Deserialize<WaysideConfigurationMessage>(
                 File.ReadAllText(Path.Combine(AppContext.BaseDirectory, "PiSamples", "blue-line-track-map.json")),
                 new System.Text.Json.JsonSerializerOptions(System.Text.Json.JsonSerializerDefaults.Web))!;
+            configuration.MaxAuthorityBlocksAhead = 50; // Whole-route signal regressions.
             Service = new(configuration, Clock);
             if (hardware)
             {

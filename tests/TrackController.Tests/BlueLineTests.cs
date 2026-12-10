@@ -35,7 +35,9 @@ public sealed class BlueLineTests
         /// <summary>Exercises one core against the Blue physical map, with a train on block 1 and fresh feedback.</summary>
         public Fixture(bool plc = false)
         {
-            Service = new(ReadMap(), Clock);
+            var map = ReadMap();
+            map.MaxAuthorityBlocksAhead = 50; // Whole-route equipment regressions.
+            Service = new(map, Clock);
             if (plc)
             {
                 Service.LoadPlc("wayside.plc", File.ReadAllText(SamplePath("wayside.plc")));

@@ -29,7 +29,8 @@ namespace CTC.Core.Dispatching;
 ///   observes the train entering that block, promotes it and retires the predecessor in one step.
 ///   When CTC then tracks the train into the block and the successor is exactly the plan it needs,
 ///   CTC adopts it as the active request: no cancel-then-request gap. The predecessor is cancelled
-///   afterwards only as an idempotent clean-up.</item>
+///   afterwards only as an idempotent clean-up. If the carried grant is shorter than the desired route,
+///   CTC requests one fresh evaluation from the confirmed new block to advance the wayside window.</item>
 ///   <item>Extension or re-speed of a granted request (a block ahead became safe again, the movement's
 ///   end was extended after an obstruction cleared, or the departure from a stop sets a new speed; same
 ///   target and entry, the path unchanged or only continued):
@@ -335,6 +336,13 @@ public sealed class MovementRequestCoordinator
             await RetryCleanupAsync(train, cancellationToken);
             current = staged;
             staged = null;
+
+            // A prepared handoff carries only the old grant's endpoint. Once CTC has
+            // confirmed the new block, request a fresh evaluation of its desired route.
+            // This advances a wayside's bounded window without extending a handoff or
+            // repeatedly renewing a larger allowance inside the same block.
+            current.RefreshAfterHandoff = current.IsMovementAuthorized && current.AuthorizedAuthorityMeters > 0
+                && desired.AuthorityMeters > current.AuthorizedAuthorityMeters + 1e-6;
         }
 
         // CTC corrected the train's location back to a block whose request the wayside had already ended (it
@@ -354,6 +362,13 @@ public sealed class MovementRequestCoordinator
 
         if (current is not null && desired is not null && current.Plan.Matches(desired))
         {
+            // Retain the flag if delivery fails, so a later pass retries the fresh evaluation.
+            if (current.RefreshAfterHandoff && !current.IsRetired && current.IsMovementAuthorized)
+            {
+                await ReplaceInPlaceAsync(train, line, current, desired, cancellationToken);
+                return;
+            }
+
             if (current.Acknowledgement == RequestAcknowledgementOutcome.Rejected)
             {
                 // The wayside may already have promoted the successor. Keep it until CTC observes
