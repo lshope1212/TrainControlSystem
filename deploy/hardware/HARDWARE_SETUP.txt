@@ -1,0 +1,70 @@
+TRAIN CONTROL SYSTEM - RASPBERRY PI HARDWARE SETUP PACKAGE
+==========================================================
+
+Only needed when physical Raspberry Pi hardware is used. The Windows software runs completely without it.
+Full instructions, with the Windows side, are in Installation_Manual.pdf (section 5, "Hardware Controller Setup").
+
+CONTENTS
+  train-controller\   Hardware Train Controller (TrainController.Hardware.Pi) - controls TRAIN-002, -004, -006,
+                      -008 and -010. TCP server on port 5050.
+  track-controller\   Hardware Track Controller wayside runtime (TrackController.Pi) - runs one wayside territory.
+                      TCP server on port 11405. Includes the optional LED indicator script (Hardware\led_status.py).
+  docs\               Detailed reference for both programs: options, LED wiring, troubleshooting.
+
+Both are self-contained builds for 64-bit Raspberry Pi OS (linux-arm64): the Pi needs no .NET installation.
+They must come from the same release as the Windows installer (the protocols are versioned).
+
+REQUIREMENTS
+  - Raspberry Pi 5 with 64-bit Raspberry Pi OS, SSH enabled.
+  - Direct Ethernet cable between the PC and the Pi (or a USB-to-Ethernet adapter on the PC).
+  - Addresses used by the default configuration:
+        Windows PC  192.168.50.1 / 255.255.255.0 (no gateway, no DNS)
+        Raspberry Pi 192.168.50.2 / 255.255.255.0
+
+1. NETWORK (once)
+  Windows: Settings > Network > Ethernet > IP assignment > Manual, IPv4 192.168.50.1, mask 255.255.255.0.
+  Pi:      sudo nmcli connection add type ethernet ifname eth0 con-name track-controller-direct \
+               ipv4.method manual ipv4.addresses 192.168.50.2/24 ipv4.never-default yes ipv6.method disabled
+           sudo nmcli connection up track-controller-direct
+  Check from Windows:  ping 192.168.50.2   and   ssh <user>@192.168.50.2
+
+2. COPY THE PROGRAMS (from the folder where this package was extracted, in PowerShell)
+  ssh <user>@192.168.50.2 "mkdir -p ~/train-controller ~/track-controller"
+  scp -r train-controller/* <user>@192.168.50.2:~/train-controller/
+  scp -r track-controller/* <user>@192.168.50.2:~/track-controller/
+  Stop any running copy on the Pi before replacing its files.
+
+3. START THEM ON THE PI (one SSH terminal each)
+  chmod +x ~/train-controller/TrainController.Hardware.Pi ~/track-controller/TrackController.Pi
+  ~/train-controller/TrainController.Hardware.Pi --port 5050
+  ~/track-controller/TrackController.Pi --port 11405
+
+  Optional - start them at boot with systemd. On the Pi, replace <user> and run:
+    sudo tee /etc/systemd/system/train-controller.service >/dev/null <<'UNIT'
+    [Unit]
+    Description=Train Control System hardware train controller
+    After=network-online.target
+    Wants=network-online.target
+    [Service]
+    ExecStart=/home/<user>/train-controller/TrainController.Hardware.Pi --port 5050
+    WorkingDirectory=/home/<user>/train-controller
+    Restart=on-failure
+    User=<user>
+    [Install]
+    WantedBy=multi-user.target
+    UNIT
+  Create /etc/systemd/system/track-controller.service the same way, with
+    ExecStart=/home/<user>/track-controller/TrackController.Pi --port 11405
+    WorkingDirectory=/home/<user>/track-controller
+  then:
+    sudo systemctl daemon-reload
+    sudo systemctl enable --now train-controller track-controller
+
+4. CONNECT THE WINDOWS APPLICATIONS
+  Train Controller: the installed appsettings.json (in the installation folder) already points at
+                    192.168.50.2:5050. Even-numbered trains then show "Pi link: Active".
+  Track Controller: Maintenance mode > Controller setup > Wayside territories > choose the territory >
+                    Run this territory on: Pi, Pi IP address 192.168.50.2, Port 11405 > Apply changes.
+
+Without a Pi, even-numbered trains hold a fail-safe emergency brake by design, and a territory assigned to the Pi
+withdraws its authority. Use odd-numbered trains and PC territories for software-only operation.

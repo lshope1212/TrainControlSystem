@@ -1,112 +1,322 @@
-We are approaching final delivery of the Train Control System and need to make four small UI fixes to the CTC module. The system is largely functional, so these changes must be minimally invasive and must not introduce any functional regressions.
+# Train Control System — Final Installer and Installation Manual
 
-All four issues have been identified in:
+We are approaching the final submission of our Train Control System project. Development is nearly complete, and we need to prepare the software for distribution as a professional, installable Windows application, along with a short installation manual.
 
-`src/CTC/CTC.Wpf/MainWindow.xaml`
+Your task is to investigate the existing repository, implement a complete installation and release packaging solution, test it, and create the accompanying installation manual.
 
-The line numbers below are approximate and based on the current Luke_CTC branch. Inspect the existing XAML before making changes.
+## 1. Critical Constraints
 
-### 1. Fix the Active Movement Plan editing panel
+- Do not make invasive changes to the existing software.
+- Do not refactor the system architecture.
+- Do not modify existing train control, routing, authority, dispatching, communication, simulation, or safety logic.
+- Preserve all existing module functionality and integration behavior.
+- Preserve the existing Visual Studio development workflow.
+- Do not remove test applications or test projects from the repository; simply exclude them from the production installation.
+- Do not introduce unnecessary dependencies or frameworks.
+- There is no MBO module in this project. Do not include one in the installer or documentation.
+- Keep the implementation simple, maintainable, and appropriate for the size of this project.
 
-The Active Movement Plan editing panel on the right side of the Dispatched Trains tab is vertically cut off. The user cannot access all editing fields or the Apply Changes button, and there is currently no way to scroll down.
+The goal is to package the existing software, not redesign it.
 
-Relevant code:
-- Main window row definitions, around line 189.
-- Dispatched Trains tab, around line 1709.
-- Active Movement Plan editing panel, around lines 1881–2016.
+## 2. Investigate the Existing System
 
-The bottom operations area currently has a fixed height of 350. The editing panel contains numerous controls and dynamic tracking explanations, which can exceed the available height.
+Before implementing anything, inspect the entire repository and determine:
 
-Implement the following:
-- Add a vertically scrolling ScrollViewer inside the existing Active Movement Plan editing panel.
-- Set vertical scrollbar visibility to Auto and disable unnecessary horizontal scrolling.
-- Ensure the ScrollViewer receives a properly constrained height so that scrolling actually works.
-- Adjust the internal Grid row sizing as necessary to ensure all controls remain accessible.
-- Ensure the Destination, Arrival Time, Dwell, and Apply Changes controls can always be reached when editing is permitted.
-- Preserve the existing panel styling, bindings, commands, tracking explanations, validation, and enabled/disabled states.
-- Do not wrap the entire Dispatched Trains tab in a ScrollViewer or interfere with the existing DataGrid scrolling.
-- Keep the existing bottom operations area height unless a small adjustment is absolutely necessary.
+- Which projects represent production applications.
+- Which projects represent shared libraries, test applications, and development utilities.
+- How each production module is currently built and executed.
+- How the launcher starts and locates each module.
+- How modules communicate with one another.
+- Which modules can execute independently.
+- Which files, track data, configuration files, images, and other resources are required at runtime.
+- Whether any modules rely on hardcoded or development-specific paths.
+- Which .NET versions and external dependencies are required.
+- Whether any hardware-specific software must be installed or configured separately.
 
-### 2. Simplify the Dispatched Trains description
+Pay particular attention to the hardware and software implementations of the Track Controller and Train Controller.
 
-At approximately line 1729, there is an excessively long hardcoded paragraph beginning with:
+My understanding is that the hardware and software controllers share their respective UIs. Investigate how these implementations actually coexist within the system.
 
-"Trains already released, from the queue (Automatic Mode) or by Manual Dispatch."
+Determine whether the hardware implementations:
 
-Replace the entire paragraph with the following concise instruction:
+- Are simply alternative operating modes within the same application.
+- Require separate Windows executables.
+- Require software or firmware to be deployed to a Raspberry Pi or another external device.
+- Require additional network configuration or dependencies.
 
-"Select a dispatched train and a stop to edit its destination, arrival time, or dwell time."
+Do not assume the hardware controllers should be separate Windows installation components. Package them in whichever way best reflects the existing implementation.
 
-Keep the text visually subtle and compact. Reduce its bottom margin if appropriate.
+## 3. Create a Windows Installer
 
-Do not remove any actual tracking information, status columns, warnings, or functional controls. This change is strictly to the introductory paragraph.
+Create a professional but lightweight Windows installer using Inno Setup, or another similarly simple installer technology if there is a compelling technical reason.
 
-### 3. Remove the Manual Dispatch explanatory paragraph
+The resulting installer should be a single executable, preferably named:
 
-At approximately lines 1552–1558, there is a TextBlock beginning with:
+`TrainControlSystem_Setup.exe`
 
-"The train is dispatched through the Track Controller like a scheduled train..."
+The installer should support two primary installation types:
 
-Delete this entire TextBlock.
+### Full Installation
 
-Clean up any layout definitions that become unnecessary as a direct result of removing this paragraph, but otherwise preserve the current Manual Dispatch layout.
+Installs the entire production Train Control System, including all applicable modules, the launcher, required dependencies, resources, documentation, and sample schedules.
 
-Do not modify or remove:
-- Dispatch validation messages.
-- Dispatch status messages.
-- Starting block availability indicators.
-- Route Preview.
-- Departure or arrival time fields.
-- The Dispatch Train button.
-- Any manual dispatch functionality.
+### Custom Installation
 
-### 4. Fix the clipped system reset status indicator
+Allows the user to select individual production modules to install.
 
-When Reset System is selected, the yellow system reset progress text in the top CTC header is partially cut off vertically.
+Potential selectable components include:
 
-The relevant TextBlock is bound to `SystemResetStatusDisplay` at approximately line 358.
+- System Launcher
+- CTC Office
+- Track Controller
+- Track Model
+- Train Model
+- Train Controller
 
-The main window header row currently has a fixed height of 64, which does not provide sufficient space when both ControlStatus and SystemResetStatusDisplay are visible alongside the simulation controls.
+Adjust this list based on the actual repository structure and hardware/software controller architecture.
 
-Implement the following:
-- Change the header row from a fixed height of 64 to automatic height with a minimum height of 64.
-- Allow the header to expand naturally when additional status messages become visible.
-- Ensure the reset status message is fully visible vertically throughout the reset process.
-- Preserve the existing dark header appearance and compact layout.
-- Preserve all existing clock controls, status bindings, tooltips, visibility triggers, and status-dependent colors.
-- Avoid unnecessarily increasing the header height during normal operation.
+Required shared dependencies should be installed automatically rather than requiring the user to understand internal project dependencies.
 
-This is strictly a visual clipping fix. Do not modify the system reset implementation, reset acknowledgments, shared clock, or inter-module communication.
+The installer should also:
 
-### Strict scope restrictions
+- Allow the user to select an installation directory.
+- Create appropriate Start menu shortcuts.
+- Provide optional desktop shortcuts.
+- Allow individual installed modules to be launched directly.
+- Register the application for standard Windows uninstallation.
+- Include all necessary runtime resources.
+- Exclude test UIs, unit test projects, development utilities, and unnecessary source files.
+- Avoid requiring the customer to install Visual Studio, Git, or clone the repository.
 
-These changes are intended to be final UI polish, not a refactoring effort.
+Prefer self-contained .NET publishing where compatible with the existing applications, so the user does not need to install the .NET runtime separately.
 
-- Limit changes to `src/CTC/CTC.Wpf/MainWindow.xaml`.
-- Do not modify ViewModels, code-behind, CTC.Core, shared contracts, or other modules.
-- Do not modify dispatching, routing, authority, train tracking, station stopping, scheduling, or reset logic.
-- Do not rename existing bindings or commands.
-- Do not introduce new dependencies.
-- Do not redesign the CTC interface.
-- Do not make unrelated improvements or perform broad code cleanup.
-- Preserve all existing uncommitted changes.
+Do not pursue aggressive single-file publishing, trimming, or other optimizations if they introduce compatibility risks.
 
-### Verification
+## 4. Independent Module Operation
 
-After implementing the changes:
+An important objective of our system architecture is that individual modules can exist independently.
 
-1. Build the CTC project and verify there are no new XAML or compilation errors.
-2. Run the existing CTC tests and confirm there are no regressions.
-3. Verify that the Active Movement Plan editing panel can scroll to every field and the Apply Changes button.
-4. Verify that the editing panel still correctly respects existing train tracking and editing restrictions.
-5. Verify the Dispatched Trains tab in both Automatic and Manual modes.
-6. Verify that the Manual Dispatch form remains functional after removing the paragraph.
-7. Verify that the reset status message is fully visible during system reset.
-8. Check the layout at the default window size, minimum window size, and maximized window size.
-9. Review the final Git diff to ensure no unrelated changes were made.
+Ensure that production modules can be individually installed and executed wherever their existing architecture permits.
 
-If graphical verification cannot be performed in your environment, explicitly state which visual checks require manual verification rather than claiming they passed.
+Understand the distinction between independent execution and complete independent functionality. For example, the CTC Office may be able to open independently but cannot receive live track occupancy information without the appropriate connected modules.
 
-At completion, provide a concise summary of the four fixes, files modified, build and test results, and any remaining concerns.
+Verify that:
 
-Prioritize simplicity, stability, and minimal changes above everything else.
+- Individually installed modules can launch successfully.
+- Required dependencies and resources are available.
+- Missing or disconnected modules are handled gracefully wherever the existing architecture supports it.
+- Modules do not crash simply because other optional components were not installed.
+- No major architectural changes are introduced to force standalone operation.
+
+If a module genuinely requires another module to operate or launch, document that dependency and configure the installer appropriately.
+
+Do not create artificial simulation behavior or fake data to make a module appear independently functional.
+
+## 5. Launcher Compatibility
+
+The existing launcher must continue to function in both the development environment and the installed production environment.
+
+Make only the minimal changes necessary to ensure that:
+
+- The launcher can locate installed production module executables.
+- The launcher detects which modules are installed.
+- Uninstalled modules are hidden or clearly disabled.
+- The Launch All button launches one instance of each applicable installed production application.
+- Launch All never launches test UIs.
+- Individual module launch controls continue to work.
+- The current lightweight navigation functionality remains intact, if present.
+- The launcher continues to operate normally when executed from the development repository.
+
+Avoid hardcoded absolute paths. Use an appropriate application-relative deployment structure.
+
+Do not redesign the launcher beyond what is necessary for installation compatibility.
+
+## 6. Hardware Controller Deployment
+
+Based on your investigation of the hardware Track Controller and hardware Train Controller implementations, determine the appropriate deployment procedure.
+
+If the hardware and software controllers share a Windows UI, avoid creating redundant installation components.
+
+If external hardware requires firmware, scripts, configuration files, or other software, provide a separate hardware setup package or instructions as appropriate.
+
+Clearly distinguish between:
+
+- Installing the Windows application.
+- Preparing the external hardware.
+- Configuring communication between the Windows application and external hardware.
+- Selecting software or hardware operating modes, if applicable.
+
+The Windows installer should not require external hardware to be connected merely to complete installation.
+
+Do not modify existing hardware communication protocols or controller logic.
+
+## 7. Reusable Release Build Process
+
+Create a simple, reusable PowerShell script, preferably named:
+
+`BuildRelease.ps1`
+
+The script should automate the complete release packaging process:
+
+1. Validate required build tools.
+2. Restore required dependencies.
+3. Build the production projects in Release configuration.
+4. Publish each applicable production application.
+5. Collect required resources and configuration files.
+6. Organize the release directory.
+7. Include the installation manual and applicable supporting documentation.
+8. Compile the Windows installer.
+9. Report whether the build succeeded and identify the generated installer location.
+
+The objective is to allow a developer to regenerate the entire installation package using a single command whenever a final software change is made.
+
+Keep installer source files and release scripts organized in a dedicated deployment or installer directory.
+
+Do not commit large generated executables, published runtime directories, or temporary build artifacts to Git. Update `.gitignore` appropriately.
+
+Document the release build prerequisites and command in the repository README or a dedicated release-build README.
+
+## 8. Create the Installation Manual
+
+Create a professional, concise Installation Manual for the Train Control System.
+
+Preferably produce both:
+
+- `Installation_Manual.docx`
+- `Installation_Manual.pdf`
+
+If PDF generation is not available in the current environment, produce the Word document and explain how to export it.
+
+This is a customer-facing document for a completed software product, not a document written specifically for a university course or instructor.
+
+The manual should be approximately 3–5 pages, although additional pages are acceptable if needed for hardware configuration.
+
+Include the following sections:
+
+### 1. Introduction
+
+Briefly explain the purpose of the installation manual and the available installation options.
+
+### 2. System Requirements
+
+Describe the actual supported Windows platform, runtime requirements, hardware requirements, network requirements, and any additional prerequisites.
+
+Do not invent requirements that are not supported by the implementation.
+
+### 3. Full System Installation
+
+Provide numbered, step-by-step instructions for installing the complete Train Control System, including:
+
+- Obtaining the installer.
+- Running the installer.
+- Selecting Full Installation.
+- Selecting an installation location.
+- Completing installation.
+- Opening the launcher.
+- Launching the system.
+
+### 4. Individual Module Installation
+
+Explain how to:
+
+- Select Custom Installation.
+- Select individual modules.
+- Install the selected components.
+- Launch individual applications.
+- Understand any functional dependencies or limitations of standalone operation.
+
+### 5. Hardware Controller Setup
+
+Document the actual procedure for preparing and connecting the hardware controllers.
+
+Explain any additional Raspberry Pi configuration, software deployment, connection settings, or operating mode selections that are necessary.
+
+Clearly identify steps that are only required when using physical hardware.
+
+### 6. Installation Verification
+
+Provide a short verification procedure that allows the customer to confirm that the software was successfully installed and that the applicable modules launch and communicate correctly.
+
+### 7. Troubleshooting
+
+Cover common installation, application launch, missing resource, and hardware connectivity issues.
+
+### 8. Uninstallation
+
+Explain how to remove the installed software using standard Windows functionality.
+
+Use actual screenshots of the completed installer and launcher where possible. Do not fabricate screenshots or document controls that do not exist.
+
+Keep the manual visually clean, easy to follow, and focused on installation rather than detailed system operation. A separate user help manual already serves that purpose.
+
+## 9. Testing and Verification
+
+Thoroughly verify the release package without disrupting the existing development environment.
+
+At a minimum, test the following:
+
+| Test | Expected Result |
+|---|---|
+| Existing solution build | Builds successfully |
+| Existing automated tests | No new regressions |
+| Release build script | Successfully generates the installation package |
+| Full installation | All required production components install |
+| Custom CTC-only installation | CTC launches with required dependencies |
+| Individual module installations | Each supported module launches independently |
+| Custom multi-module installation | Selected modules install and launch |
+| Launcher detection | Only installed modules are available |
+| Launch All | Only applicable installed production applications launch |
+| Runtime resources | Track data, configuration, and other resources load correctly |
+| Independent installation directory | Software does not depend on the source repository |
+| Integrated operation | Existing module communication and core functionality remain intact |
+| Hardware configuration | Existing hardware support is preserved |
+| Uninstallation | Installed software and shortcuts are appropriately removed |
+| Reinstallation | Software can be installed again successfully |
+
+Also verify installation into a directory containing spaces.
+
+If possible, test the installation on a clean Windows environment without Visual Studio, Git, or a separate .NET SDK installation.
+
+Do not claim that a test passed unless it was actually performed. If external hardware or a clean Windows environment is unavailable, identify those tests as requiring manual verification.
+
+## 10. Expected Final Deliverables
+
+The final distribution should contain, as applicable:
+
+- `TrainControlSystem_Setup.exe`
+- `Installation_Manual.docx`
+- `Installation_Manual.pdf`
+- Existing user help documentation
+- Sample schedule CSV files
+- Hardware setup resources or instructions
+
+The repository should contain:
+
+- `BuildRelease.ps1`
+- Installer source configuration
+- Release packaging configuration
+- Installation manual source
+- Release build instructions
+- Any minimal application changes required for deployment compatibility
+
+Use an organized directory structure that fits the existing repository rather than unnecessarily reorganizing the solution.
+
+## 11. Final Report
+
+After completing the implementation, provide a concise report explaining:
+
+- What files were created.
+- What existing files were modified and why.
+- How to regenerate the installer.
+- Where the generated installer is located.
+- Which installation components are available.
+- How the hardware and software controller implementations were packaged.
+- Which modules support independent installation and execution.
+- What dependencies exist between modules.
+- Which tests passed.
+- Which tests still require manual verification.
+- Any remaining limitations or concerns.
+
+Do not silently work around architectural problems by making major changes. If a significant architectural modification appears necessary, document the problem and recommend a solution rather than implementing it without approval.
+
+The final result should be a professional, easy-to-install distribution of our existing Train Control System, while maintaining all of the functionality and stability we have achieved throughout development.

@@ -15,6 +15,7 @@ namespace TrainControlSystem.Launcher.Wpf.Models;
 public class ModuleInfo : INotifyPropertyChanged
 {
     private bool _isRunning;
+    private bool _isInstalled = true;
     private string? _navigationLabel;
 
     /// <summary>Display name shown in the launcher UI, e.g. "Train Model".</summary>
@@ -66,8 +67,29 @@ public class ModuleInfo : INotifyPropertyChanged
         }
     }
 
+    /// <summary>
+    /// True if the module's executable was found (built in the development tree, or installed next to the
+    /// launcher). A module left out of a Custom installation is false: it is shown as not installed and is
+    /// never launched.
+    /// </summary>
+    public bool IsInstalled
+    {
+        get => _isInstalled;
+        set
+        {
+            if (_isInstalled == value)
+            {
+                return;
+            }
+
+            _isInstalled = value;
+            OnPropertyChanged();
+            OnPropertyChanged(nameof(Status));
+        }
+    }
+
     /// <summary>Human-readable status for the UI.</summary>
-    public string Status => IsRunning ? "Running" : "Stopped";
+    public string Status => IsRunning ? "Running" : IsInstalled ? "Stopped" : "Not installed";
 
     public event PropertyChangedEventHandler? PropertyChanged;
 

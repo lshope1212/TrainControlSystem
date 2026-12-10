@@ -63,8 +63,9 @@ dotnet build TrainControlSystem.sln
 dotnet run --project src/Launcher/TrainControlSystem.Launcher.Wpf --no-build
 ```
 
-The launcher finds the modules in the build output of the same configuration (for example `Debug`). There is no
-installer. The system runs from a build of this repository.
+The launcher finds the modules in the build output of the same configuration (for example `Debug`). To build the
+customer installer (`TrainControlSystem_Setup.exe`), the installation manual and the Raspberry Pi package, see
+[deploy/README.md](deploy/README.md).
 
 ## Basic System Operation
 
@@ -159,7 +160,8 @@ before running the integration tests, because heavy CPU load affects their timin
 
 ## Known limitations
 
-- Runs from a source build only: there is no installer or packaged distribution yet.
+- The installer built by `deploy\BuildRelease.ps1` is not code-signed, so Windows SmartScreen warns when it is
+  first run.
 - The launcher tracks only the modules it started. A module started separately (from Visual Studio, for example)
   shows as Stopped, and launching it again from the launcher starts a second copy.
 - Issues found during final acceptance testing, with workarounds, are listed in

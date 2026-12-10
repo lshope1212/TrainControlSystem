@@ -30,11 +30,10 @@ namespace TrainControlSystem.Launcher.Wpf.Services;
 /// </list>
 /// <para>
 /// This keeps Debug/Release and target-framework changes working with no
-/// configuration file. It only works from a build tree — that is fine, because this
-/// is a development-time launcher and no deployment tooling exists yet. If the
-/// repository root cannot be found, the service falls back to looking for the
-/// executable next to the launcher, which is what a future single-output publish
-/// layout would produce.
+/// configuration file. If the module is not found in a build tree, the service falls
+/// back to looking for the executable next to the launcher: the installed layout
+/// produced by <c>deploy/BuildRelease.ps1</c>, where every application shares one folder.
+/// A module left out of a Custom installation is simply not found there.
 /// </para>
 /// </remarks>
 public class ModuleLauncherService
@@ -102,7 +101,7 @@ public class ModuleLauncherService
         var executablePath = ResolveExecutablePath(module);
         if (executablePath is null)
         {
-            error = $"Could not find {module.ExecutableName}. Build the whole solution first.";
+            error = $"Could not find {module.ExecutableName}. Build the whole solution first, or install {module.Name} with the Train Control System setup.";
             return false;
         }
 
