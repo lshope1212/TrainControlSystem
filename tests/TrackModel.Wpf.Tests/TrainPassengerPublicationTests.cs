@@ -12,6 +12,38 @@ namespace TrackModel.Wpf.Tests;
 public class TrainPassengerPublicationTests
 {
     [TestMethod]
+    public async Task RandomStartingQueueAndGeneratedArrivalsReachTrainModel()
+    {
+        await using var session = await Session.StartAsync();
+        int starting = -1;
+        await session.ChangeAsync(track =>
+        {
+            track.EnableSimulatedPassengerArrivals(new Random(1140));
+            track.EnableSimulatedTicketSales(new Random(1140), TicketSalesOptions.Default with
+                { MinTicketsPerInterval = 3, MaxTicketsPerInterval = 3 });
+            starting = track.FindBlock("10")!.WaitingPassengers;
+            track.ApplySystemTime(new() { ClockId = "clock", TimelineVersion = 1, SystemTime = TimeSpan.FromHours(12) });
+        });
+        await session.UntilAsync(() => session.Demand.LastOrDefault()?.WaitingToBoard == starting);
+        Assert.IsTrue(starting is >= 0 and <= 50);
+        await session.ChangeAsync(track => track.ApplySystemTime(new()
+            { ClockId = "clock", TimelineVersion = 1, SystemTime = TimeSpan.FromHours(12) + TimeSpan.FromMinutes(1) }));
+        await session.UntilAsync(() => session.Demand.LastOrDefault()?.WaitingToBoard == starting + 3);
+    }
+
+    [TestMethod]
+    public async Task EnvironmentTemperatureAndAutomaticHeaterStateReachTrainModel()
+    {
+        await using var session = await Session.StartAsync();
+        await session.ChangeAsync(track => track.SetEnvironmentTemperature(-10));
+        await session.UntilAsync(() => session.Environments.LastOrDefault() is
+            { TemperatureCelsius: -10, HeaterOn: true });
+        await session.ChangeAsync(track => track.SetEnvironmentTemperature(20));
+        await session.UntilAsync(() => session.Environments.LastOrDefault() is
+            { TemperatureCelsius: 20, HeaterOn: false });
+    }
+
+    [TestMethod]
     public async Task UnchangedDemandIsThrottled_WhileEveryRequestedEnvironmentStillArrives()
     {
         await using var session = await Session.StartAsync();

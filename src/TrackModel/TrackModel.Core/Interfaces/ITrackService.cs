@@ -35,6 +35,7 @@ public interface ITrackService
     void ApplyTrainUpdate(TrackModelTrainUpdateMessage message);
     void ApplyFailures(TrackModelFailureCommandMessage message);
     void ApplyTemperature(TrackModelTemperatureCommandMessage message);
+    void SetEnvironmentTemperature(double temperatureCelsius);
     void ApplyPassengerDemand(TrackModelPassengerDemandMessage message);
     void RecordStationArrivals(string blockId, int count);
     bool ApplyPassengerExchange(PassengerExchangeMessage message);

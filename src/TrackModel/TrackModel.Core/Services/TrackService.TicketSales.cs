@@ -11,8 +11,9 @@ namespace TrackModel.Core.Services;
 /// Each physical station of the loaded layout (blocks sharing a station name are one station) sells tickets on
 /// its own once <see cref="EnableSimulatedTicketSales"/> was called (the production app does): a random 0-3
 /// tickets every simulated minute by default (<see cref="TicketSalesOptions"/>), driven only by the shared
-/// simulation clock. Ticket purchases are independent of trains, boarding and the waiting population: a
-/// station sells tickets while no train runs, and boarding or alighting never sells or un-sells one.
+/// simulation clock. Ticket purchases are independent of trains and boarding: a station sells tickets while
+/// no train runs, and boarding or alighting never sells or un-sells one. When simulated passenger arrivals
+/// are enabled, each generated purchase also adds one customer to a platform's waiting population.
 /// Customers the operator records (<see cref="RecordStationArrivals"/>) are sales too, in the same history.
 /// </para>
 /// <para>
