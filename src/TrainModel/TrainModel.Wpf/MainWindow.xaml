@@ -561,8 +561,6 @@
                                     Background="#DC2626" Foreground="White" FontWeight="SemiBold" MinHeight="32"
                                     IsEnabled="{Binding CanRequestPassengerEBrake}"
                                     Command="{Binding PassengerEmergencyBrakeCommand}"/>
-                            <Button Content="RESET" Margin="0,4,0,0" MinHeight="30"
-                                    Command="{Binding ResetCommand}"/>
                         </StackPanel>
                     </Border>
 

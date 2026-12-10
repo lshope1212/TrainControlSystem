@@ -98,7 +98,6 @@ public sealed class MainWindowViewModel : ViewModelBase
         BuildInterfaceRows();
 
         PlayPauseCommand = new RelayCommand(_ => TogglePlayPause());
-        ResetCommand = new RelayCommand(_ => ResetSimulation());
         ToggleEngineFailureCommand = new RelayCommand(_ => ToggleFault("engine"));
         ToggleBrakeFailureCommand = new RelayCommand(_ => ToggleFault("brake"));
         ToggleSignalFailureCommand = new RelayCommand(_ => ToggleFault("signal"));
@@ -340,33 +339,6 @@ public sealed class MainWindowViewModel : ViewModelBase
         Log("INFO", "Console", _clock.IsPaused ? "Simulation paused." : "Simulation resumed.");
     }
 
-    private void ResetSimulation()
-    {
-        // Reset ONLY the selected train; the simulation clock and other trains keep
-        // running. (A full-simulation/clock reset is available from the Test UI.)
-        if (SelectedPlant is not { } plant) return;
-
-        plant.Train.PositionMeters = 0;
-        plant.Train.VelocityMetersPerSecond = 0;
-        plant.Train.AccelerationMetersPerSecondSquared = 0;
-        plant.Train.PreviousAccelerationMetersPerSecondSquared = 0;
-        plant.ClearEmergencyBrakeFromController();
-        // Clear any pending passenger request and the latched engaged state for this train.
-        plant.Train.PassengerEmergencyBrakePending = false;
-
-        if (SelectedInputs is { } inp)
-        {
-            inp.EngineFailure = inp.BrakeFailure = inp.SignalPickupFailure = false;
-            inp.PassengerEmergencyBrakeRequest = false;
-            inp.ControllerApproveEmergencyBrake = false;
-            inp.ControllerDenyEmergencyBrake = false;
-            // Reset cleared this train's faults — command the Train Controller to reset too.
-            _publisher.PublishFailureReset(SelectedTrainId);
-        }
-
-        Log("INFO", "Console", $"{SelectedTrainId} reset.");
-        RefreshAll();
-    }
 
     // ---------------- Selected-train helpers ----------------
 
@@ -803,6 +775,10 @@ public sealed class MainWindowViewModel : ViewModelBase
             Announcement = announcement,
             IsServiceStop = isServiceStop,
             DwellSeconds = dwellSeconds,
+            // Carry the read sequence onto the beacon the simulation reads, so the station-exchange
+            // logic can tell one beacon read from the next and re-arm at each distinct station
+            // (without this the sim always saw ReadSequence = 0 and only exchanged at the first stop).
+            ReadSequence = readSequence,
         };
         Log("INFO", "Track", $"{trainId} beacon received: {station}{(string.IsNullOrEmpty(station) ? string.Empty : isServiceStop ? " (service stop)" : " (pass through)")}.");
         RefreshAll();
@@ -865,7 +841,6 @@ public sealed class MainWindowViewModel : ViewModelBase
     public string ElapsedDisplay => _clock.Elapsed.ToString(@"hh\:mm\:ss");
 
     public ICommand PlayPauseCommand { get; }
-    public ICommand ResetCommand { get; }
     public ICommand ToggleEngineFailureCommand { get; }
     public ICommand ToggleBrakeFailureCommand { get; }
     public ICommand ToggleSignalFailureCommand { get; }

@@ -126,15 +126,25 @@ public class TrainSimulationService : ITrainSimulationService
             return;
         }
 
-        // Arm (or re-arm) when a beacon with a real forward distance names a NEW target.
-        if (beaconDist > 0.0)
+        // Arm the stop target ONCE per distinct beacon read. The beacon input persists (the Track
+        // Model re-sends the same beacon every tick while the train is near the station), so we must
+        // latch the target when the beacon's ReadSequence first appears — NOT recompute it from the
+        // live position each tick (which would make the target recede ahead of the moving train and
+        // never be reached). A genuinely new beacon (new ReadSequence) re-arms a fresh target.
+        if (beaconDist > 0.0 && _inputs.Beacon is { } armBeacon)
         {
-            double target = Train.PositionMeters + beaconDist;
-            // Treat it as a new beacon only if the target moved meaningfully (avoids re-arming
-            // every tick off the same standing beacon value).
-            if (Train.StationStopTargetMeters is not { } current || Math.Abs(current - target) > 0.5)
+            // Identify a distinct beacon read. Prefer the Track Model's ReadSequence (>0); when it
+            // is not supplied (0, e.g. the Test UI) fall back to station name + distance so a new
+            // station still re-arms. Only arm when the read differs from the one already armed.
+            string key = $"{armBeacon.StationName}|{beaconDist:F1}";
+            bool newRead = armBeacon.ReadSequence > 0
+                ? armBeacon.ReadSequence != Train.ArmedBeaconReadSequence
+                : key != Train.ArmedBeaconKey;
+            if (newRead)
             {
-                Train.StationStopTargetMeters = target;
+                Train.StationStopTargetMeters = Train.PositionMeters + beaconDist;
+                Train.ArmedBeaconReadSequence = armBeacon.ReadSequence;
+                Train.ArmedBeaconKey = key;
                 Train.HasExchangedAtArmedStop = false;
             }
         }
