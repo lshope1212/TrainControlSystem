@@ -293,11 +293,11 @@ public sealed class Wp3PresentationDryRunTests
         r.Log($"Stopped at Dormont: beacon {stop73?.BeaconStationName}/{stop73?.BeaconPlatformSide} stop={stop73?.BeaconServiceStop} dwell={stop73?.BeaconDwellSeconds}; doors L{stop73?.LeftDoorOpen} R{stop73?.RightDoorOpen}; Track Model waiting {platform.WaitingPassengers}");
         await r.Check("S5.8a", "4.9/4.8/5.6", "At Dormont the right-side (platform) doors open and the left stay closed",
             async () => (await rig.TrainModel.StateAsync("001")) is { RightDoorOpen: true, LeftDoorOpen: false }, TimeSpan.FromSeconds(15));
+        // Passenger exchange is automatic now (the manual "Exchange passengers" console button was
+        // removed): the exchange runs during the station dwell. Verify it happened automatically.
         bool automaticExchange = await rig.WaitAsync("automatic passenger exchange at Dormont", async () => (await rig.TrainModel.StateAsync("001"))?.LastExchangeStation.Length > 0, TimeSpan.FromSeconds(15));
         r.Log($"Automatic exchange during the dwell: {automaticExchange}");
-        string exchange = await rig.TrainModel.OnUiAsync(vm => { vm.SelectedTrainId = "001"; vm.AlightingCount = "0"; vm.ExchangePassengersCommand.Execute(null); return vm.ExchangeResult; });
-        r.Log($"Train Model 'Exchange passengers' button: {exchange}");
-        await r.Check("S3.5", "3.3/5.2", "Passengers board at Dormont (automatic or the Train Model's exchange button) and the Track Model shows the boarding count",
+        await r.Check("S3.5", "3.3/5.2", "Passengers board automatically at Dormont and the Track Model shows the boarding count",
             async () => (await rig.TrainModel.StateAsync("001"))?.PassengerCount > 0
                 && await rig.System.OnTrackModel(track => track.FindBlock("GREEN-73")!.BoardingPassengers) > 0, TimeSpan.FromSeconds(20));
         var afterExchange = await rig.System.OnTrackModel(track => (track.FindBlock("GREEN-73")!.BoardingPassengers, track.FindBlock("GREEN-73")!.DisembarkingPassengers, track.FindBlock("GREEN-73")!.WaitingPassengers));

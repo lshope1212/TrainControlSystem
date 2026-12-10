@@ -104,6 +104,15 @@ public sealed class TrainModelOutputPublisher
     public void PublishReset(long resetId) =>
         _sender.Enqueue(_trainControllerPipe, new ResetMessage { ResetId = resetId });
 
+    /// <summary>
+    /// Tell the Train Controller to reset this train's latched failures. Sent when the Train
+    /// Model's Murphy console clears a train's faults (the Train Model is the authority for
+    /// fault injection/clearing in this simulation). The controller applies its own accept/reject
+    /// logic. Enqueued (not latest-only) so a clear is never dropped behind a newer status.
+    /// </summary>
+    public void PublishFailureReset(string trainId) =>
+        _sender.Enqueue(_trainControllerPipe, new FailureResetMessage { TrainId = trainId });
+
     private static TrainControl.Contracts.Enums.PlatformSide ParsePlatformSide(string side) =>
         side switch
         {

@@ -87,7 +87,6 @@ public sealed class MainWindowViewModel : ViewModelBase
         ToggleBrakeFailureCommand = new RelayCommand(_ => ToggleFault("brake"));
         ToggleSignalFailureCommand = new RelayCommand(_ => ToggleFault("signal"));
         PassengerEmergencyBrakeCommand = new RelayCommand(_ => RequestPassengerEBrake());
-        ExchangePassengersCommand = new RelayCommand(_ => ExchangePassengers());
 
         // No demo trains and a PAUSED local clock on startup: in the full system trains appear
         // only when they are dispatched (TrackModelTrainUpdateMessage), and time comes from the
@@ -207,6 +206,14 @@ public sealed class MainWindowViewModel : ViewModelBase
                 Log("INFO", "Passenger",
                     $"{kv.Key} station exchange: {sim.CurrentState.LastBoarded} on / {sim.CurrentState.LastAlighted} off" +
                     (sim.CurrentState.LastLeftBehind > 0 ? $" ({sim.CurrentState.LastLeftBehind} left — FULL)" : "") + ".");
+
+                // If this is the selected train, refresh the boarded/alighted + onboard displays so
+                // the automatic exchange (including how many alighted) is visible on the console.
+                if (string.Equals(kv.Key, SelectedTrainId, StringComparison.OrdinalIgnoreCase))
+                {
+                    OnPropertyChanged(nameof(BoardedAlightedDisplay));
+                    OnPropertyChanged(nameof(OnboardLoadDisplay));
+                }
             }
         }
 
@@ -326,6 +333,8 @@ public sealed class MainWindowViewModel : ViewModelBase
             inp.PassengerEmergencyBrakeRequest = false;
             inp.ControllerApproveEmergencyBrake = false;
             inp.ControllerDenyEmergencyBrake = false;
+            // Reset cleared this train's faults — command the Train Controller to reset too.
+            _publisher.PublishFailureReset(SelectedTrainId);
         }
 
         Log("INFO", "Console", $"{SelectedTrainId} reset.");
@@ -378,6 +387,16 @@ public sealed class MainWindowViewModel : ViewModelBase
                 Log(inp.SignalPickupFailure ? "WARN" : "INFO", "Murphy",
                     $"{SelectedTrainId} signal pickup failure {(inp.SignalPickupFailure ? "injected" : "cleared")}."); break;
         }
+
+        // If the console has now cleared ALL of this train's faults, tell the Train Controller to
+        // reset its latched failures too (the Train Model is the authority for fault clearing in
+        // this simulation). Sent only when nothing remains failed, so re-injecting one fault
+        // doesn't spuriously clear the controller.
+        if (!inp.EngineFailure && !inp.BrakeFailure && !inp.SignalPickupFailure)
+        {
+            _publisher.PublishFailureReset(SelectedTrainId);
+        }
+
         RefreshAll();
     }
 
@@ -793,50 +812,13 @@ public sealed class MainWindowViewModel : ViewModelBase
     /// <summary>Surface a pipe receive/routing status line into the Event Log.</summary>
     public void ReportPipeStatus(string message) => Log("INFO", "Pipe", message);
 
-    private int _alightingCount;
-    /// <summary>Number of passengers to alight at the next exchange (entered on the console).</summary>
-    public string AlightingCount
-    {
-        get => _alightingCount.ToString();
-        set { _alightingCount = int.TryParse(value, out var n) && n >= 0 ? n : 0; OnPropertyChanged(); }
-    }
-
-    private string _exchangeResult = "No exchange yet.";
-    public string ExchangeResult { get => _exchangeResult; private set => SetProperty(ref _exchangeResult, value); }
-
-    /// <summary>Boarded / alighted result for the selected train (shown on the console).</summary>
+    /// <summary>Most recent automatic station exchange result for the selected train (display only).
+    /// Passenger exchange is fully automatic now — it runs when a train is stopped at a station,
+    /// boarding the Track Model's platform demand and alighting a random number bounded by the
+    /// onboard count. This shows how many boarded/alighted so the automatic exchange is visible.</summary>
     public string BoardedAlightedDisplay => Fmt(s => s.WasAtCapacity
         ? $"{s.LastBoarded} boarded / {s.LastAlighted} alighted  ({s.LastLeftBehind} left — FULL)"
         : $"{s.LastBoarded} boarded / {s.LastAlighted} alighted");
-
-    /// <summary>Run a station passenger exchange on the selected train: alight the entered
-    /// count, board from that train's current Track-Model passenger demand (capped by
-    /// capacity). The Train Model decides who alights; boarding is limited by demand.</summary>
-    private void ExchangePassengers()
-    {
-        if (SelectedPlant is not { } plant) { ExchangeResult = "No train selected."; return; }
-
-        // Guard: a passenger exchange may only happen while the train is stopped at a station
-        // (Derrick's point 4). "At a station" = effectively stopped and a station beacon is in
-        // effect. This also applies to the manual button so it can't change counts mid-transit.
-        bool stopped = plant.Train.VelocityMetersPerSecond < 0.05;
-        bool atStation = !string.IsNullOrEmpty(SelectedInputs?.Beacon?.StationName);
-        if (!stopped || !atStation)
-        {
-            ExchangeResult = "Exchange refused: train must be stopped at a station.";
-            return;
-        }
-
-        int waiting = SelectedInputs?.PassengerDemand ?? 0;
-        var (boarded, alighted) = plant.ExchangePassengers(waiting, _alightingCount);
-        ExchangeResult = $"{SelectedTrainId}: {boarded} boarded / {alighted} alighted" +
-            (plant.Train.Passengers.WasAtCapacity ? $" ({plant.Train.Passengers.LastLeftBehind} left — FULL)" : "");
-        Log("INFO", "Passenger", $"{SelectedTrainId} exchange: {boarded} on / {alighted} off.");
-        // Reported to the Track Model once per exchange (passenger information is Train Model -> Track Model).
-        _publisher.PublishPassengerExchange(plant.CurrentState);
-        OnPropertyChanged(nameof(BoardedAlightedDisplay));
-        OnPropertyChanged(nameof(OnboardLoadDisplay));
-    }
 
     // ---------------- Clock / header ----------------
 
@@ -858,7 +840,6 @@ public sealed class MainWindowViewModel : ViewModelBase
     public ICommand ToggleBrakeFailureCommand { get; }
     public ICommand ToggleSignalFailureCommand { get; }
     public ICommand PassengerEmergencyBrakeCommand { get; }
-    public ICommand ExchangePassengersCommand { get; }
 
     // ---------------- Collections bound by the view ----------------
 
@@ -1055,7 +1036,7 @@ public sealed class MainWindowViewModel : ViewModelBase
             nameof(PowerCommandDisplay), nameof(CabinTempDisplay), nameof(PositionDisplay),
             nameof(ServiceBrakeDisplay), nameof(SelectedHeaderDisplay),
             nameof(NextStationDisplay), nameof(StationAnnouncementDisplay), nameof(BeaconDisplay),
-            nameof(BoardedAlightedDisplay), nameof(ExchangeResult),
+            nameof(BoardedAlightedDisplay),
             nameof(ConsistDisplay), nameof(LengthDisplay), nameof(HeightDisplay), nameof(EmptyWeightDisplay), nameof(TotalWeightDisplay),
             nameof(PerModuleWeightDisplay), nameof(MaxSpeedDisplay), nameof(MaxPowerDisplay), nameof(MaxAccelDisplay),
             nameof(MaxDecelDisplay), nameof(MaxPassengerDisplay), nameof(MaxCapacityCrewDisplay), nameof(OnboardLoadDisplay),
