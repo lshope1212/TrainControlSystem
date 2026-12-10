@@ -1,228 +1,112 @@
-# Implement Lightweight Presentation Mode Navigation Bar
+We are approaching final delivery of the Train Control System and need to make four small UI fixes to the CTC module. The system is largely functional, so these changes must be minimally invasive and must not introduce any functional regressions.
 
-## Objective
+All four issues have been identified in:
 
-The Train Control System is approaching final packaging and its WP3 system demonstration. Currently, the Launcher starts each module in its own independent window, and users navigate between modules using the Windows taskbar.
+`src/CTC/CTC.Wpf/MainWindow.xaml`
 
-During our final presentation, we will frequently need to switch between module interfaces to demonstrate communication, integration, and system behavior.
+The line numbers below are approximate and based on the current Luke_CTC branch. Inspect the existing XAML before making changes.
 
-Implement a lightweight, optional **Presentation Mode** in the Launcher that provides persistent, tab-like navigation between the existing module windows.
+### 1. Fix the Active Movement Plan editing panel
 
-This should be a window management enhancement, NOT an architectural refactor of the system.
+The Active Movement Plan editing panel on the right side of the Dispatched Trains tab is vertically cut off. The user cannot access all editing fields or the Apply Changes button, and there is currently no way to scroll down.
 
-## 1. Investigate the Existing Implementation
+Relevant code:
+- Main window row definitions, around line 189.
+- Dispatched Trains tab, around line 1709.
+- Active Movement Plan editing panel, around lines 1881–2016.
 
-Before making changes, inspect the current repository and determine:
+The bottom operations area currently has a fixed height of 350. The editing panel contains numerous controls and dynamic tracking explanations, which can exceed the available height.
 
-- How the Launcher starts and manages each module.
-- Whether the module windows are hosted in separate processes or within the same process.
-- How existing module instances and window handles can be identified.
-- How module startup, shutdown, and window activation are currently handled.
-- Whether any module windows have minimum size constraints.
+Implement the following:
+- Add a vertically scrolling ScrollViewer inside the existing Active Movement Plan editing panel.
+- Set vertical scrollbar visibility to Auto and disable unnecessary horizontal scrolling.
+- Ensure the ScrollViewer receives a properly constrained height so that scrolling actually works.
+- Adjust the internal Grid row sizing as necessary to ensure all controls remain accessible.
+- Ensure the Destination, Arrival Time, Dwell, and Apply Changes controls can always be reached when editing is permitted.
+- Preserve the existing panel styling, bindings, commands, tracking explanations, validation, and enabled/disabled states.
+- Do not wrap the entire Dispatched Trains tab in a ScrollViewer or interfere with the existing DataGrid scrolling.
+- Keep the existing bottom operations area height unless a small adjustment is absolutely necessary.
 
-Choose the simplest implementation compatible with the existing architecture. Reuse existing functionality wherever possible.
+### 2. Simplify the Dispatched Trains description
 
-## 2. Presentation Mode
+At approximately line 1729, there is an excessively long hardcoded paragraph beginning with:
 
-Add a clearly labeled **Presentation Mode** button to the existing Launcher.
+"Trains already released, from the queue (Automatic Mode) or by Manual Dispatch."
 
-When enabled, Presentation Mode should display a thin, persistent, always-on-top navigation bar across the top of the selected display.
+Replace the entire paragraph with the following concise instruction:
 
-The navigation bar should contain five buttons, in this order:
+"Select a dispatched train and a stop to edit its destination, arrival time, or dwell time."
 
-1. CTC
-2. Track Controller
-3. Track Model
-4. Train Model
-5. Train Controller
+Keep the text visually subtle and compact. Reduce its bottom margin if appropriate.
 
-Include a small, clearly identifiable control for exiting Presentation Mode.
+Do not remove any actual tracking information, status columns, warnings, or functional controls. This change is strictly to the introductory paragraph.
 
-Conceptually, the layout should resemble:
+### 3. Remove the Manual Dispatch explanatory paragraph
 
-```text
-┌──────────────────────────────────────────────────────────────────────────────┐
-│ Train Control System                                      Exit Presentation │
-├─────────┬──────────────────┬─────────────┬─────────────┬─────────────────────┤
-│   CTC   │ Track Controller │ Track Model │ Train Model │  Train Controller   │
-├─────────┴──────────────────┴─────────────┴─────────────┴─────────────────────┤
-│                                                                              │
-│                                                                              │
-│                    Existing Selected Module Window                           │
-│                                                                              │
-│                                                                              │
-└──────────────────────────────────────────────────────────────────────────────┘
-```
+At approximately lines 1552–1558, there is a TextBlock beginning with:
 
-The navigation bar and module windows should remain independent windows. The appearance should resemble a tabbed application without actually embedding the modules into tabs.
+"The train is dispatched through the Track Controller like a scheduled train..."
 
-## 3. Module Navigation Behavior
+Delete this entire TextBlock.
 
-When a module button is clicked:
+Clean up any layout definitions that become unnecessary as a direct result of removing this paragraph, but otherwise preserve the current Manual Dispatch layout.
 
-- Locate the existing running instance of that module.
-- Restore its window if minimized.
-- Bring its window to the foreground.
-- Position and size its window appropriately beneath the navigation bar.
-- Visually highlight the active module button.
-- Keep the navigation bar visible and accessible.
+Do not modify or remove:
+- Dispatch validation messages.
+- Dispatch status messages.
+- Starting block availability indicators.
+- Route Preview.
+- Departure or arrival time fields.
+- The Dispatch Train button.
+- Any manual dispatch functionality.
 
-Switching between modules must NOT:
+### 4. Fix the clipped system reset status indicator
 
-- Create new module instances.
-- Restart or reinitialize modules.
-- Reset simulation state.
-- Pause the simulation.
-- Interrupt communication between modules.
-- Interrupt Raspberry Pi connections.
-- Clear any previously entered information or UI selections.
+When Reset System is selected, the yellow system reset progress text in the top CTC header is partially cut off vertically.
 
-All modules should continue running normally regardless of which module is currently being displayed.
+The relevant TextBlock is bound to `SystemResetStatusDisplay` at approximately line 358.
 
-Use existing WPF window references when appropriate. If modules are running in separate processes, consider using process tracking and standard Win32 APIs such as `ShowWindow`, `SetForegroundWindow`, and `SetWindowPos`.
+The main window header row currently has a fixed height of 64, which does not provide sufficient space when both ControlStatus and SystemResetStatusDisplay are visible alongside the simulation controls.
 
-Account for Windows foreground activation restrictions and stale window handles. Avoid unnecessary polling, aggressive focus stealing, or complicated workarounds.
+Implement the following:
+- Change the header row from a fixed height of 64 to automatic height with a minimum height of 64.
+- Allow the header to expand naturally when additional status messages become visible.
+- Ensure the reset status message is fully visible vertically throughout the reset process.
+- Preserve the existing dark header appearance and compact layout.
+- Preserve all existing clock controls, status bindings, tooltips, visibility triggers, and status-dependent colors.
+- Avoid unnecessarily increasing the header height during normal operation.
 
-## 4. Window Positioning and Screen Management
+This is strictly a visual clipping fix. Do not modify the system reset implementation, reset acknowledgments, shared clock, or inter-module communication.
 
-While Presentation Mode is enabled:
+### Strict scope restrictions
 
-- Reserve a small amount of vertical screen space for the navigation bar.
-- Display the selected module beneath the navigation bar, using the remaining available screen space.
-- Avoid overlapping existing module controls.
-- Respect existing module minimum window sizes.
-- Account for Windows display scaling and DPI.
-- Support the display on which Presentation Mode is activated, including an external presentation monitor or projector.
-- Ensure modal dialogs, file selection dialogs, and other module popups remain usable.
+These changes are intended to be final UI polish, not a refactoring effort.
 
-The primary target resolution for the final presentation is 1920×1080.
+- Limit changes to `src/CTC/CTC.Wpf/MainWindow.xaml`.
+- Do not modify ViewModels, code-behind, CTC.Core, shared contracts, or other modules.
+- Do not modify dispatching, routing, authority, train tracking, station stopping, scheduling, or reset logic.
+- Do not rename existing bindings or commands.
+- Do not introduce new dependencies.
+- Do not redesign the CTC interface.
+- Do not make unrelated improvements or perform broad code cleanup.
+- Preserve all existing uncommitted changes.
 
-Do not make significant changes to individual module layouts to accommodate Presentation Mode. If a module cannot fit perfectly, prioritize usability and preserving its existing functionality.
+### Verification
 
-## 5. Visual Design
+After implementing the changes:
 
-Keep the navigation bar simple, compact, and professional.
+1. Build the CTC project and verify there are no new XAML or compilation errors.
+2. Run the existing CTC tests and confirm there are no regressions.
+3. Verify that the Active Movement Plan editing panel can scroll to every field and the Apply Changes button.
+4. Verify that the editing panel still correctly respects existing train tracking and editing restrictions.
+5. Verify the Dispatched Trains tab in both Automatic and Manual modes.
+6. Verify that the Manual Dispatch form remains functional after removing the paragraph.
+7. Verify that the reset status message is fully visible during system reset.
+8. Check the layout at the default window size, minimum window size, and maximized window size.
+9. Review the final Git diff to ensure no unrelated changes were made.
 
-- Match the updated Launcher styling where practical.
-- Use evenly spaced, clearly labeled module buttons.
-- Provide an obvious visual indication of the currently active module.
-- Use subtle hover effects.
-- Make the text sufficiently readable when projected onto a screen.
-- Minimize unnecessary vertical space.
+If graphical verification cannot be performed in your environment, explicitly state which visual checks require manual verification rather than claiming they passed.
 
-Do not introduce animations, complex navigation menus, additional dashboards, or unnecessary decorative elements.
+At completion, provide a concise summary of the four fixes, files modified, build and test results, and any remaining concerns.
 
-The goal is to maximize the amount of screen space available for the actual module interfaces.
-
-## 6. Startup and Shutdown Behavior
-
-Preserve the existing normal Launcher functionality.
-
-The recommended presentation workflow should be:
-
-1. Open the Launcher.
-2. Click Launch All.
-3. Wait for the five production modules to initialize.
-4. Click Presentation Mode.
-5. Navigate between the modules using the persistent navigation bar.
-6. Exit Presentation Mode when finished.
-
-Launch All must continue to launch exactly one instance of each production module and must not launch any Test UIs.
-
-If Presentation Mode is enabled before all modules have initialized, handle unavailable modules gracefully. Do not automatically create duplicate instances.
-
-If a module is closed unexpectedly while Presentation Mode is active, handle the missing window gracefully without crashing the Launcher or affecting the remaining modules.
-
-When exiting Presentation Mode:
-
-- Remove the persistent navigation bar.
-- Restore normal independent window behavior.
-- Restore previous module window placement and state where practical.
-- Leave all running modules and simulation state intact.
-
-Closing or exiting Presentation Mode must not shut down the system.
-
-## 7. Architectural Constraints
-
-This is a final-stage usability enhancement. The existing system architecture must be preserved.
-
-Do NOT:
-
-- Refactor module windows into WPF UserControls.
-- Embed or reparent existing module windows using `SetParent` or similar techniques.
-- Consolidate independent module processes.
-- Modify module communication protocols.
-- Modify module business logic or ViewModels.
-- Modify the shared clock or simulation lifecycle.
-- Modify train dispatching, routing, tracking, authority, or safety logic.
-- Modify Raspberry Pi communication.
-- Introduce unnecessary third-party dependencies.
-- Remove the existing standalone window workflow.
-
-Keep changes confined to the Launcher project wherever possible.
-
-If implementing this feature requires significant architectural changes outside the Launcher, stop and report the limitation rather than proceeding with a risky refactor.
-
-## 8. Testing and Validation
-
-Build the solution and run the existing automated tests.
-
-Add focused tests for any new Launcher window-management logic that can reasonably be tested automatically.
-
-Where Windows-specific UI behavior requires manual testing, provide a concise checklist and clearly distinguish verified behavior from behavior that still requires manual verification.
-
-Validate the following:
-
-- Launch All starts exactly five production modules.
-- No Test UIs are launched.
-- Presentation Mode activates successfully.
-- All five navigation buttons activate their corresponding existing windows.
-- Repeated navigation does not create duplicate instances.
-- The navigation bar remains visible.
-- Module controls and dialogs remain accessible.
-- System time continues advancing while switching modules.
-- Trains continue propagating through the system while switching modules.
-- Module communication remains uninterrupted.
-- Pause, Run, and 10x simulation speed continue functioning.
-- Reset System continues functioning.
-- Presentation Mode can be entered and exited repeatedly.
-- Normal standalone window operation remains available.
-- The interface is usable at 1920×1080.
-- Missing, minimized, or closed module windows are handled gracefully.
-
-Specifically consider the following WP3 presentation workflows:
-
-**Opening Scenario:**
-- Launch the entire system.
-- Briefly display each of the five module interfaces.
-- Return to the CTC and demonstrate wall-clock simulation speed.
-
-**Scenario 1 — Morning Service:**
-- Dispatch a train from the CTC.
-- Switch to the Track Controller to demonstrate received speed and authority.
-- Switch between the Track Model, Track Controller, and CTC to demonstrate occupancy propagation.
-- Return to the CTC to demonstrate manual and automatic dispatching, schedules, and throughput.
-- Switch between the CTC, Train Model, and Train Controller to demonstrate pausing and resuming the simulation.
-
-These workflows should become easier to demonstrate without changing their underlying behavior.
-
-## 9. Documentation
-
-Add a brief explanation of Presentation Mode to the README, including how to activate it, navigate between modules, and exit it.
-
-Keep the documentation concise and consistent with the final customer-facing README.
-
-## 10. Final Deliverables
-
-After completing the implementation, provide:
-
-- A summary of the changes.
-- A list of modified and added files.
-- An explanation of how module windows are identified, positioned, and activated.
-- Build and test results.
-- Any remaining manual verification requirements.
-- Any known limitations.
-
-Keep the implementation as simple and maintainable as possible. Prioritize system stability over visual perfection.
-
-The existing system is approaching completion. This enhancement should make it easier to operate and demonstrate, not introduce a new layer of architectural complexity.
+Prioritize simplicity, stability, and minimal changes above everything else.

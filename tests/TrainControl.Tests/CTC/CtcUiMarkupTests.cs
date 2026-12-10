@@ -46,7 +46,6 @@ public class CtcUiMarkupTests
 
         Assert.Contains("Header=\"Current Block\"", xaml);
         Assert.Contains("{Binding CurrentBlock}", xaml);
-        Assert.Contains("inferred from sequential track occupancy", xaml);
         Assert.DoesNotContain("Last Known Block", xaml);
         Assert.DoesNotContain("not updated yet", xaml);
     }
