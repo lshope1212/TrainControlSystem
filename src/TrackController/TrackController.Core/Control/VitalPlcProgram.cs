@@ -41,47 +41,47 @@ public sealed class VitalPlcProgram
     /// delegates.
     /// </summary>
     private readonly Action<bool[]> _gates;
+    private readonly Action<bool[]> _complementaryGates;
     private readonly int _slotCount;
 
-    private VitalPlcProgram(Port[] inputs, Port[] outputs, Action<bool[]> gates, int slotCount)
+    private VitalPlcProgram(Port[] inputs, Port[] outputs, Action<bool[]> gates, Action<bool[]> complementaryGates, int slotCount)
     {
         _inputs = inputs;
         _outputs = outputs;
         _gates = gates;
+        _complementaryGates = complementaryGates;
         _slotCount = slotCount;
     }
 
     /// <summary>Recently compiled programs by exact source text. A program is immutable, so waysides loading the same source share it.</summary>
     private static readonly Dictionary<string, VitalPlcProgram> Compiled = new(StringComparer.Ordinal);
+    private static readonly LinkedList<string> RecentlyUsed = new();
     private const int CompiledCacheSize = 8;
 
     /// <summary>Accepts only scalar Boolean assignments. Every numeric channel bit must be explicitly assigned.</summary>
     public static VitalPlcProgram Compile(string source)
     {
-        if (source is not null)
-        {
-            lock (Compiled)
-            {
-                if (Compiled.TryGetValue(source, out var cached))
-                {
-                    return cached;
-                }
-            }
-        }
-
-        // Invalid source throws here and is never cached.
-        var program = CompileUncached(source!);
         lock (Compiled)
         {
+            if (source is not null && Compiled.TryGetValue(source, out var cached))
+            {
+                RecentlyUsed.Remove(source);
+                RecentlyUsed.AddFirst(source);
+                return cached;
+            }
+
+            // Compile once even when several territories load together. Invalid source is never cached.
+            var program = CompileUncached(source!);
             if (Compiled.Count >= CompiledCacheSize)
             {
-                Compiled.Clear();
+                Compiled.Remove(RecentlyUsed.Last!.Value);
+                RecentlyUsed.RemoveLast();
             }
 
             Compiled[source!] = program;
+            RecentlyUsed.AddFirst(source!);
+            return program;
         }
-
-        return program;
     }
 
     private static VitalPlcProgram CompileUncached(string source)
@@ -105,7 +105,10 @@ public sealed class VitalPlcProgram
             inputs.Add(new(name, slots.ToArray()));
         }
         var values = Expression.Parameter(typeof(bool[]), "values");
+        var complementaryValues = Expression.Parameter(typeof(bool[]), "complementaryValues");
+        var complement = new ComplementaryExpression(values, complementaryValues);
         var assignments = new List<Expression>();
+        var complementaryAssignments = new List<Expression>();
         bool header = false;
         int lineNumber = 0;
         foreach (string raw in source.Replace("\r", "").Split('\n'))
@@ -141,6 +144,8 @@ public sealed class VitalPlcProgram
             }
             var expression = new Parser(match.Groups[2].Value, known, lineNumber, values).Parse();
             assignments.Add(Expression.Assign(Expression.ArrayAccess(values, Expression.Constant(known.Count)), expression));
+            complementaryAssignments.Add(Expression.Assign(
+                Expression.ArrayAccess(complementaryValues, Expression.Constant(known.Count)), complement.Visit(expression)));
             known.Add(name, known.Count);
         }
         var outputs = new List<Port>();
@@ -161,14 +166,17 @@ public sealed class VitalPlcProgram
         }
         // An empty program has no gates; Block needs at least one expression.
         assignments.Add(Expression.Empty());
+        complementaryAssignments.Add(Expression.Empty());
         var gates = Expression.Lambda<Action<bool[]>>(Expression.Block(assignments), values).Compile();
-        return new(inputs.ToArray(), outputs.ToArray(), gates, known.Count);
+        var complementaryGates = Expression.Lambda<Action<bool[]>>(Expression.Block(complementaryAssignments), complementaryValues).Compile();
+        return new(inputs.ToArray(), outputs.ToArray(), gates, complementaryGates, known.Count);
     }
 
-    /// <summary>Wires I/O bits into scalar Boolean slots, evaluates gates, and collects output bits without arithmetic.</summary>
+    /// <summary>Runs the source and its De Morgan dual on separate, opposite-polarity state; every output bit must agree.</summary>
     public IReadOnlyDictionary<string, bool[]> Execute(IReadOnlyDictionary<string, bool[]> inputs)
     {
         var values = new bool[_slotCount];
+        var complementaryValues = new bool[_slotCount];
         foreach (var port in _inputs)
         {
             if (!inputs.TryGetValue(port.Name, out var bits) || bits is null || bits.Length != port.Slots.Length)
@@ -177,10 +185,35 @@ public sealed class VitalPlcProgram
             }
             for (int bit = 0; bit < port.Slots.Length; bit++)
             {
-                values[port.Slots[bit]] = bits[bit];
+                bool value = bits[bit];
+                values[port.Slots[bit]] = value;
+                complementaryValues[port.Slots[bit]] = !value;
             }
         }
-        _gates(values);
+        try
+        {
+            _gates(values);
+            _complementaryGates(complementaryValues);
+        }
+        catch (Exception ex)
+        {
+            throw new PlcDiversityException("PLC diversity channel failed; no outputs accepted.", ex);
+        }
+
+        // Two channels require unanimous agreement, not a majority or selection of the more permissive result.
+        // The second program stores the complement of every wire, including numeric bits and temporaries.
+        // Finish the whole vote before returning any movement or equipment output.
+        foreach (var port in _outputs)
+        {
+            for (int bit = 0; bit < port.Slots.Length; bit++)
+            {
+                int slot = port.Slots[bit];
+                if (values[slot] == complementaryValues[slot])
+                {
+                    throw new PlcDiversityException($"PLC diversity disagreement at {port.Name}[{bit}]; no outputs accepted.");
+                }
+            }
+        }
         var outputs = new Dictionary<string, bool[]>(_outputs.Length, StringComparer.Ordinal);
         foreach (var port in _outputs)
         {
@@ -192,6 +225,28 @@ public sealed class VitalPlcProgram
             outputs.Add(port.Name, bits);
         }
         return outputs;
+    }
+
+    /// <summary>
+    /// Generates D(f) such that D(f)(not x) = not f(x). AND/OR exchange, constants invert,
+    /// NOT remains NOT, and names refer to complementary wires. Visiting the parsed tree retains
+    /// grouping and precedence; replacing operator text would not. The second method never reads
+    /// the first method's state or results.
+    /// </summary>
+    private sealed class ComplementaryExpression(ParameterExpression original, ParameterExpression complementary) : ExpressionVisitor
+    {
+        protected override Expression VisitParameter(ParameterExpression node) => node == original ? complementary : node;
+
+        protected override Expression VisitConstant(ConstantExpression node) => node.Value is bool value
+            ? Expression.Constant(!value)
+            : node;
+
+        protected override Expression VisitBinary(BinaryExpression node) => node.NodeType switch
+        {
+            ExpressionType.And => Expression.Or(Visit(node.Left), Visit(node.Right)),
+            ExpressionType.Or => Expression.And(Visit(node.Left), Visit(node.Right)),
+            _ => base.VisitBinary(node)
+        };
     }
 
     /// <summary>Encodes a nonnegative external SI value, rounding downward at one-millionth resolution.</summary>

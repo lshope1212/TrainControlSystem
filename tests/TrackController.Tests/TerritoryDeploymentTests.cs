@@ -203,7 +203,11 @@ public sealed class TerritoryDeploymentTests
 
     /// <summary>Verifies that old pi protocol is rejected before sending ownership configuration.</summary>
     [TestMethod]
-    public async Task Connect_OldProtocolVersion_RejectsBeforeConfiguration()
+    [DataRow(2)]
+    [DataRow(11)]
+    [DataRow(12)]
+    [DataRow(13)]
+    public async Task Connect_OldProtocolVersion_RejectsBeforeConfiguration(int oldProtocolVersion)
     {
         using var files = new DeploymentFiles();
         var plan = files.Read();
@@ -218,13 +222,13 @@ public sealed class TerritoryDeploymentTests
         {
             AutoFlush = true
         };
-        await writer.WriteLineAsync(TrainControl.Common.Communication.MessageSerializer.Serialize(new PiHello(2, DateTimeOffset.UtcNow)));
+        await writer.WriteLineAsync(TrainControl.Common.Communication.MessageSerializer.Serialize(new PiHello(oldProtocolVersion, DateTimeOffset.UtcNow)));
         var result = await pending;
         Assert.IsTrue(result.IsPaused);
         Assert.IsTrue(result.Blocks.All(blockStatus => !blockStatus.IsFresh));
         StringAssert.Contains(result.PlcStatus, "protocol version mismatch");
         byte[] buffer = new byte[1];
-        Assert.AreEqual(0, await socket.GetStream().ReadAsync(buffer).AsTask().WaitAsync(TimeSpan.FromSeconds(2)), "An old Pi must never receive a full-map session it could mistake for owned blocks.");
+        Assert.AreEqual(0, await socket.GetStream().ReadAsync(buffer).AsTask().WaitAsync(TimeSpan.FromSeconds(2)), "A Pi without current ownership, diversity, or buffer protections must never receive a session.");
     }
 
     /// <summary>Verifies that invalid pi session is closed and next owner can connect.</summary>

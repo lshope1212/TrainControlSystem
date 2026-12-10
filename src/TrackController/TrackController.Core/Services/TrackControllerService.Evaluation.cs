@@ -3,6 +3,7 @@ using System.Diagnostics;
 using TrainControl.Contracts.Messages;
 using TrackController.Contracts.Messages;
 using TrackController.Core.Diagnostics;
+using TrackController.Core.Control;
 using TrainControl.Contracts.Enums;
 
 namespace TrackController.Core.Services;
@@ -24,7 +25,16 @@ public sealed partial class TrackControllerService
         CaptureCarriedState();
         try
         {
-            ReevaluateNow();
+            try
+            {
+                ReevaluateNow();
+            }
+            catch (PlcDiversityException)
+            {
+                // ExecutePlc has unloaded the failed program. Rebuild the entire snapshot with
+                // no PLC: zero movement, no continuations, red signals and closed crossings.
+                ReevaluateNow();
+            }
             _reusable = stagedCount == _staged.Count && SameResults(previousResults, _lastResults) && CarriedStateUnchanged(blockCount);
             _reuseUntil = _reusable ? NextTimeDependentChange(_snapshot.EvaluatedAtUtc) : default;
         }
@@ -64,10 +74,10 @@ public sealed partial class TrackControllerService
                     foreach (string id in block.Definition.CrossingProtectionBlockIds)
                     {
                         SetBlockInputs(inputs, GetBlock(id));
-                        outputs = _plc.Execute(inputs);
+                        outputs = ExecutePlc(inputs);
                         inputs["crossing_needed_in"] = outputs["crossing_needed"];
                     }
-                    plcClose = (outputs ?? _plc.Execute(inputs))["crossing_close"][0];
+                    plcClose = (outputs ?? ExecutePlc(inputs))["crossing_close"][0];
                 }
                 block.CommandedCrossing = required || plcClose ? CrossingState.Closed : CrossingState.Open;
             }

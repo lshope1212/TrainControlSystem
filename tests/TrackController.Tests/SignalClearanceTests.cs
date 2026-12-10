@@ -423,6 +423,9 @@ public sealed class SignalClearanceTests
         {
             case "block 7 occupied": line.Report(rows => rows["7"].Occupancy = OccupancyState.Occupied); break;
 
+            // Track Model reports a broken rail as an occupied track circuit, without a failure flag.
+            case "block 6 broken rail": line.Report(rows => rows["6"].Occupancy = OccupancyState.Occupied); break;
+
             case "signal 6 power failure":
                 line.Report(rows =>
                 {

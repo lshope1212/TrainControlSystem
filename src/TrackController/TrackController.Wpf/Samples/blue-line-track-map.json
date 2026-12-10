@@ -46,7 +46,7 @@
       "nextBlockIds": [
         "4"
       ],
-      "hasSignal": true,
+      "hasSignal": false,
       "normalNextBlockId": null,
       "reverseNextBlockId": null,
       "stemBlockId": null,
