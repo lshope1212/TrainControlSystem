@@ -88,6 +88,36 @@ public class CtcAuthorityHandoffTests
     }
 
     [TestMethod]
+    [DataRow(false)]
+    [DataRow(true)]
+    public async Task RestrictedHandoff_RequestsFreshWindowOnce_AndRetriesFailedDelivery(bool failFirst)
+    {
+        var (service, sender, clock, active, staged) = await GrantedAsync();
+        int before = Sent(sender).Count;
+        Report(service, "A2", OccupancyState.Occupied, staged, MovementAuthorizationState.Restricted,
+            authority: 2 * Length, superseded: active.RequestId);
+        BlueLine.Report(service, "A1", OccupancyState.Clear);
+        if (failFirst) sender.ExceptionToThrow = new IOException("offline");
+        await service.SynchronizeMovementRequestsAsync();
+        if (failFirst)
+        {
+            Assert.AreSame(staged, Train(service).MovementRequest, "Failed delivery keeps the carried grant.");
+            sender.ExceptionToThrow = null;
+            await service.SynchronizeMovementRequestsAsync();
+        }
+        var fresh = Train(service).MovementRequest!;
+        Assert.AreNotEqual(staged.RequestId, fresh.RequestId);
+        Assert.AreEqual(staged.Plan.AuthorityMeters, fresh.Plan.AuthorityMeters);
+        Assert.IsFalse(Sent(sender).Skip(before).Any(m => !m.IsActive && m.RequestId == staged.RequestId),
+            "Never cancel the carried grant before evaluating the fresh window.");
+        Acknowledge(service, fresh, RequestAcknowledgementOutcome.AcceptedForEvaluation);
+        Report(service, "A2", OccupancyState.Occupied, fresh, MovementAuthorizationState.Restricted, authority: 3 * Length);
+        clock.Advance(TimeSpan.FromSeconds(4));
+        await service.SynchronizeMovementRequestsAsync();
+        Assert.AreSame(fresh, Train(service).MovementRequest, "Renewing inside a block does not repeatedly extend authority.");
+    }
+
+    [TestMethod]
     public async Task Successor_IsPreparedBehindAGrant_WithTheSameEndPoint_AndIsNotAGrant()
     {
         var (service, sender, _, active, staged) = await GrantedAsync();

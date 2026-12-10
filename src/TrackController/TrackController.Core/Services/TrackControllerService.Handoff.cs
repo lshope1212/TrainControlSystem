@@ -219,7 +219,7 @@ public sealed partial class TrackControllerService
         }
 
         // No other request holds the target or any block of the successor's route.
-        var route = new[] { target }.Concat(successor.PathBlockIds).ToArray();
+        var route = GetRequestPath(successor).ToArray();
         return !_requests.ContainsKey(target)
             && !_requests.Values.Any(other => other.Value.RequestId != predecessor.Value.RequestId && IsActive(other) && !_retiredRequests.Contains(other.Value.RequestId) && GetRequestPath(other).Intersect(route).Any());
     }

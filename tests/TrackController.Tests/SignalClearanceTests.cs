@@ -48,6 +48,7 @@ public sealed class SignalClearanceTests
             var configuration = System.Text.Json.JsonSerializer.Deserialize<WaysideConfigurationMessage>(
                 File.ReadAllText(Path.Combine(AppContext.BaseDirectory, "PiSamples", "blue-line-track-map.json")),
                 new System.Text.Json.JsonSerializerOptions(System.Text.Json.JsonSerializerDefaults.Web))!;
+            configuration.MaxAuthorityBlocksAhead = 50; // Whole-route signal regressions.
             Service = new(configuration, Clock);
             if (hardware)
             {
@@ -422,6 +423,9 @@ public sealed class SignalClearanceTests
         switch (condition)
         {
             case "block 7 occupied": line.Report(rows => rows["7"].Occupancy = OccupancyState.Occupied); break;
+
+            // Track Model reports a broken rail as an occupied track circuit, without a failure flag.
+            case "block 6 broken rail": line.Report(rows => rows["6"].Occupancy = OccupancyState.Occupied); break;
 
             case "signal 6 power failure":
                 line.Report(rows =>

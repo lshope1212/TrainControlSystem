@@ -6,7 +6,9 @@ namespace TrackController.Runtime;
 /// <summary>Shared message envelopes over an ordered request/reply stream over TCP (direct Pi connection or optional SSH tunnel).</summary>
 internal sealed class PiProtocol : IDisposable
 {
-    public const int Version = 13;
+    // Version 15 requires bounded authority, reservations, and equipment preparation on the Pi.
+    // Window-edge switches use the requested exit as alignment context without extending the grant.
+    public const int Version = 15;
     private const int MaxCharacters = 1_048_576;
     private readonly StreamReader _reader;
     private readonly StreamWriter _writer;

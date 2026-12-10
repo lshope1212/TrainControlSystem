@@ -14,6 +14,9 @@ public sealed class WaysideConfigurationMessage
 
     public double RequestTimeoutSeconds { get; set; } = 10;
 
+    /// <summary>Maximum route blocks ahead of the occupied origin; the origin is additional.</summary>
+    public int MaxAuthorityBlocksAhead { get; set; } = 5;
+
     public List<WaysideBlockDefinition> Blocks { get; set; } = [];
 
     /// <summary>Null preserves legacy ownership of every supplied block. Otherwise only these blocks may be commanded.</summary>

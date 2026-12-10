@@ -9,6 +9,32 @@ namespace TrackController.Core.Services;
 /// <summary>Marshals raw facts and bit words to the PLC; the program owns normal control decisions.</summary>
 public sealed partial class TrackControllerService
 {
+    /// <summary>Unloads a failed PLC and immediately replaces any published grant, including failures during manual commands.</summary>
+    private IReadOnlyDictionary<string, bool[]> ExecutePlc(IReadOnlyDictionary<string, bool[]> inputs)
+    {
+        try
+        {
+            return _plc!.Execute(inputs);
+        }
+        catch (PlcDiversityException ex)
+        {
+            InvalidateEvaluation();
+            _plc = null;
+            _paused = true;
+            _plcStatus = $"{ex.Message} Reload the PLC before resuming.";
+            _staged.Clear();
+            foreach (var block in _blocks.Values)
+            {
+                // Discard even a command calculated earlier in this incomplete evaluation.
+                block.DesiredSwitch = SwitchPosition.Unknown;
+                block.CommandedSwitch = SwitchPosition.Unknown;
+                block.SwitchThrowStartedAt = null;
+            }
+            _snapshot = _snapshot.CreateStopSnapshot(_plcStatus);
+            throw;
+        }
+    }
+
     private Dictionary<string, bool[]> PlcInputs()
     {
         var inputs = VitalPlcProgram.BooleanInputs.ToDictionary(name => name, _ => new[] { false }, StringComparer.Ordinal);
@@ -74,10 +100,10 @@ public sealed partial class TrackControllerService
             var zone = GetBlock(id);
             SetBlockInputs(inputs, zone);
             SetReservationInputs(inputs, zone, requesterId);
-            outputs = _plc!.Execute(inputs);
+            outputs = ExecutePlc(inputs);
             inputs["zone_ok_in"] = outputs["zone_ok"];
         }
-        return outputs ?? _plc!.Execute(inputs);
+        return outputs ?? ExecutePlc(inputs);
     }
 
     private bool ClosurePlc(Block block)
@@ -92,7 +118,7 @@ public sealed partial class TrackControllerService
         }
         var inputs = PlcInputs();
         SetBlockInputs(inputs, block);
-        bool requested = _plc.Execute(inputs)["closure_closed"][0];
+        bool requested = ExecutePlc(inputs)["closure_closed"][0];
         // Independent veto: an occupied or unavailable block cannot be reported closed.
         return requested && IsFresh(block) && block.Feedback?.Occupancy == OccupancyState.Clear;
     }
@@ -130,7 +156,7 @@ public sealed partial class TrackControllerService
             inputs["origin_occupied"] = [GetBlock(request.TargetBlockId).Feedback?.Occupancy == OccupancyState.Occupied];
             inputs["route_conflict"] = [_requests.Values.Any(other => other != receivedRequest && IsActive(other) && !_retiredRequests.Contains(other.Value.RequestId) && GetRequestPath(other).Intersect(path).Any())];
             inputs["suggested_speed"] = VitalPlcProgram.Encode(request.SuggestedSpeedMetersPerSecond);
-            inputs["suggested_authority"] = VitalPlcProgram.Encode(request.SuggestedAuthorityMeters);
+            inputs["suggested_authority"] = VitalPlcProgram.Encode(GetScanAuthorityLimit(request, clearance));
             inputs["speed_in"] = inputs["suggested_speed"];
             inputs["remaining_in"] = inputs["suggested_authority"];
             inputs["scan_live"] = [true];
@@ -143,17 +169,17 @@ public sealed partial class TrackControllerService
                 inputs["is_origin"] = [i == 0];
                 inputs["block_length"] = VitalPlcProgram.Encode(block.Definition.LengthMeters);
                 inputs["track_limit"] = VitalPlcProgram.Encode(block.Definition.SpeedLimitMetersPerSecond);
-                inputs["has_next"] = [i + 1 < path.Length];
                 inputs["has_stem"] = [block.Definition.StemBlockId is not null];
                 string? entry = i == 0 ? request.EntryBlockId : path[i - 1];
-                string? exit = i + 1 < path.Length ? path[i + 1] : null;
+                string? exit = GetRouteExit(request, i);
+                inputs["has_next"] = [exit is not null];
                 inputs["entry_stem"] = [entry is not null && entry == block.Definition.StemBlockId];
                 inputs["exit_stem"] = [exit is not null && exit == block.Definition.StemBlockId];
                 inputs["entry_normal"] = [entry is not null && entry == block.Definition.NormalNextBlockId];
                 inputs["entry_reverse"] = [entry is not null && entry == block.Definition.ReverseNextBlockId];
                 inputs["exit_normal"] = [exit is not null && exit == block.Definition.NormalNextBlockId];
                 inputs["exit_reverse"] = [exit is not null && exit == block.Definition.ReverseNextBlockId];
-                var step = _plc.Execute(inputs);
+                var step = ExecutePlc(inputs);
                 inputs["distance_in"] = step["route_distance"];
                 inputs["remaining_in"] = step["route_remaining"];
                 inputs["speed_in"] = step["route_speed"];
@@ -167,7 +193,7 @@ public sealed partial class TrackControllerService
                     break;
                 }
             }
-            var final = _plc.Execute(inputs);
+            var final = ExecutePlc(inputs);
             double speed = VitalPlcProgram.Decode(final["authorized_speed"]);
             double authority = VitalPlcProgram.Decode(final["authorized_authority"]);
             output = output with

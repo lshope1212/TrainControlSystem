@@ -47,6 +47,9 @@ public sealed class MovementRequestState
     /// <summary>The request the Track Controller reports this one replaced at a block transition; empty otherwise.</summary>
     public string SupersededRequestId { get; set; } = string.Empty;
 
+    /// <summary>A confirmed handoff needs one fresh evaluation to advance a bounded wayside window.</summary>
+    internal bool RefreshAfterHandoff { get; set; }
+
     public MovementRequestDelivery Delivery { get; set; }
 
     /// <summary>True once any send was attempted, so the Track Controller may hold it and it must be cancelled before replacement.</summary>

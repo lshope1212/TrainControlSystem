@@ -47,6 +47,19 @@ public sealed partial class TrackControllerService
         };
     }
 
+    /// <summary>
+    /// A promoted successor checks only its carried endpoint for movement. Route preparation can
+    /// still ready the larger window, but unconfirmed equipment outside the issued grant must not
+    /// revoke it. A new CTC request is evaluated against the full window normally.
+    /// </summary>
+    private double GetScanAuthorityLimit(MovementSuggestionMessage request, bool clearance)
+    {
+        double limit = GetAuthorityLimit(request);
+        var held = GetBlock(request.TargetBlockId).Authority;
+        return !clearance && request.PredecessorRequestId is not null && held?.Request.RequestId == request.RequestId
+            ? Math.Min(limit, held.Meters) : limit;
+    }
+
     /// <summary>Records only the final, independently checked output, never an intermediate PLC candidate.</summary>
     private void RememberBlockAuthority(MovementResult result)
     {
