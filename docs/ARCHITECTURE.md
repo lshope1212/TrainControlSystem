@@ -69,8 +69,9 @@ Limitations of this approach:
 - Launcher and modules must share a configuration. A launcher built in `Debug` looks for modules in `Debug`.
 - Only processes this launcher started are tracked. A module started from Visual Studio or by hand shows as
   *Stopped*, and launching it again from the launcher starts a second copy.
-- There is no installer or published layout. If the repository root is not found, the service falls back to
-  looking for each executable next to the launcher, which is what a single-folder publish would produce.
+- If the repository root is not found, the service looks for each executable next to the launcher. This is the
+  installed layout: `deploy/BuildRelease.ps1` publishes all applications into one folder (see `deploy/README.md`).
+  The launcher marks a module whose executable is missing as *Not installed* and never launches it.
 
 ## Simulation timing
 

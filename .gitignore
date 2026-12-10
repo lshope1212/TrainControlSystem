@@ -480,3 +480,6 @@ $RECYCLE.BIN/
 
 # Vim temporary swap files
 *.swp
+
+# Release packaging output (deploy/BuildRelease.ps1): installer, published applications, staging.
+deploy/out/

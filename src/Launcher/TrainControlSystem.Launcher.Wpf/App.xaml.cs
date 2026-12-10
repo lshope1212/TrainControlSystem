@@ -38,6 +38,9 @@ public partial class App : Application
         };
         window.Closing += (_, _) => viewModel.Presentation.Exit();
 
+        // Modules built or installed while the launcher is open become available when it is next activated.
+        window.Activated += (_, _) => viewModel.RefreshInstalledModules();
+
         // Subscribed before starting, so the first published state is shown. Runs until OnExit.
         _ = clockHost.RunAsync(_shutdown.Token);
 

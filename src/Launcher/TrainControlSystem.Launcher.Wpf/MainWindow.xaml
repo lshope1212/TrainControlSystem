@@ -103,6 +103,10 @@
                                         <DataTrigger Binding="{Binding RelativeSource={RelativeSource Mode=PreviousData}}" Value="{x:Null}">
                                             <Setter TargetName="Row" Property="BorderThickness" Value="0"/>
                                         </DataTrigger>
+                                        <!-- A module left out of a Custom installation is shown dimmed; its Launch button is disabled. -->
+                                        <DataTrigger Binding="{Binding IsInstalled}" Value="False">
+                                            <Setter TargetName="Row" Property="Opacity" Value="0.55"/>
+                                        </DataTrigger>
                                     </DataTemplate.Triggers>
                                 </DataTemplate>
                             </ItemsControl.ItemTemplate>

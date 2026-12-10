@@ -98,11 +98,20 @@ public class MainWindowViewModel : ViewModelBase
             module.PropertyChanged += OnModulePropertyChanged;
         }
 
+        // A Custom installation may leave modules out: those are shown as not installed and never launched.
+        RefreshInstalledModules();
+        if (InstalledCount < Modules.Count)
+        {
+            _statusMessage = InstalledCount == 0
+                ? "No modules are installed. Run the Train Control System setup again to add modules."
+                : $"Ready. {InstalledCount} of {Modules.Count} modules are installed. Select Launch All Modules to start them.";
+        }
+
         LaunchModuleCommand = new RelayCommand(
             execute: parameter => LaunchModule(parameter as ModuleInfo),
-            canExecute: parameter => parameter is ModuleInfo { IsRunning: false });
+            canExecute: parameter => parameter is ModuleInfo { IsRunning: false, IsInstalled: true });
 
-        LaunchAllCommand = new RelayCommand(_ => LaunchAll(), _ => RunningCount < Modules.Count);
+        LaunchAllCommand = new RelayCommand(_ => LaunchAll(), _ => Modules.Any(module => module.IsInstalled && !module.IsRunning));
 
         Simulation = new SimulationControlsViewModel(clockHost, dispatcher);
         Presentation = new PresentationModeViewModel(Modules, _launcher.GetProcessId, windowManager, Simulation);
@@ -144,8 +153,27 @@ public class MainWindowViewModel : ViewModelBase
     /// <summary>Number of modules this launcher started that are still running.</summary>
     public int RunningCount => Modules.Count(module => module.IsRunning);
 
-    /// <summary>E.g. "3 of 5 running".</summary>
-    public string RunningSummary => $"{RunningCount} of {Modules.Count} running";
+    /// <summary>Number of modules whose executable was found (all five in a full installation or build).</summary>
+    public int InstalledCount => Modules.Count(module => module.IsInstalled);
+
+    /// <summary>E.g. "3 of 5 running" (out of the installed modules).</summary>
+    public string RunningSummary => $"{RunningCount} of {InstalledCount} running";
+
+    /// <summary>
+    /// Re-checks which module executables exist, so modules built (or installed) while the launcher is open
+    /// become available. A running module always counts as installed.
+    /// </summary>
+    public void RefreshInstalledModules()
+    {
+        foreach (var module in Modules)
+        {
+            module.IsInstalled = module.IsRunning || _launcher.ResolveExecutablePath(module) is not null;
+        }
+
+        OnPropertyChanged(nameof(InstalledCount));
+        OnPropertyChanged(nameof(RunningSummary));
+        CommandManager.InvalidateRequerySuggested();
+    }
 
     /// <summary>Authoritative state of the shared simulation clock, as last distributed.</summary>
     public SimulationClockState ClockState
@@ -214,14 +242,14 @@ public class MainWindowViewModel : ViewModelBase
     private void LaunchAll()
     {
         var alreadyRunning = RunningCount;
-        if (alreadyRunning == Modules.Count)
+        if (alreadyRunning == InstalledCount)
         {
-            SetStatus("All modules are already running.", isError: false);
+            SetStatus(InstalledCount == 0 ? "No modules are installed." : "All installed modules are already running.", isError: false);
             return;
         }
 
-        // Starts only the modules that are not running; one failure does not stop the others.
-        var errors = _launcher.LaunchAll(Modules);
+        // Starts only the installed modules that are not running; one failure does not stop the others.
+        var errors = _launcher.LaunchAll(Modules.Where(module => module.IsInstalled));
         var started = RunningCount - alreadyRunning;
 
         var summary = started == 1 ? "Started 1 module." : $"Started {started} modules.";
@@ -269,7 +297,7 @@ public class MainWindowViewModel : ViewModelBase
 
     private void OnModulePropertyChanged(object? sender, PropertyChangedEventArgs e)
     {
-        if (e.PropertyName == nameof(ModuleInfo.IsRunning))
+        if (e.PropertyName is nameof(ModuleInfo.IsRunning) or nameof(ModuleInfo.IsInstalled))
         {
             OnPropertyChanged(nameof(RunningCount));
             OnPropertyChanged(nameof(RunningSummary));
